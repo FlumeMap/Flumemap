@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc -b tsconfig.build.json",
     "typecheck": "tsc -b tsconfig.build.json && pnpm -r exec tsc --noEmit",
-    "lint": "node scripts/check-browser-imports.mjs && node scripts/check-unused-deps.mjs",
+    "lint": "node scripts/check-browser-imports.mjs && node scripts/check-unused-deps.mjs && node scripts/check-file-size.mjs",
     "test": "vitest run",
     "prepare": "git config core.hooksPath .githooks"
   },
