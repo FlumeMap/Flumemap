@@ -10,6 +10,7 @@ const BUILTINS = new Set([
 
 const TARGETS = [
   join(ROOT, "packages/core/src/schema.ts"),
+  join(ROOT, "packages/core/src/graph-math.ts"),
   join(ROOT, "packages/ui/src"),
 ];
 
