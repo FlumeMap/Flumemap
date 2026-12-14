@@ -32,3 +32,7 @@ _Avoid_: Vertex, box
 A directed dependency or execution relationship between two Nodes (`imports`, `calls`, or `handles`), excluding parent-child containment.
 _Avoid_: Link, arrow
 
+**Unresolved Reference**:
+A recorded call site, import, or Entry Point route in a File or Function whose target cannot be deterministically linked to a Node, such as dynamic dispatch or a non-literal route path.
+_Avoid_: Missing edge, silent drop, dead link
+
