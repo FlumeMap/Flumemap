@@ -194,4 +194,100 @@ describe("@traceflow/core/schema", () => {
       expect(badFrom.error.issues[0]?.path).toEqual(["edges", 0, "from"]);
     }
   });
+
+  it("supports unresolved references, Edge.order, and optional Node metadata", () => {
+    const extended: Graph = {
+      ...createValidGraph(),
+      nodes: [
+        { id: "module:src/app", kind: "module" },
+        {
+          id: "file:src/app/page.tsx",
+          kind: "file",
+          role: "page_route",
+          parentId: "module:src/app",
+          hash: "sha256-abc",
+        },
+        {
+          id: "fn:src/app/page.tsx#anonymous@L10:C5",
+          kind: "function",
+          parentId: "file:src/app/page.tsx",
+          hash: "sha256-fn",
+          startLine: 10,
+          endLine: 20,
+          isAnonymous: true,
+        },
+        {
+          id: "entry:http:GET /health",
+          kind: "entry_point",
+          parentId: "file:src/app/page.tsx",
+          label: "Health check",
+        },
+      ],
+      edges: [
+        {
+          kind: "handles",
+          from: "entry:http:GET /health",
+          to: "fn:src/app/page.tsx#anonymous@L10:C5",
+          order: 0,
+        },
+      ],
+      unresolved: [
+        {
+          kind: "import",
+          from: "file:src/app/page.tsx",
+          codeSnippet: 'import "zod"',
+          reason: "external",
+          line: 1,
+        },
+        {
+          kind: "call",
+          from: "fn:src/app/page.tsx#anonymous@L10:C5",
+          codeSnippet: "handler[name]()",
+          reason: "dynamic",
+        },
+      ],
+    };
+
+    expect(parseGraph(extended)).toEqual(extended);
+  });
+
+  it("rejects malformed unresolved references and negative Edge.order", () => {
+    const base = createValidGraph();
+
+    const badOrder = safeParseGraph({
+      ...base,
+      edges: [
+        {
+          kind: "handles",
+          from: "entry:page:/",
+          to: "fn:src/app/page.tsx#HomePage",
+          order: -1,
+        },
+      ],
+    });
+    expect(badOrder.success).toBe(false);
+    if (!badOrder.success) {
+      expect(badOrder.error.issues[0]?.path).toEqual(["edges", 0, "order"]);
+    }
+
+    const badUnresolved = safeParseGraph({
+      ...base,
+      unresolved: [
+        {
+          kind: "import",
+          from: "file:src/app/page.tsx",
+          codeSnippet: "",
+          reason: "external",
+        },
+      ],
+    });
+    expect(badUnresolved.success).toBe(false);
+    if (!badUnresolved.success) {
+      expect(badUnresolved.error.issues[0]?.path).toEqual([
+        "unresolved",
+        0,
+        "codeSnippet",
+      ]);
+    }
+  });
 });

@@ -102,6 +102,7 @@ export const FileNodeSchema = z.object({
   // Open string rather than z.enum(BUILT_IN_FILE_ROLES) so custom roles (e.g. "UI") work in v1.
   role: z.string().min(1),
   parentId: NodeIdSchema.optional(),
+  hash: z.string().min(1).optional(),
 });
 
 export type FileNode = z.infer<typeof FileNodeSchema>;
@@ -110,6 +111,10 @@ export const FunctionNodeSchema = z.object({
   id: FunctionIdSchema,
   kind: z.literal("function"),
   parentId: NodeIdSchema.optional(),
+  hash: z.string().min(1).optional(),
+  startLine: z.number().int().positive().optional(),
+  endLine: z.number().int().positive().optional(),
+  isAnonymous: z.boolean().optional(),
 });
 
 export type FunctionNode = z.infer<typeof FunctionNodeSchema>;
@@ -118,6 +123,7 @@ export const EntryPointNodeSchema = z.object({
   id: EntryPointIdSchema,
   kind: z.literal("entry_point"),
   parentId: NodeIdSchema.optional(),
+  label: z.string().min(1).optional(),
 });
 
 export type EntryPointNode = z.infer<typeof EntryPointNodeSchema>;
@@ -141,14 +147,44 @@ export const EdgeSchema = z.object({
   kind: EdgeKindSchema,
   from: NodeIdSchema,
   to: NodeIdSchema,
+  order: z.number().int().nonnegative().optional(),
 });
 
 export type Edge = z.infer<typeof EdgeSchema>;
+
+export const UNRESOLVED_REFERENCE_KINDS = ["call", "import", "route"] as const;
+
+export const UnresolvedReferenceKindSchema = z.enum(UNRESOLVED_REFERENCE_KINDS);
+
+export type UnresolvedReferenceKind = z.infer<
+  typeof UnresolvedReferenceKindSchema
+>;
+
+export const UNRESOLVED_REASONS = [
+  "dynamic",
+  "external",
+  "unresolvable",
+] as const;
+
+export const UnresolvedReasonSchema = z.enum(UNRESOLVED_REASONS);
+
+export type UnresolvedReason = z.infer<typeof UnresolvedReasonSchema>;
+
+export const UnresolvedReferenceSchema = z.object({
+  kind: UnresolvedReferenceKindSchema,
+  from: NodeIdSchema,
+  codeSnippet: z.string().min(1),
+  reason: UnresolvedReasonSchema,
+  line: z.number().int().positive().optional(),
+});
+
+export type UnresolvedReference = z.infer<typeof UnresolvedReferenceSchema>;
 
 export const GraphSchema = z.object({
   metadata: GraphMetadataSchema,
   nodes: z.array(NodeSchema),
   edges: z.array(EdgeSchema),
+  unresolved: z.array(UnresolvedReferenceSchema).optional(),
 });
 
 export type Graph = z.infer<typeof GraphSchema>;
@@ -242,7 +278,7 @@ export const ModuleMapSchema = z.object({
 
 export type ModuleMap = z.infer<typeof ModuleMapSchema>;
 
-function compareAscii(a: string, b: string): number {
+export function compareAscii(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
