@@ -1,8 +1,20 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildGraph, resolveModuleId } from "./index.js";
+import {
+  buildGraph,
+  OxcLanguageParser,
+  resolveModuleId,
+  type LanguageParser,
+} from "./index.js";
 
 const tempDirs: string[] = [];
 
@@ -105,7 +117,7 @@ describe("buildGraph", () => {
       },
     });
 
-    expect(graph.edges).toEqual([
+    expect(graph.edges.filter((e) => e.kind === "imports")).toEqual([
       {
         kind: "imports",
         from: "file:index.ts",
@@ -188,7 +200,7 @@ describe("buildGraph", () => {
 
     const graph = await buildGraph(repo);
 
-    expect(graph.edges).toEqual([
+    expect(graph.edges.filter((e) => e.kind === "imports")).toEqual([
       {
         kind: "imports",
         from: "file:src/entry.ts",
@@ -225,6 +237,312 @@ describe("buildGraph", () => {
         codeSnippet: "import(name)",
         reason: "dynamic",
         line: 4,
+      },
+    ]);
+  });
+
+  it("extracts Function nodes with hashes/lines, emits same-file and this.fn() calls edges, and records dynamic/interface calls as unresolved", async () => {
+    const repo = createTempRepo({
+      "src/service.ts": [
+        "interface Repo { save(x: string): void; }",
+        "function formatName(name: string) {",
+        "  return name.trim();",
+        "}",
+        "export class UserService {",
+        "  constructor(private repo: Repo) {}",
+        "  private validate(name: string) {",
+        "    return formatName(name);",
+        "  }",
+        "  create(name: string, onDone: (v: string) => void) {",
+        "    const clean = this.validate(name);",
+        "    this.repo.save(clean);",
+        "    onDone(clean);",
+        "  }",
+        "}",
+        "export const run = (svc: UserService) => {",
+        "  svc.create('a', () => {});",
+        "};",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo);
+    const fnNodes = graph.nodes.filter((n) => n.kind === "function");
+
+    const byId = new Map(fnNodes.map((n) => [n.id, n]));
+    expect(byId.get("file:src/service.ts")).toBeUndefined();
+    expect(byId.get("fn:src/service.ts#formatName")).toMatchObject({
+      kind: "function",
+      parentId: "file:src/service.ts",
+      startLine: 2,
+      endLine: 4,
+    });
+    expect(byId.get("fn:src/service.ts#formatName")?.hash).toMatch(/^[a-f0-9]{64}$/);
+    expect(byId.get("fn:src/service.ts#UserService.validate")).toMatchObject({
+      kind: "function",
+      parentId: "file:src/service.ts",
+      startLine: 7,
+      endLine: 9,
+    });
+    expect(byId.get("fn:src/service.ts#UserService.create")).toMatchObject({
+      kind: "function",
+      parentId: "file:src/service.ts",
+      startLine: 10,
+      endLine: 14,
+    });
+    expect(byId.get("fn:src/service.ts#run")).toMatchObject({
+      kind: "function",
+      parentId: "file:src/service.ts",
+      startLine: 16,
+      endLine: 18,
+    });
+    // Anonymous arrow callback on line 17: `svc.create('a', () => {});` -> col 19 (1-based)
+    const anonFn = fnNodes.find((n) => n.isAnonymous === true);
+    expect(anonFn).toMatchObject({
+      id: "fn:src/service.ts#anonymous@L17:C19",
+      kind: "function",
+      parentId: "file:src/service.ts",
+      startLine: 17,
+      endLine: 17,
+      isAnonymous: true,
+    });
+
+    const callEdges = graph.edges.filter((e) => e.kind === "calls");
+    expect(callEdges).toEqual([
+      {
+        kind: "calls",
+        from: "fn:src/service.ts#UserService.create",
+        to: "fn:src/service.ts#UserService.validate",
+      },
+      {
+        kind: "calls",
+        from: "fn:src/service.ts#UserService.validate",
+        to: "fn:src/service.ts#formatName",
+      },
+    ]);
+
+    expect(graph.unresolved).toEqual([
+      {
+        kind: "call",
+        from: "fn:src/service.ts#UserService.create",
+        codeSnippet: "this.repo.save(clean)",
+        reason: "dynamic",
+        line: 12,
+      },
+      {
+        kind: "call",
+        from: "fn:src/service.ts#UserService.create",
+        codeSnippet: "onDone(clean)",
+        reason: "dynamic",
+        line: 13,
+      },
+      {
+        kind: "call",
+        from: "fn:src/service.ts#run",
+        codeSnippet: "svc.create('a', () => {})",
+        reason: "dynamic",
+        line: 17,
+      },
+    ]);
+  });
+
+  it("detects Express Entry Points, stitches cross-file app.use mounts, orders handles edges, and records non-literal routes", async () => {
+    const repo = createTempRepo({
+      "src/app.ts": [
+        'import express from "express";',
+        'import { usersRouter } from "./routes/users.js";',
+        'import healthRouter from "./routes/health.js";',
+        "const app = express();",
+        'const dynamicPrefix = "/dyn";',
+        'app.use("/api/users", usersRouter);',
+        'app.use("/health", healthRouter);',
+        "app.use(dynamicPrefix, usersRouter);",
+        "export { app };",
+      ].join("\n"),
+      "src/routes/users.ts": [
+        'import { Router } from "express";',
+        'import { authMiddleware } from "../middleware/auth.js";',
+        'import { listUsers } from "../services/user.service.js";',
+        "export const usersRouter = Router();",
+        "function createUser() { return listUsers(); }",
+        'const dynamicRoute = "/bad";',
+        'usersRouter.get("/", authMiddleware, () => { listUsers(); });',
+        'usersRouter.post("/:id", createUser);',
+        "usersRouter.get(dynamicRoute, createUser);",
+      ].join("\n"),
+      "src/routes/health.ts": [
+        'import { Router } from "express";',
+        "const router = Router();",
+        "function ping() { return 'pong'; }",
+        'router.get("/", ping);',
+        "export default router;",
+      ].join("\n"),
+      "src/middleware/auth.ts": [
+        "export function authMiddleware() { return true; }",
+      ].join("\n"),
+      "src/services/user.service.ts": [
+        "function helper() { return 1; }",
+        "export function listUsers() { return helper(); }",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo);
+
+    const entryPoints = graph.nodes.filter((n) => n.kind === "entry_point");
+    expect(entryPoints).toEqual([
+      {
+        id: "entry:http:GET /api/users",
+        kind: "entry_point",
+        parentId: "file:src/routes/users.ts",
+        label: "GET /api/users",
+      },
+      {
+        id: "entry:http:GET /health",
+        kind: "entry_point",
+        parentId: "file:src/routes/health.ts",
+        label: "GET /health",
+      },
+      {
+        id: "entry:http:POST /api/users/:id",
+        kind: "entry_point",
+        parentId: "file:src/routes/users.ts",
+        label: "POST /api/users/:id",
+      },
+    ]);
+
+    const appFile = graph.nodes.find((n) => n.id === "file:src/app.ts");
+    expect(appFile).toMatchObject({ kind: "file", role: "api_endpoint" });
+
+    const handlesEdges = graph.edges.filter((e) => e.kind === "handles");
+    expect(handlesEdges).toEqual([
+      {
+        kind: "handles",
+        from: "entry:http:GET /api/users",
+        to: "fn:src/middleware/auth.ts#authMiddleware",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:GET /api/users",
+        to: "fn:src/routes/users.ts#anonymous@L7:C38",
+        order: 1,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:GET /health",
+        to: "fn:src/routes/health.ts#ping",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:POST /api/users/:id",
+        to: "fn:src/routes/users.ts#createUser",
+        order: 0,
+      },
+    ]);
+
+    const callEdges = graph.edges.filter((e) => e.kind === "calls");
+    expect(callEdges).toEqual([
+      {
+        kind: "calls",
+        from: "fn:src/routes/users.ts#anonymous@L7:C38",
+        to: "fn:src/services/user.service.ts#listUsers",
+      },
+      {
+        kind: "calls",
+        from: "fn:src/routes/users.ts#createUser",
+        to: "fn:src/services/user.service.ts#listUsers",
+      },
+      {
+        kind: "calls",
+        from: "fn:src/services/user.service.ts#listUsers",
+        to: "fn:src/services/user.service.ts#helper",
+      },
+    ]);
+
+    const routeUnresolved = (graph.unresolved ?? []).filter(
+      (u) => u.kind === "route",
+    );
+    expect(routeUnresolved).toEqual([
+      {
+        kind: "route",
+        from: "file:src/app.ts",
+        codeSnippet: "app.use(dynamicPrefix, usersRouter)",
+        reason: "dynamic",
+        line: 8,
+      },
+      {
+        kind: "route",
+        from: "file:src/routes/users.ts",
+        codeSnippet: "usersRouter.get(dynamicRoute, createUser)",
+        reason: "dynamic",
+        line: 9,
+      },
+    ]);
+  });
+
+  it("caches per-file hashes/fragments in .traceflow/cache.json, skips unchanged files, evicts deleted files, and re-links cross-file edges", async () => {
+    const repo = createTempRepo({
+      "src/a.ts": [
+        'import { foo } from "./b.js";',
+        "export function run() { return foo(); }",
+      ].join("\n"),
+      "src/b.ts": "export function foo() { return 1; }",
+      "src/c.ts": "export const unused = 1;",
+    });
+
+    const parsedPaths: string[] = [];
+    const inner = new OxcLanguageParser();
+    const countingParser: LanguageParser = {
+      extensions: inner.extensions,
+      parseFile(filePath, source) {
+        parsedPaths.push(filePath);
+        return inner.parseFile(filePath, source);
+      },
+    };
+
+    const g1 = await buildGraph(repo, { parsers: [countingParser] });
+    expect(parsedPaths).toHaveLength(3);
+    expect(existsSync(join(repo, ".traceflow", "cache.json"))).toBe(true);
+    expect(existsSync(join(repo, ".traceflow", "graph.json"))).toBe(false);
+    expect(g1.edges.filter((e) => e.kind === "calls")).toEqual([
+      { kind: "calls", from: "fn:src/a.ts#run", to: "fn:src/b.ts#foo" },
+    ]);
+
+    // Warm-cache run with no changes: 0 files re-parsed.
+    parsedPaths.length = 0;
+    const g2 = await buildGraph(repo, { parsers: [countingParser] });
+    expect(parsedPaths).toHaveLength(0);
+    expect(g2.edges).toEqual(g1.edges);
+
+    // Modify src/b.ts (rename foo -> bar) and delete src/c.ts; src/a.ts is untouched.
+    writeFileSync(
+      join(repo, "src/b.ts"),
+      "export function bar() { return 2; }",
+      "utf8",
+    );
+    rmSync(join(repo, "src/c.ts"));
+
+    parsedPaths.length = 0;
+    const g3 = await buildGraph(repo, { parsers: [countingParser] });
+    expect(parsedPaths).toEqual([join(repo, "src/b.ts")]);
+
+    const cacheJson = JSON.parse(
+      readFileSync(join(repo, ".traceflow", "cache.json"), "utf8"),
+    ) as { files: Record<string, unknown> };
+    expect(Object.keys(cacheJson.files).sort()).toEqual([
+      "src/a.ts",
+      "src/b.ts",
+    ]);
+
+    expect(g3.nodes.some((n) => n.id === "file:src/c.ts")).toBe(false);
+    expect(g3.edges.filter((e) => e.kind === "calls")).toEqual([]);
+    expect(g3.unresolved).toEqual([
+      {
+        kind: "call",
+        from: "fn:src/a.ts#run",
+        codeSnippet: "foo()",
+        reason: "dynamic",
+        line: 2,
       },
     ]);
   });
