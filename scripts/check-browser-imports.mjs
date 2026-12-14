@@ -1,6 +1,6 @@
 import { builtinModules } from "node:module";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
 const ROOT = process.cwd();
 const BUILTINS = new Set([
@@ -43,15 +43,43 @@ function extractSpecifiers(source) {
   return specifiers;
 }
 
+function resolveRelativeTs(fromFile, spec) {
+  if (!spec.startsWith("./") && !spec.startsWith("../")) {
+    return null;
+  }
+  const base = resolve(dirname(fromFile), spec).replace(/\.js$/, "");
+  for (const candidate of [`${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 const violations = [];
+const visited = new Set();
+const queue = [];
 
 for (const target of TARGETS) {
-  for (const filePath of collectTsFiles(target)) {
-    const source = readFileSync(filePath, "utf8");
-    for (const spec of extractSpecifiers(source)) {
-      if (spec.startsWith("node:") || BUILTINS.has(spec)) {
-        violations.push(`${relative(ROOT, filePath)}: forbidden Node import "${spec}"`);
-      }
+  queue.push(...collectTsFiles(target));
+}
+
+while (queue.length > 0) {
+  const filePath = queue.pop();
+  if (visited.has(filePath)) {
+    continue;
+  }
+  visited.add(filePath);
+
+  const source = readFileSync(filePath, "utf8");
+  for (const spec of extractSpecifiers(source)) {
+    if (spec.startsWith("node:") || BUILTINS.has(spec)) {
+      violations.push(`${relative(ROOT, filePath)}: forbidden Node import "${spec}"`);
+      continue;
+    }
+    const localTarget = resolveRelativeTs(filePath, spec);
+    if (localTarget && !visited.has(localTarget)) {
+      queue.push(localTarget);
     }
   }
 }
