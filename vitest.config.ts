@@ -1,0 +1,17 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+const fromRoot = (relPath: string) =>
+  fileURLToPath(new URL(relPath, import.meta.url));
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      "@traceflow/core/schema": fromRoot("./packages/core/src/schema.ts"),
+      "@traceflow/core": fromRoot("./packages/core/src/index.ts"),
+    },
+  },
+  test: {
+    include: ["packages/*/src/**/*.test.ts"],
+  },
+});
