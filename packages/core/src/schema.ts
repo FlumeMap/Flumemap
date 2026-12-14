@@ -162,3 +162,201 @@ export function parseGraph(input: unknown): Graph {
 export function safeParseGraph(input: unknown) {
   return GraphSchema.safeParse(input);
 }
+
+export const DEFAULT_MAX_ITEMS_PER_FILE = 25 as const;
+
+const RepoRelativePathSchema = z
+  .string()
+  .refine(isRepoRelativePath, "Expected repo-relative POSIX path");
+
+/** Resolve the collision-free `.traceflow/maps/<rel-module-path>.md` path for a Module. */
+export function getModuleMapRelPath(modulePath: string): string {
+  const normalized =
+    modulePath.length > 1 && modulePath.endsWith("/")
+      ? modulePath.slice(0, -1)
+      : modulePath;
+
+  if (normalized === ".") {
+    return "maps/_root.md";
+  }
+
+  if (
+    !isRepoRelativePath(normalized) ||
+    normalized.split("/").some((segment) => segment === "." || segment === "")
+  ) {
+    throw new Error(`Expected repo-relative Module path, got "${modulePath}"`);
+  }
+
+  return `maps/${normalized}.md`;
+}
+
+export const MapRenderOptionsSchema = z.object({
+  maxItemsPerFile: z
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_MAX_ITEMS_PER_FILE),
+});
+
+export type MapRenderOptions = z.input<typeof MapRenderOptionsSchema>;
+
+export const RootMapModuleEntrySchema = z.object({
+  modulePath: RepoRelativePathSchema,
+  fileCount: z.number().int().nonnegative(),
+  entryPointCount: z.number().int().nonnegative(),
+  mainHub: RepoRelativePathSchema.optional(),
+  cycleCount: z.number().int().nonnegative().optional(),
+});
+
+export type RootMapModuleEntry = z.infer<typeof RootMapModuleEntrySchema>;
+
+export const RootMapSchema = z.object({
+  framework: z.string().min(1).optional(),
+  modules: z.array(RootMapModuleEntrySchema),
+});
+
+export type RootMap = z.infer<typeof RootMapSchema>;
+
+export const ModuleMapEntryPointSchema = z.object({
+  id: EntryPointIdSchema,
+  label: z.string().min(1),
+});
+
+export type ModuleMapEntryPoint = z.infer<typeof ModuleMapEntryPointSchema>;
+
+export const ModuleMapHubSchema = z.object({
+  path: RepoRelativePathSchema,
+  role: z.string().min(1),
+  edgeCount: z.number().int().nonnegative(),
+});
+
+export type ModuleMapHub = z.infer<typeof ModuleMapHubSchema>;
+
+export const ModuleMapSchema = z.object({
+  modulePath: RepoRelativePathSchema,
+  fileCount: z.number().int().nonnegative(),
+  entryPoints: z.array(ModuleMapEntryPointSchema),
+  hubs: z.array(ModuleMapHubSchema),
+  cycles: z.array(z.string().min(1)).optional(),
+});
+
+export type ModuleMap = z.infer<typeof ModuleMapSchema>;
+
+function compareAscii(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function formatTruncationFallback(
+  shown: number,
+  total: number,
+  noun: string,
+): string {
+  return `> Showing ${shown} of ${total} ${noun}. Run \`npx traceflow exec\` to query the full graph.`;
+}
+
+/** Render the root `.traceflow/MAP.md` Module-grouped table of contents. */
+export function renderRootMap(
+  map: RootMap,
+  options?: MapRenderOptions,
+): string {
+  const parsedMap = RootMapSchema.parse(map);
+  const { maxItemsPerFile } = MapRenderOptionsSchema.parse(options ?? {});
+
+  const sorted = [...parsedMap.modules].sort((a, b) =>
+    compareAscii(a.modulePath, b.modulePath),
+  );
+  const visible = sorted.slice(0, maxItemsPerFile);
+
+  const lines: string[] = ["# TraceFlow Map"];
+  if (parsedMap.framework) {
+    lines.push(`Framework: ${parsedMap.framework}`);
+  }
+  lines.push("");
+
+  for (const mod of visible) {
+    const relPath = getModuleMapRelPath(mod.modulePath);
+    const parts = [
+      `- [${mod.modulePath}](${relPath}) — ${mod.fileCount} files, ${mod.entryPointCount} entry points`,
+    ];
+    if (mod.mainHub) {
+      parts.push(`hub: ${mod.mainHub}`);
+    }
+    if (mod.cycleCount && mod.cycleCount > 0) {
+      parts.push(`cycles: ${mod.cycleCount}`);
+    }
+    lines.push(parts.join(" | "));
+  }
+
+  if (sorted.length > visible.length) {
+    lines.push("");
+    lines.push(
+      formatTruncationFallback(visible.length, sorted.length, "modules"),
+    );
+  }
+
+  return `${lines.join("\n")}\n`;
+}
+
+/** Render a per-Module `.traceflow/maps/<rel-module-path>.md` detail file. */
+export function renderModuleMap(
+  map: ModuleMap,
+  options?: MapRenderOptions,
+): string {
+  const parsedMap = ModuleMapSchema.parse(map);
+  const { maxItemsPerFile } = MapRenderOptionsSchema.parse(options ?? {});
+
+  const sortedEntryPoints = [...parsedMap.entryPoints].sort(
+    (a, b) => compareAscii(a.id, b.id) || compareAscii(a.label, b.label),
+  );
+  const sortedHubs = [...parsedMap.hubs].sort(
+    (a, b) => b.edgeCount - a.edgeCount || compareAscii(a.path, b.path),
+  );
+  const sortedCycles = [...(parsedMap.cycles ?? [])].sort(compareAscii);
+
+  const totalItems =
+    sortedEntryPoints.length + sortedHubs.length + sortedCycles.length;
+  let remaining = maxItemsPerFile;
+
+  const visibleEntryPoints = sortedEntryPoints.slice(0, remaining);
+  remaining -= visibleEntryPoints.length;
+
+  const visibleHubs = sortedHubs.slice(0, remaining);
+  remaining -= visibleHubs.length;
+
+  const visibleCycles = sortedCycles.slice(0, remaining);
+  const shownItems =
+    visibleEntryPoints.length + visibleHubs.length + visibleCycles.length;
+
+  const lines: string[] = [
+    `# Module: ${parsedMap.modulePath}`,
+    `Files: ${parsedMap.fileCount}`,
+  ];
+
+  if (visibleEntryPoints.length > 0) {
+    lines.push("", "## Entry Points");
+    for (const ep of visibleEntryPoints) {
+      lines.push(`- \`${ep.id}\` — ${ep.label}`);
+    }
+  }
+
+  if (visibleHubs.length > 0) {
+    lines.push("", "## Key Hubs");
+    for (const hub of visibleHubs) {
+      lines.push(`- \`${hub.path}\` (${hub.role}, ${hub.edgeCount} edges)`);
+    }
+  }
+
+  if (visibleCycles.length > 0) {
+    lines.push("", "## Cycles");
+    for (const cycle of visibleCycles) {
+      lines.push(`- ${cycle}`);
+    }
+  }
+
+  if (totalItems > shownItems) {
+    lines.push("");
+    lines.push(formatTruncationFallback(shownItems, totalItems, "items"));
+  }
+
+  return `${lines.join("\n")}\n`;
+}
