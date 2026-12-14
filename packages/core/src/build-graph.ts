@@ -40,6 +40,7 @@ export interface BuildGraphOptions {
   includeTests?: boolean;
   parsers?: LanguageParser[];
   useCache?: boolean;
+  resolveAmbiguous?: "none" | "ts-morph";
 }
 
 const JS_GLOBALS = new Set([
@@ -417,6 +418,20 @@ export async function buildGraph(
 
   linkExpressRoutes(fileRecords, entryPointNodes, addEdge, unresolved);
 
+  const finalUnresolved =
+    options.resolveAmbiguous === "ts-morph" &&
+    unresolved.some((u) => u.kind === "call")
+      ? await (
+          await import("./ts-morph-fallback.js")
+        ).resolveAmbiguousCallsWithTsMorph(
+          rootAbs,
+          absToRel,
+          fileRecords,
+          unresolved,
+          addEdge,
+        )
+      : unresolved;
+
   const sortedModules = [...moduleNodes.values()].sort((a, b) =>
     compareAscii(a.id, b.id),
   );
@@ -434,7 +449,7 @@ export async function buildGraph(
       compareAscii(a.to, b.to) ||
       (a.order ?? -1) - (b.order ?? -1),
   );
-  const sortedUnresolved = unresolved.sort(
+  const sortedUnresolved = finalUnresolved.sort(
     (a, b) =>
       compareAscii(a.from, b.from) ||
       (a.line ?? 0) - (b.line ?? 0) ||
