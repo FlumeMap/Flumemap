@@ -13,6 +13,7 @@ const TARGETS = [
   join(ROOT, "packages/ui/src"),
 ];
 
+// Regex + comment stripping instead of ts.preProcessFile, which TypeScript 7 (tsgo) does not expose.
 const IMPORT_RE =
   /(?:^|\s)(?:import|export)\s+(?:[^"'`]*?\s+from\s+)?["']([^"']+)["']|(?:^|\s)import\s*\(\s*["']([^"']+)["']\s*\)|(?:^|\s)require\s*\(\s*["']([^"']+)["']\s*\)/gm;
 

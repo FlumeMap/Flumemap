@@ -1,3 +1,4 @@
+// Browser-safe contract imported by @traceflow/ui; keep free of node:* imports.
 import { z } from "zod";
 
 export const SCHEMA_VERSION = 1 as const;
@@ -16,6 +17,7 @@ export const BUILT_IN_FILE_ROLES = [
 
 export type BuiltInFileRole = (typeof BUILT_IN_FILE_ROLES)[number];
 
+// Enforce POSIX repo-relative paths so node IDs stay deterministic across OSes.
 function isRepoRelativePath(value: string): boolean {
   if (value.length === 0 || value.startsWith("/") || value.includes("\\")) {
     return false;
@@ -97,6 +99,7 @@ export type ModuleNode = z.infer<typeof ModuleNodeSchema>;
 export const FileNodeSchema = z.object({
   id: FileIdSchema,
   kind: z.literal("file"),
+  // Open string rather than z.enum(BUILT_IN_FILE_ROLES) so custom roles (e.g. "UI") work in v1.
   role: z.string().min(1),
   parentId: NodeIdSchema.optional(),
 });
@@ -150,10 +153,12 @@ export const GraphSchema = z.object({
 
 export type Graph = z.infer<typeof GraphSchema>;
 
+/** Parse and validate an unknown value as a v1 TraceFlow graph, throwing on error. */
 export function parseGraph(input: unknown): Graph {
   return GraphSchema.parse(input);
 }
 
+/** Validate an unknown value as a v1 TraceFlow graph without throwing. */
 export function safeParseGraph(input: unknown) {
   return GraphSchema.safeParse(input);
 }
