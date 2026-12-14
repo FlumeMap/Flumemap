@@ -1,1 +1,1 @@
-export { SCHEMA_VERSION, SchemaPlaceholder } from "./schema.js";
+export * from "./schema.js";

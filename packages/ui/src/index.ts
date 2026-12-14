@@ -1,5 +1,1 @@
-import { SCHEMA_VERSION, SchemaPlaceholder } from "@traceflow/core/schema";
-
-export function getUiSchemaVersion(): number {
-  return SchemaPlaceholder.parse({ version: SCHEMA_VERSION }).version;
-}
+export { SCHEMA_VERSION } from "@traceflow/core/schema";

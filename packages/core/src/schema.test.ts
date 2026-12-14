@@ -1,14 +1,197 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_VERSION, SchemaPlaceholder } from "./schema.js";
+import {
+  BUILT_IN_FILE_ROLES,
+  SCHEMA_VERSION,
+  parseGraph,
+  safeParseGraph,
+  type Graph,
+} from "./schema.js";
+
+function createValidGraph(): Graph {
+  return {
+    metadata: {
+      schemaVersion: SCHEMA_VERSION,
+      generatedAt: "2026-12-14T10:00:00.000Z",
+      framework: "nextjs",
+      resolutionStats: {
+        totalImports: 12,
+        resolvedImports: 11,
+      },
+      git: {
+        branch: "main",
+        headSha: "abc1234",
+        changedFiles: ["src/app/page.tsx"],
+      },
+    },
+    nodes: [
+      {
+        id: "module:src/app",
+        kind: "module",
+      },
+      {
+        id: "file:src/app/page.tsx",
+        kind: "file",
+        role: "page_route",
+        parentId: "module:src/app",
+      },
+      {
+        id: "file:src/components/Button.tsx",
+        kind: "file",
+        role: "UI",
+      },
+      {
+        id: "fn:src/app/page.tsx#HomePage",
+        kind: "function",
+        parentId: "file:src/app/page.tsx",
+      },
+      {
+        id: "entry:page:/",
+        kind: "entry_point",
+        parentId: "file:src/app/page.tsx",
+      },
+    ],
+    edges: [
+      {
+        kind: "handles",
+        from: "entry:page:/",
+        to: "fn:src/app/page.tsx#HomePage",
+      },
+      {
+        kind: "imports",
+        from: "file:src/app/page.tsx",
+        to: "file:src/components/Button.tsx",
+      },
+      {
+        kind: "calls",
+        from: "fn:src/app/page.tsx#HomePage",
+        to: "file:src/components/Button.tsx",
+      },
+    ],
+  };
+}
 
 describe("@traceflow/core/schema", () => {
-  it("parses a valid placeholder payload", () => {
-    expect(SchemaPlaceholder.parse({ version: SCHEMA_VERSION })).toEqual({
-      version: 1,
-    });
+  it("exports built-in file role constants", () => {
+    expect(BUILT_IN_FILE_ROLES).toEqual([
+      "page_route",
+      "api_endpoint",
+      "component",
+      "service",
+      "repository",
+      "model",
+      "utility",
+      "config",
+      "unknown",
+    ]);
   });
 
-  it("rejects an invalid version", () => {
-    expect(() => SchemaPlaceholder.parse({ version: 2 })).toThrow();
+  it("parses a valid graph including custom File roles", () => {
+    const graph = createValidGraph();
+
+    expect(parseGraph(graph)).toEqual(graph);
+
+    const safeResult = safeParseGraph(graph);
+    expect(safeResult.success).toBe(true);
+    if (safeResult.success) {
+      expect(safeResult.data).toEqual(graph);
+    }
+  });
+
+  it("accepts metadata without optional framework and git fields", () => {
+    const graph = createValidGraph();
+    delete graph.metadata.framework;
+    delete graph.metadata.git;
+
+    expect(parseGraph(graph)).toEqual(graph);
+  });
+
+  it("rejects an invalid schemaVersion with a clear field path", () => {
+    const graph = {
+      ...createValidGraph(),
+      metadata: {
+        ...createValidGraph().metadata,
+        schemaVersion: 2,
+      },
+    };
+
+    const result = safeParseGraph(graph);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(["metadata", "schemaVersion"]);
+    }
+    expect(() => parseGraph(graph)).toThrow();
+  });
+
+  it("rejects missing metadata with a clear field path", () => {
+    const { metadata: _metadata, ...withoutMetadata } = createValidGraph();
+
+    const result = safeParseGraph(withoutMetadata);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.path).toEqual(["metadata"]);
+    }
+  });
+
+  it("rejects malformed or non-repo-relative nodes", () => {
+    const base = createValidGraph();
+
+    const badPrefix = safeParseGraph({
+      ...base,
+      nodes: [{ id: "bad-id", kind: "file", role: "service" }],
+    });
+    expect(badPrefix.success).toBe(false);
+    if (!badPrefix.success) {
+      expect(badPrefix.error.issues[0]?.path).toEqual(["nodes", 0, "id"]);
+    }
+
+    expect(
+      safeParseGraph({
+        ...base,
+        nodes: [{ id: "file:/etc/passwd", kind: "file", role: "service" }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      safeParseGraph({
+        ...base,
+        nodes: [{ id: "file:../secret.ts", kind: "file", role: "service" }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      safeParseGraph({
+        ...base,
+        nodes: [{ id: "file:src/a.ts", kind: "file", role: "" }],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      safeParseGraph({
+        ...base,
+        nodes: [{ id: "unknown:src/a.ts", kind: "unknown_kind" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects malformed edges with clear field paths", () => {
+    const base = createValidGraph();
+
+    const badKind = safeParseGraph({
+      ...base,
+      edges: [{ kind: "contains", from: "module:src", to: "file:src/a.ts" }],
+    });
+    expect(badKind.success).toBe(false);
+    if (!badKind.success) {
+      expect(badKind.error.issues[0]?.path).toEqual(["edges", 0, "kind"]);
+    }
+
+    const badFrom = safeParseGraph({
+      ...base,
+      edges: [{ kind: "imports", from: "not-a-node-id", to: "file:src/a.ts" }],
+    });
+    expect(badFrom.success).toBe(false);
+    if (!badFrom.success) {
+      expect(badFrom.error.issues[0]?.path).toEqual(["edges", 0, "from"]);
+    }
   });
 });
