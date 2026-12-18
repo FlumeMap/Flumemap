@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildGraph, type BuildGraphOptions, type Graph } from "@traceflow/core";
+import { buildGraph, parseGraph, type BuildGraphOptions, type Graph } from "@traceflow/core";
 
 export const TRACEFLOW_DIR = ".traceflow";
 export const GRAPH_FILENAME = "graph.json";
@@ -90,4 +90,23 @@ export async function parseRepo(
   writeFileSync(graphPath, `${JSON.stringify(graph, null, 2)}\n`, "utf8");
 
   return { graph, graphPath, dtsPath };
+}
+
+/** Load `.traceflow/graph.json` or parse the repo if missing or `refresh` is true. */
+export async function loadOrParseGraph(
+  cwd: string,
+  refresh = false,
+): Promise<{ graph: Graph; dtsPath: string }> {
+  const traceflowDir = join(cwd, TRACEFLOW_DIR);
+  const graphPath = join(traceflowDir, GRAPH_FILENAME);
+  const dtsPath = join(traceflowDir, DTS_FILENAME);
+  if (refresh || !existsSync(graphPath)) {
+    const res = await parseRepo(cwd);
+    return { graph: res.graph, dtsPath: res.dtsPath };
+  }
+  const graph = parseGraph(JSON.parse(readFileSync(graphPath, "utf8")));
+  if (!existsSync(dtsPath)) {
+    writeTraceflowDts(traceflowDir);
+  }
+  return { graph, dtsPath };
 }

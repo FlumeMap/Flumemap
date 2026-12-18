@@ -54,6 +54,32 @@ describe("parseCliArgs", () => {
     expect(() => parseCliArgs(["--port", "abc"])).toThrow(/port/i);
     expect(() => parseCliArgs(["unknown-cmd"])).toThrow(/unknown command/i);
   });
+
+  it("parses exec command with -e, --timeout, --max-output, and --full", () => {
+    expect(parseCliArgs(["exec"])).toMatchObject({
+      command: "exec",
+      timeoutMs: 2000,
+      maxOutput: 4000,
+      full: false,
+    });
+    expect(
+      parseCliArgs([
+        "exec",
+        "-e",
+        "console.log(1)",
+        "--timeout",
+        "500",
+        "--max-output=1000",
+        "--full",
+      ]),
+    ).toMatchObject({
+      command: "exec",
+      code: "console.log(1)",
+      timeoutMs: 500,
+      maxOutput: 1000,
+      full: true,
+    });
+  });
 });
 
 describe("runCli", () => {

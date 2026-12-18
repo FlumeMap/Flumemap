@@ -8,7 +8,6 @@ import {
   findCycles,
   getFlow,
   getHubs,
-  parseGraph,
   type EdgeKind,
   type EntriesResponse,
   type FileNode,
@@ -16,13 +15,7 @@ import {
   type NodeId,
   type OverviewResponse,
 } from "@traceflow/core";
-import {
-  DTS_FILENAME,
-  GRAPH_FILENAME,
-  parseRepo,
-  TRACEFLOW_DIR,
-  writeTraceflowDts,
-} from "./parse.js";
+import { loadOrParseGraph } from "./parse.js";
 
 export interface StartServerOptions {
   cwd: string;
@@ -57,18 +50,7 @@ function defaultUiDistDir(): string {
   return resolve(here, "..", "..", "ui", "dist");
 }
 
-function loadOrParseGraph(cwd: string, refresh: boolean): Promise<Graph> {
-  const traceflowDir = join(cwd, TRACEFLOW_DIR);
-  const graphPath = join(traceflowDir, GRAPH_FILENAME);
-  if (refresh || !existsSync(graphPath)) {
-    return parseRepo(cwd).then((r) => r.graph);
-  }
-  const graph = parseGraph(JSON.parse(readFileSync(graphPath, "utf8")));
-  if (!existsSync(join(traceflowDir, DTS_FILENAME))) {
-    writeTraceflowDts(traceflowDir);
-  }
-  return Promise.resolve(graph);
-}
+// Graph loading/auto-parsing is shared with `exec` via `loadOrParseGraph` in `parse.ts`.
 
 function sortRecord(counts: Record<string, number>): Record<string, number> {
   const sorted: Record<string, number> = {};
@@ -330,7 +312,7 @@ function openBrowser(url: string): void {
 
 /** Load or parse `.traceflow/graph.json`, bind the HTTP server, and serve the UI + lazy `/api/*` endpoints. */
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
-  const graph = await loadOrParseGraph(options.cwd, options.refresh ?? false);
+  const { graph } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
   const uiDistDir = options.uiDistDir ?? defaultUiDistDir();
   const server = createServer((req, res) => handleRequest(req, res, graph, uiDistDir, options.cwd));
 
