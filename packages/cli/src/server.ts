@@ -10,9 +10,11 @@ import {
   getHubs,
   parseGraph,
   type EdgeKind,
+  type EntriesResponse,
   type FileNode,
   type Graph,
   type NodeId,
+  type OverviewResponse,
 } from "@traceflow/core";
 import {
   DTS_FILENAME,
@@ -76,7 +78,7 @@ function sortRecord(counts: Record<string, number>): Record<string, number> {
   return sorted;
 }
 
-function buildOverview(graph: Graph, cwd: string) {
+function buildOverview(graph: Graph, cwd: string): OverviewResponse {
   const fileToModule = new Map<string, string>();
   const fnToModule = new Map<string, string>();
   const moduleStats = new Map<string, { fileCount: number; entryPointCount: number }>();
@@ -158,7 +160,7 @@ function buildOverview(graph: Graph, cwd: string) {
   };
 }
 
-function buildEntries(graph: Graph) {
+function buildEntries(graph: Graph): EntriesResponse {
   const fileToModule = new Map<string, string>();
   for (const node of graph.nodes) {
     if (node.kind === "file" && node.parentId) {

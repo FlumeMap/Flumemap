@@ -2,14 +2,14 @@ import {
   compareAscii,
   type Edge,
   type EdgeKind,
+  type EntriesResponse,
   type EntryPointNode,
   type FileNode,
+  type FlowResponse,
   type FunctionNode,
   type Graph,
-  type GraphMetadata,
   type ModuleNode,
-  type Node,
-  type NodeId,
+  type OverviewResponse,
   type UnresolvedReference,
 } from "@traceflow/core/schema";
 import type {
@@ -19,55 +19,7 @@ import type {
   PrototypeDataset,
 } from "./prototype/types.js";
 
-export interface OverviewResponse {
-  repoName?: string;
-  metadata: GraphMetadata;
-  modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
-  files?: FileNode[];
-  moduleEdges: Array<{ from: string; to: string; kind: EdgeKind; count: number }>;
-  fileRoles: Record<string, number>;
-  hubs: {
-    imports: Array<{ id: string; inDegree: number; outDegree: number; totalDegree: number }>;
-    calls: Array<{ id: string; inDegree: number; outDegree: number; totalDegree: number }>;
-  };
-  cycles: {
-    imports: string[][];
-    calls: string[][];
-  };
-  unresolved: {
-    total: number;
-    byKind: Record<string, number>;
-    byReason: Record<string, number>;
-    items: UnresolvedReference[];
-  };
-}
-
-export interface EntriesResponse {
-  entries: Array<{
-    id: string;
-    label?: string;
-    tag: string;
-    fileId?: string;
-    moduleId?: string;
-  }>;
-  grouped: Record<
-    string,
-    Array<{
-      id: string;
-      label?: string;
-      tag: string;
-      fileId?: string;
-      moduleId?: string;
-    }>
-  >;
-}
-
-export interface FlowResponse {
-  entryPointId: NodeId;
-  nodes: Node[];
-  edges: Edge[];
-  unresolved: UnresolvedReference[];
-}
+export type { EntriesResponse, FlowResponse, OverviewResponse };
 
 function parseEntryMethodAndPath(tag: string, label: string): { method: string; path: string } {
   const spaceIdx = label.indexOf(" ");
@@ -304,7 +256,7 @@ export function buildDatasetFromApi(
     .sort((a, b) => compareAscii(a.fromModule, b.fromModule) || compareAscii(a.toModule, b.toModule));
 
   // Build ModuleSummary[]
-  const importHubMap = new Map(overview.hubs.imports.map((h) => [h.id, h]));
+  const importHubMap = new Map(overview.hubs.imports.map((h) => [h.nodeId, h]));
   const modules: ModuleSummary[] = moduleNodes.map((modNode) => {
     const modFiles = allFileNodes.filter((f) => f.parentId === modNode.id);
     const modEntries = entryPoints.filter((ep) => ep.moduleId === modNode.id);

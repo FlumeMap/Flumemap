@@ -1,4 +1,4 @@
-import { JSDOM } from "jsdom";
+import type { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,40 +10,7 @@ import {
 } from "./api-dataset.js";
 import { App } from "./App.js";
 import { layoutEntryPointFlow } from "./prototype/flow-layout.js";
-
-function installJsdomGlobals(url = "http://127.0.0.1:4310/") {
-  const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
-    url,
-    pretendToBeVisual: true,
-  });
-
-  const globals = globalThis as Record<string, unknown>;
-  globals.window = dom.window;
-  globals.document = dom.window.document;
-  globals.HTMLElement = dom.window.HTMLElement;
-  globals.Element = dom.window.Element;
-  globals.Node = dom.window.Node;
-  globals.SVGElement = dom.window.SVGElement;
-  globals.MouseEvent = dom.window.MouseEvent;
-  globals.KeyboardEvent = dom.window.KeyboardEvent;
-  globals.PointerEvent = dom.window.MouseEvent;
-  globals.Event = dom.window.Event;
-  globals.requestAnimationFrame = (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 0);
-  globals.cancelAnimationFrame = (id: number) => clearTimeout(id);
-  globals.IS_REACT_ACT_ENVIRONMENT = true;
-
-  if (!dom.window.ResizeObserver) {
-    class ResizeObserverMock {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-    dom.window.ResizeObserver = ResizeObserverMock as unknown as typeof ResizeObserver;
-    globals.ResizeObserver = ResizeObserverMock;
-  }
-
-  return dom;
-}
+import { installJsdomGlobals } from "./test-setup.js";
 
 function buildOverviewFixture(): OverviewResponse {
   const unresolvedItems = Array.from({ length: 205 }, (_, i) => ({
@@ -81,7 +48,7 @@ function buildOverviewFixture(): OverviewResponse {
     ],
     fileRoles: { api_endpoint: 1, service: 1, utility: 1 },
     hubs: {
-      imports: [{ id: "file:src/services/login.ts", inDegree: 2, outDegree: 1, totalDegree: 3 }],
+      imports: [{ nodeId: "file:src/services/login.ts", inDegree: 2, outDegree: 1, totalDegree: 3 }],
       calls: [],
     },
     cycles: { imports: [], calls: [] },

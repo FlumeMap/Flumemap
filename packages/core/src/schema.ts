@@ -408,3 +408,53 @@ export function renderModuleMap(
 
   return `${lines.join("\n")}\n`;
 }
+
+export interface ApiHubSummary {
+  nodeId: NodeId;
+  inDegree: number;
+  outDegree: number;
+  totalDegree: number;
+}
+
+export interface OverviewResponse {
+  repoName?: string;
+  metadata: GraphMetadata;
+  modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
+  files?: FileNode[];
+  moduleEdges: Array<{ from: string; to: string; kind: EdgeKind; count: number }>;
+  fileRoles: Record<string, number>;
+  hubs: {
+    imports: ApiHubSummary[];
+    calls: ApiHubSummary[];
+  };
+  cycles: {
+    imports: string[][];
+    calls: string[][];
+  };
+  unresolved: {
+    total: number;
+    byKind: Record<string, number>;
+    byReason: Record<string, number>;
+    items: UnresolvedReference[];
+  };
+}
+
+export interface ApiEntryPoint {
+  id: string;
+  label?: string;
+  tag: string;
+  fileId?: string;
+  moduleId?: string;
+}
+
+export interface EntriesResponse {
+  entries: ApiEntryPoint[];
+  grouped: Record<string, ApiEntryPoint[]>;
+}
+
+export interface FlowResponse {
+  entryPointId: NodeId;
+  nodes: Node[];
+  edges: Edge[];
+  unresolved: UnresolvedReference[];
+}
