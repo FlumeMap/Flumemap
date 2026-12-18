@@ -1,9 +1,10 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseGraph } from "@traceflow/core/schema";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseRepo } from "./parse.js";
+import { parseRepo, TRACEFLOW_DTS } from "./parse.js";
 
 const tempDirs: string[] = [];
 
@@ -80,5 +81,62 @@ describe("parseRepo", () => {
     ]) {
       expect(dts).toContain(`${method}(`);
     }
+  });
+
+  it("type-checks TRACEFLOW_DTS against @traceflow/core result shapes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "traceflow-dts-check-"));
+    tempDirs.push(dir);
+    const dtsPath = join(dir, "traceflow.d.ts");
+    const checkPath = join(dir, "check.ts");
+    writeFileSync(dtsPath, TRACEFLOW_DTS, "utf8");
+    writeFileSync(
+      checkPath,
+      `/// <reference path="./traceflow.d.ts" />
+const entries = g.entries();
+const found = g.find("auth", { kind: "function" });
+const callers = g.callers("fn:a.ts#b", 2);
+const deps = g.deps("fn:a.ts#b");
+const paths = g.paths("entry:http:GET /", "fn:a.ts#b");
+const cycles = g.cycles();
+const blast = g.blastRadius("fn:a.ts#b");
+const hubs = g.hubs();
+const _check: {
+  entriesLen: number;
+  foundLen: number;
+  callersLen: number;
+  depsLen: number;
+  pathsLen: number;
+  importsCycles: string[][];
+  callsCycles: string[][];
+  blastEdges: number;
+  hubTotal: number;
+} = {
+  entriesLen: entries.length,
+  foundLen: found.length,
+  callersLen: callers.length,
+  depsLen: deps.length,
+  pathsLen: paths.length,
+  importsCycles: cycles.imports,
+  callsCycles: cycles.calls,
+  blastEdges: blast.edges.length,
+  hubTotal: hubs.imports[0]?.totalDegree ?? 0,
+};
+void _check;
+`,
+      "utf8",
+    );
+
+    let output = "";
+    try {
+      execFileSync(
+        "pnpm",
+        ["exec", "tsc", "--ignoreConfig", "--noEmit", "--strict", "--skipLibCheck", dtsPath, checkPath],
+        { encoding: "utf8", stdio: "pipe" },
+      );
+    } catch (err) {
+      const e = err as { stdout?: string; stderr?: string; message: string };
+      output = `${e.stdout ?? ""}\n${e.stderr ?? ""}\n${e.message}`;
+    }
+    expect(output).toBe("");
   });
 });

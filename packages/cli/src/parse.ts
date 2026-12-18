@@ -7,7 +7,7 @@ export const GRAPH_FILENAME = "graph.json";
 export const DTS_FILENAME = "traceflow.d.ts";
 
 /** TypeScript declarations for the synchronous `g` sandbox helper used by `traceflow exec`. */
-export const TRACEFLOW_DTS = `export interface GraphNode {
+export const TRACEFLOW_DTS = `interface GraphNode {
   id: string;
   kind: "module" | "file" | "function" | "entry_point";
   parentId?: string;
@@ -19,26 +19,34 @@ export const TRACEFLOW_DTS = `export interface GraphNode {
   jsdoc?: string;
 }
 
-export interface BlastRadiusResult {
+interface GraphEdge {
+  from: string;
+  to: string;
+  kind: "imports" | "calls" | "handles";
+  order?: number;
+}
+
+interface BlastRadiusResult {
   nodeId: string;
   kind: GraphNode["kind"] | "unknown";
   upstream: string[];
   downstream: string[];
+  edges: GraphEdge[];
 }
 
-export interface HubEntry {
+interface HubEntry {
   nodeId: string;
   inDegree: number;
   outDegree: number;
   totalDegree: number;
 }
 
-export interface CyclesResult {
+interface CyclesResult {
   imports: string[][];
   calls: string[][];
 }
 
-export interface HubsResult {
+interface HubsResult {
   imports: HubEntry[];
   calls: HubEntry[];
 }
