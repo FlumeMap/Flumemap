@@ -8,6 +8,9 @@
   "files": [
     "dist"
   ],
+  "bin": {
+    "traceflow": "./dist/bin.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

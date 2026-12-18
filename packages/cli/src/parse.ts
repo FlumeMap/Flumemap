@@ -1,0 +1,85 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildGraph, type BuildGraphOptions, type Graph } from "@traceflow/core";
+
+export const TRACEFLOW_DIR = ".traceflow";
+export const GRAPH_FILENAME = "graph.json";
+export const DTS_FILENAME = "traceflow.d.ts";
+
+/** TypeScript declarations for the synchronous `g` sandbox helper used by `traceflow exec`. */
+export const TRACEFLOW_DTS = `export interface GraphNode {
+  id: string;
+  kind: "module" | "file" | "function" | "entry_point";
+  parentId?: string;
+  role?: string;
+  label?: string;
+  startLine?: number;
+  endLine?: number;
+  signature?: string;
+  jsdoc?: string;
+}
+
+export interface BlastRadiusResult {
+  nodeId: string;
+  kind: GraphNode["kind"] | "unknown";
+  upstream: string[];
+  downstream: string[];
+}
+
+export interface HubEntry {
+  nodeId: string;
+  inDegree: number;
+  outDegree: number;
+  totalDegree: number;
+}
+
+export interface CyclesResult {
+  imports: string[][];
+  calls: string[][];
+}
+
+export interface HubsResult {
+  imports: HubEntry[];
+  calls: HubEntry[];
+}
+
+declare const g: {
+  entries(): GraphNode[];
+  find(pattern: string, opts?: { kind?: GraphNode["kind"] }): GraphNode[];
+  callers(id: string, depth?: number): GraphNode[];
+  deps(id: string, depth?: number): GraphNode[];
+  paths(fromId: string, toId: string): GraphNode[][];
+  cycles(): CyclesResult;
+  blastRadius(id: string): BlastRadiusResult;
+  hubs(): HubsResult;
+};
+`;
+
+export interface ParseRepoResult {
+  graph: Graph;
+  graphPath: string;
+  dtsPath: string;
+}
+
+/** Write `.traceflow/traceflow.d.ts` into the target `.traceflow` directory. */
+export function writeTraceflowDts(traceflowDir: string): string {
+  mkdirSync(traceflowDir, { recursive: true });
+  const dtsPath = join(traceflowDir, DTS_FILENAME);
+  writeFileSync(dtsPath, TRACEFLOW_DTS, "utf8");
+  return dtsPath;
+}
+
+/** Parse the repository at `cwd` and write `.traceflow/graph.json` and `.traceflow/traceflow.d.ts`. */
+export async function parseRepo(
+  cwd: string,
+  options?: BuildGraphOptions,
+): Promise<ParseRepoResult> {
+  const graph = await buildGraph(cwd, options);
+  const traceflowDir = join(cwd, TRACEFLOW_DIR);
+  const dtsPath = writeTraceflowDts(traceflowDir);
+
+  const graphPath = join(traceflowDir, GRAPH_FILENAME);
+  writeFileSync(graphPath, `${JSON.stringify(graph, null, 2)}\n`, "utf8");
+
+  return { graph, graphPath, dtsPath };
+}

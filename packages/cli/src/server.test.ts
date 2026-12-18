@@ -1,0 +1,161 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { startServer, type RunningServer } from "./server.js";
+
+const tempDirs: string[] = [];
+const runningServers: RunningServer[] = [];
+
+function createExpressFixture(): string {
+  const dir = mkdtempSync(join(tmpdir(), "traceflow-cli-server-"));
+  tempDirs.push(dir);
+  mkdirSync(join(dir, "src", "routes"), { recursive: true });
+  mkdirSync(join(dir, "src", "lib"), { recursive: true });
+
+  writeFileSync(
+    join(dir, "src", "lib", "greet.ts"),
+    `/** Build a greeting message. */
+export function buildGreeting(name: string): string {
+  return \`Hello, \${name}\`;
+}
+`,
+    "utf8",
+  );
+
+  writeFileSync(
+    join(dir, "src", "routes", "health.ts"),
+    `import { buildGreeting } from "../lib/greet.js";
+
+declare const app: { get: (path: string, handler: () => string) => void };
+
+/** Handle GET /health requests. */
+export function handleHealth(): string {
+  return buildGreeting("world");
+}
+
+app.get("/health", handleHealth);
+`,
+    "utf8",
+  );
+
+  return dir;
+}
+
+afterEach(async () => {
+  await Promise.all(runningServers.splice(0).map((s) => s.close()));
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("startServer", () => {
+  it("auto-parses missing graph, serves static UI, and exposes lazy /api/* endpoints", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+
+    expect(server.port).toBeGreaterThan(0);
+    expect(existsSync(join(repoDir, ".traceflow", "graph.json"))).toBe(true);
+    expect(existsSync(join(repoDir, ".traceflow", "traceflow.d.ts"))).toBe(true);
+
+    const uiRes = await fetch(`${server.url}/`);
+    expect(uiRes.status).toBe(200);
+    expect(uiRes.headers.get("content-type")).toContain("text/html");
+    const html = await uiRes.text();
+    expect(html.toLowerCase()).toContain("<!doctype html");
+
+    const overviewRes = await fetch(`${server.url}/api/overview`);
+    expect(overviewRes.status).toBe(200);
+    const overview = (await overviewRes.json()) as {
+      metadata: {
+        resolutionStats: { totalImports: number; resolvedImports: number };
+        filesFound?: number;
+        filesParsed?: number;
+        filesSkipped?: unknown[];
+      };
+      modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
+      moduleEdges: Array<{ from: string; to: string; kind: string; count: number }>;
+      fileRoles: Record<string, number>;
+      hubs: { imports: unknown[]; calls: unknown[] };
+      cycles: { imports: unknown[]; calls: unknown[] };
+      unresolved: { total: number; items: unknown[] };
+    };
+    expect(overview.metadata.filesFound).toBe(2);
+    expect(overview.metadata.filesParsed).toBe(2);
+    expect(overview.metadata.resolutionStats.totalImports).toBeGreaterThanOrEqual(1);
+    expect(overview.modules.length).toBeGreaterThanOrEqual(1);
+    expect(overview.moduleEdges.length).toBeGreaterThanOrEqual(1);
+    expect(Object.keys(overview.fileRoles).length).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(overview.hubs.imports)).toBe(true);
+    expect(Array.isArray(overview.cycles.imports)).toBe(true);
+    expect(typeof overview.unresolved.total).toBe("number");
+
+    const entriesRes = await fetch(`${server.url}/api/entries`);
+    expect(entriesRes.status).toBe(200);
+    const entriesBody = (await entriesRes.json()) as {
+      entries: Array<{ id: string; label?: string; tag: string; fileId?: string; moduleId?: string }>;
+    };
+    expect(entriesBody.entries.some((e) => e.id === "entry:http:GET /health")).toBe(true);
+    const healthEntry = entriesBody.entries.find((e) => e.id === "entry:http:GET /health")!;
+    expect(healthEntry.tag).toBe("http");
+
+    const flowRes = await fetch(
+      `${server.url}/api/flow?entry=${encodeURIComponent(healthEntry.id)}`,
+    );
+    expect(flowRes.status).toBe(200);
+    const flow = (await flowRes.json()) as {
+      entryPointId: string;
+      nodes: Array<{ id: string; kind: string; signature?: string; jsdoc?: string }>;
+      edges: Array<{ from: string; to: string; kind: string }>;
+      unresolved: unknown[];
+    };
+    expect(flow.entryPointId).toBe("entry:http:GET /health");
+    const greetNode = flow.nodes.find((n) => n.id === "fn:src/lib/greet.ts#buildGreeting");
+    expect(greetNode).toMatchObject({
+      kind: "function",
+      jsdoc: "Build a greeting message.",
+      signature: "function buildGreeting(name: string): string",
+    });
+
+    const missingParamRes = await fetch(`${server.url}/api/flow`);
+    expect(missingParamRes.status).toBe(400);
+
+    const unknownEntryRes = await fetch(`${server.url}/api/flow?entry=entry:http:GET%20/missing`);
+    expect(unknownEntryRes.status).toBe(404);
+  });
+
+  it("reuses existing .traceflow/graph.json unless refresh is true", async () => {
+    const repoDir = createExpressFixture();
+    const first = await startServer({ cwd: repoDir, port: 0, open: false });
+    await first.close();
+
+    const graphPath = join(repoDir, ".traceflow", "graph.json");
+    const before = readFileSync(graphPath, "utf8");
+
+    const second = await startServer({ cwd: repoDir, port: 0, open: false });
+    await second.close();
+    expect(readFileSync(graphPath, "utf8")).toBe(before);
+
+    const third = await startServer({ cwd: repoDir, port: 0, open: false, refresh: true });
+    await third.close();
+    expect(existsSync(graphPath)).toBe(true);
+  });
+
+  it("falls back to the next free port when the requested port is busy", async () => {
+    const repoDir = createExpressFixture();
+    const blocker = createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", () => resolve()));
+    const address = blocker.address();
+    const busyPort = typeof address === "object" && address ? address.port : 0;
+
+    try {
+      const server = await startServer({ cwd: repoDir, port: busyPort, open: false });
+      runningServers.push(server);
+      expect(server.port).toBeGreaterThan(busyPort);
+    } finally {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    }
+  });
+});
