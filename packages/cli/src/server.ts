@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { extname, join, resolve, sep } from "node:path";
+import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   compareAscii,
@@ -10,6 +10,7 @@ import {
   getHubs,
   parseGraph,
   type EdgeKind,
+  type FileNode,
   type Graph,
   type NodeId,
 } from "@traceflow/core";
@@ -75,16 +76,18 @@ function sortRecord(counts: Record<string, number>): Record<string, number> {
   return sorted;
 }
 
-function buildOverview(graph: Graph) {
+function buildOverview(graph: Graph, cwd: string) {
   const fileToModule = new Map<string, string>();
   const fnToModule = new Map<string, string>();
   const moduleStats = new Map<string, { fileCount: number; entryPointCount: number }>();
   const fileRoles: Record<string, number> = {};
+  const files: FileNode[] = [];
 
   for (const node of graph.nodes) {
     if (node.kind === "module") {
       moduleStats.set(node.id, { fileCount: 0, entryPointCount: 0 });
     } else if (node.kind === "file") {
+      files.push(node);
       fileRoles[node.role] = (fileRoles[node.role] ?? 0) + 1;
       if (node.parentId) {
         fileToModule.set(node.id, node.parentId);
@@ -93,6 +96,7 @@ function buildOverview(graph: Graph) {
       }
     }
   }
+  files.sort((a, b) => compareAscii(a.id, b.id));
 
   for (const node of graph.nodes) {
     if (node.kind === "function" && node.parentId) {
@@ -130,10 +134,12 @@ function buildOverview(graph: Graph) {
   }
 
   return {
+    repoName: basename(cwd) || "repository",
     metadata: graph.metadata,
     modules: [...moduleStats.entries()]
       .sort(([a], [b]) => compareAscii(a, b))
       .map(([id, stats]) => ({ id, ...stats })),
+    files,
     moduleEdges: [...edgeCounts.values()].sort(
       (a, b) =>
         compareAscii(a.kind, b.kind) ||
@@ -222,6 +228,7 @@ function handleRequest(
   res: ServerResponse,
   graph: Graph,
   uiDistDir: string,
+  cwd: string,
 ): void {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   const { pathname, searchParams } = url;
@@ -232,7 +239,7 @@ function handleRequest(
   }
 
   if (pathname === "/api/overview") {
-    sendJson(res, 200, buildOverview(graph));
+    sendJson(res, 200, buildOverview(graph, cwd));
     return;
   }
 
@@ -323,7 +330,7 @@ function openBrowser(url: string): void {
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
   const graph = await loadOrParseGraph(options.cwd, options.refresh ?? false);
   const uiDistDir = options.uiDistDir ?? defaultUiDistDir();
-  const server = createServer((req, res) => handleRequest(req, res, graph, uiDistDir));
+  const server = createServer((req, res) => handleRequest(req, res, graph, uiDistDir, options.cwd));
 
   const port = await listenWithFallback(server, options.port ?? DEFAULT_PORT);
   const url = `http://127.0.0.1:${port}`;

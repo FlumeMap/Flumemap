@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  buildDatasetFromApi,
+  type EntriesResponse,
+  type FlowResponse,
+  type OverviewResponse,
+} from "./api-dataset.js";
+import { applyFolderFolding } from "./prototype/folder-folding.js";
+import type { IssueItem, VariantProps, ViewMode } from "./prototype/types.js";
+import { VariantB } from "./prototype/VariantB.js";
+
+function readUrlState(): {
+  moduleId: string | null;
+  entryId: string | null;
+} {
+  const params = new URLSearchParams(window.location.search);
+  return {
+    moduleId: params.get("module"),
+    entryId: params.get("entry"),
+  };
+}
+
+function writeUrlState(next: {
+  moduleId: string | null;
+  entryId: string | null;
+}) {
+  const params = new URLSearchParams(window.location.search);
+  params.delete("variant");
+  params.delete("page");
+  params.delete("ambient");
+  params.delete("dataset");
+  if (next.moduleId) {
+    params.set("module", next.moduleId);
+  } else {
+    params.delete("module");
+  }
+  if (next.entryId) {
+    params.set("entry", next.entryId);
+  } else {
+    params.delete("entry");
+  }
+  const query = params.toString();
+  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}`;
+  window.history.pushState(null, "", nextUrl);
+}
+
+/**
+ * TraceFlow Phase 2 workspace (Architecture Map + Entry Points/Issues + Flow Canvas),
+ * wired to live `/api/overview`, `/api/entries`, and lazy `/api/flow?entry=...`.
+ */
+export function App() {
+  const initial = useMemo(() => readUrlState(), []);
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [entriesRes, setEntriesRes] = useState<EntriesResponse | null>(null);
+  const [flowsByEntry, setFlowsByEntry] = useState<Record<string, FlowResponse>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [flowLoading, setFlowLoading] = useState(false);
+
+  const [activeModuleId, setActiveModuleId] = useState<string | null>(initial.moduleId);
+  const [activeEntryPointId, setActiveEntryPointId] = useState<string | null>(
+    initial.entryId,
+  );
+  const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+    initial.entryId ?? initial.moduleId,
+  );
+  const [inspectorHistory, setInspectorHistory] = useState<string[]>([]);
+  const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
+  const [highlightedFileId, setHighlightedFileId] = useState<string | null>(null);
+  const [activeIssueId, setActiveIssueId] = useState<string | null>(null);
+  const [activeRoleFilter, setActiveRoleFilter] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>("plain");
+  const [depthCap, setDepthCap] = useState<number>(8);
+  const [ambientEnabled, setAmbientEnabled] = useState<boolean>(true);
+
+  const inFlightFlowsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadInitial() {
+      try {
+        const [ovRes, enRes] = await Promise.all([
+          fetch("/api/overview"),
+          fetch("/api/entries"),
+        ]);
+        if (!ovRes.ok) {
+          throw new Error(`Failed to load /api/overview (${ovRes.status})`);
+        }
+        if (!enRes.ok) {
+          throw new Error(`Failed to load /api/entries (${enRes.status})`);
+        }
+        const [ovJson, enJson] = (await Promise.all([
+          ovRes.json(),
+          enRes.json(),
+        ])) as [OverviewResponse, EntriesResponse];
+        if (!cancelled) {
+          setOverview(ovJson);
+          setEntriesRes(enJson);
+          setLoadError(null);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : String(err));
+        }
+      }
+    }
+    void loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Lazily fetch `/api/flow?entry=...` only when an Entry Point is selected.
+  useEffect(() => {
+    if (!activeEntryPointId) return;
+    if (flowsByEntry[activeEntryPointId]) return;
+    if (inFlightFlowsRef.current.has(activeEntryPointId)) return;
+
+    const entryId = activeEntryPointId;
+    let cancelled = false;
+    inFlightFlowsRef.current.add(entryId);
+    setFlowLoading(true);
+
+    fetch(`/api/flow?entry=${encodeURIComponent(entryId)}`)
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`Failed to load flow for ${entryId} (${res.status})`);
+        }
+        return (await res.json()) as FlowResponse;
+      })
+      .then((flow) => {
+        if (!cancelled) {
+          setFlowsByEntry((prev) => ({ ...prev, [entryId]: flow }));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : String(err));
+        }
+      })
+      .finally(() => {
+        inFlightFlowsRef.current.delete(entryId);
+        if (!cancelled) {
+          setFlowLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeEntryPointId, flowsByEntry]);
+
+  const rawDataset = useMemo(() => {
+    if (!overview || !entriesRes) return null;
+    return buildDatasetFromApi(overview, entriesRes, flowsByEntry);
+  }, [overview, entriesRes, flowsByEntry]);
+
+  const dataset = useMemo(
+    () => (rawDataset ? applyFolderFolding(rawDataset) : null),
+    [rawDataset],
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = readUrlState();
+      setActiveModuleId(next.moduleId);
+      setActiveEntryPointId(next.entryId);
+      setExpandedModuleId(null);
+      setSelectedNodeId(next.entryId ?? next.moduleId);
+      setInspectorHistory([]);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const handleSelectNode = useCallback((nodeId: string | null) => {
+    if (nodeId === null) {
+      setSelectedNodeId(null);
+      setInspectorHistory([]);
+      return;
+    }
+    setSelectedNodeId((prev) => {
+      if (prev && prev !== nodeId) {
+        setInspectorHistory((hist) =>
+          hist[hist.length - 1] === prev ? hist : [...hist, prev],
+        );
+      }
+      return nodeId;
+    });
+  }, []);
+
+  const handleInspectorBack = useCallback(() => {
+    setInspectorHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const next = [...prev];
+      const previousId = next.pop()!;
+      setSelectedNodeId(previousId);
+      return next;
+    });
+  }, []);
+
+  const handleSelectModule = useCallback(
+    (moduleId: string) => {
+      const mod = dataset?.modules.find((m) => m.node.id === moduleId);
+      setActiveModuleId(moduleId);
+      setActiveEntryPointId(null);
+      setExpandedModuleId(mod && mod.files.length > 6 ? moduleId : null);
+      setHighlightedNodeId(null);
+      setHighlightedFileId(null);
+      setActiveIssueId(null);
+      setInspectorHistory([]);
+      setSelectedNodeId(moduleId);
+      writeUrlState({ moduleId, entryId: null });
+    },
+    [dataset],
+  );
+
+  const handleClearModuleFilter = useCallback(() => {
+    setActiveModuleId(null);
+    setExpandedModuleId(null);
+    writeUrlState({ moduleId: null, entryId: activeEntryPointId });
+  }, [activeEntryPointId]);
+
+  const handleSelectEntryPoint = useCallback(
+    (entryPointId: string) => {
+      setActiveEntryPointId(entryPointId);
+      setExpandedModuleId(null);
+      setHighlightedNodeId(null);
+      setHighlightedFileId(null);
+      setActiveIssueId(null);
+      setInspectorHistory([]);
+      setSelectedNodeId(entryPointId);
+      writeUrlState({ moduleId: activeModuleId, entryId: entryPointId });
+    },
+    [activeModuleId],
+  );
+
+  const handleBackToArchitectureMap = useCallback(() => {
+    setActiveEntryPointId(null);
+    setHighlightedNodeId(null);
+    setHighlightedFileId(null);
+    setInspectorHistory([]);
+    setSelectedNodeId(activeModuleId);
+    writeUrlState({ moduleId: activeModuleId, entryId: null });
+  }, [activeModuleId]);
+
+  const handleSelectIssue = useCallback((issue: IssueItem) => {
+    setActiveEntryPointId(null);
+    setActiveModuleId(issue.moduleId);
+    setExpandedModuleId(issue.moduleId);
+    setHighlightedFileId(issue.fileId);
+    setHighlightedNodeId(issue.nodeId);
+    setActiveIssueId(issue.id);
+    setInspectorHistory([]);
+    setSelectedNodeId(issue.nodeId);
+    writeUrlState({ moduleId: issue.moduleId, entryId: null });
+  }, []);
+
+  if (loadError) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-[#090B0F] p-6 text-zinc-100">
+        <div className="max-w-md rounded-md border border-rose-500/40 bg-rose-500/10 p-4 font-mono text-xs text-rose-200">
+          <div className="mb-1 font-semibold text-rose-100">TraceFlow failed to load</div>
+          <div>{loadError}</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!dataset) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-[#090B0F] font-mono text-xs text-zinc-400">
+        Loading architecture map…
+      </div>
+    );
+  }
+
+  const sharedProps: VariantProps = {
+    dataset,
+    datasetPreset: "standard",
+    activeModuleId,
+    activeEntryPointId,
+    expandedModuleId,
+    selectedNodeId,
+    highlightedNodeId,
+    highlightedFileId,
+    activeIssueId,
+    activeRoleFilter,
+    canGoBack: inspectorHistory.length > 0,
+    viewMode,
+    depthCap,
+    ambientEnabled,
+    onSelectModule: handleSelectModule,
+    onClearModuleFilter: handleClearModuleFilter,
+    onSelectEntryPoint: handleSelectEntryPoint,
+    onBackToArchitectureMap: handleBackToArchitectureMap,
+    onSelectIssue: handleSelectIssue,
+    onSelectNode: handleSelectNode,
+    onInspectorBack: handleInspectorBack,
+    onRoleFilterChange: setActiveRoleFilter,
+    onViewModeChange: setViewMode,
+    onDepthCapChange: setDepthCap,
+    onAmbientToggle: () => setAmbientEnabled((v) => !v),
+    onDatasetPresetChange: () => {},
+  };
+
+  return (
+    <>
+      <VariantB {...sharedProps} />
+      {flowLoading && (
+        <div className="pointer-events-none fixed bottom-3 right-3 z-50 rounded border border-white/[0.1] bg-[#0b0d11]/90 px-2.5 py-1 font-mono text-[0.6875rem] text-zinc-300">
+          Loading flow…
+        </div>
+      )}
+    </>
+  );
+}

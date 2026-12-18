@@ -1,0 +1,351 @@
+import type { ComponentProps } from "react";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronRight,
+  Cpu,
+  FileCode2,
+  GitFork,
+} from "lucide-react";
+import type { EntryPointNode, FileNode, FunctionNode } from "@traceflow/core/schema";
+import { roleBadgeClass } from "./rail-taxonomy.js";
+import type { FunctionMeta, ViewMode } from "./types.js";
+
+export { ModuleNodeCard } from "./ModuleNodeCard.js";
+
+export const ROLE_DOT_COLORS: Record<string, string> = {
+  api_endpoint: "bg-emerald-400",
+  service: "bg-sky-400",
+  repository: "bg-amber-400",
+  utility: "bg-zinc-400",
+  config: "bg-rose-400",
+};
+
+export function HiddenHandle({ className = "", ...props }: ComponentProps<typeof Handle>) {
+  return (
+    <Handle
+      isConnectable={false}
+      {...props}
+      className={`!h-0 !w-0 !min-h-0 !min-w-0 !border-0 !bg-transparent opacity-0 pointer-events-none ${className}`.trim()}
+    />
+  );
+}
+
+export function EntryPointNodeCard({ data }: NodeProps) {
+  const { entryPoint, isSelected } = data as {
+    entryPoint: EntryPointNode;
+    isSelected: boolean;
+  };
+  const label = entryPoint.label ?? entryPoint.id;
+  const [method, ...rest] = label.split(" ");
+
+  return (
+    <div
+      className={`flex h-full w-full flex-col justify-center rounded-md border bg-[#0b0d11] px-3.5 py-2.5 transition-colors ${
+        isSelected
+          ? "border-emerald-400/50 bg-[#0d1213]"
+          : "border-white/[0.08] hover:border-white/[0.16]"
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium text-emerald-300">
+          {method}
+        </span>
+        <span className="text-[0.6875rem] text-zinc-500">
+          Entry point
+        </span>
+      </div>
+      <div className="mt-1 truncate font-mono text-xs font-medium text-zinc-100">
+        {rest.join(" ") || label}
+      </div>
+      <HiddenHandle type="source" position={Position.Right} />
+    </div>
+  );
+}
+
+export interface FileFunctionItem {
+  fn: FunctionNode;
+  meta?: FunctionMeta;
+  unresolvedCount: number;
+  inDegree: number;
+  outDegree: number;
+  inCycle: boolean;
+}
+
+export function FileContainerNodeCard({ data }: NodeProps) {
+  const {
+    file,
+    functions = [],
+    functionCount,
+    viewMode = "plain",
+    isCollapsed,
+    isSelected,
+    isDimmed,
+    selectedNodeId,
+    highlightedNodeId,
+    onToggleCollapse,
+    onSelectFunction,
+  } = data as {
+    file: FileNode;
+    functions?: FileFunctionItem[];
+    functionCount: number;
+    viewMode?: ViewMode;
+    isCollapsed: boolean;
+    isSelected: boolean;
+    isDimmed?: boolean;
+    selectedNodeId?: string | null;
+    highlightedNodeId?: string | null;
+    onToggleCollapse?: (fileId: string) => void;
+    onSelectFunction?: (fnId: string) => void;
+  };
+
+  const relPath = file.id.replace("file:", "");
+
+  return (
+    <div
+      className={`h-full w-full overflow-hidden rounded-md border bg-[#0b0d11] transition-opacity duration-150 ${
+        isDimmed && !isSelected ? "opacity-25" : ""
+      } ${
+        isSelected
+          ? "border-emerald-400/50 bg-[#0d1213]"
+          : "border-white/[0.08] hover:border-white/[0.16]"
+      }`}
+    >
+      {isCollapsed && (
+        <>
+          <HiddenHandle type="target" position={Position.Left} />
+          <HiddenHandle type="source" position={Position.Right} />
+        </>
+      )}
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-3 py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCollapse?.(file.id);
+            }}
+            className="rounded p-0.5 text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-zinc-100"
+            title={isCollapsed ? "Expand File container" : "Collapse File container"}
+          >
+            {isCollapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <FileCode2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+          <span className="truncate font-mono text-xs font-medium text-zinc-200">
+            {relPath}
+          </span>
+        </div>
+        <span
+          className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] ${roleBadgeClass(file.role)}`}
+        >
+          {file.role}
+        </span>
+      </div>
+      {isCollapsed ? (
+        <div className="px-3 py-1.5 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
+          {functionCount} collapsed {functionCount === 1 ? "function" : "functions"}
+        </div>
+      ) : (
+        <div className="space-y-1.5 p-2">
+          {functions.map((item) => {
+            const { fn, meta, unresolvedCount, inDegree, outDegree, inCycle } = item;
+            const fnName = meta?.name ?? fn.id.split("#")[1] ?? fn.id;
+            const loc =
+              fn.startLine && fn.endLine ? fn.endLine - fn.startLine + 1 : 12;
+            const fnSelected = selectedNodeId === fn.id;
+            const fnHighlighted = highlightedNodeId === fn.id;
+
+            return (
+              <div
+                key={fn.id}
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectFunction?.(fn.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSelectFunction?.(fn.id);
+                  }
+                }}
+                className={`relative flex h-[3.75rem] cursor-pointer flex-col justify-between rounded border px-2.5 py-1.5 transition-colors ${
+                  fnHighlighted
+                    ? "border-rose-400/70 bg-[#1c1116]"
+                    : fnSelected
+                      ? "border-emerald-400/60 bg-emerald-500/10"
+                      : inCycle
+                        ? "border-amber-500/35 bg-amber-500/5 hover:border-amber-400/60"
+                        : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]"
+                }`}
+              >
+                <HiddenHandle
+                  id={fn.id}
+                  type="target"
+                  position={Position.Left}
+                  className="!-left-2.5"
+                />
+
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Cpu className="h-3 w-3 shrink-0 text-zinc-400" />
+                    <span className="truncate font-mono text-xs font-medium text-zinc-100">
+                      {fnName}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5 font-mono text-[0.6875rem] tabular-nums text-zinc-500">
+                    {inCycle && (
+                      <span
+                        title="Part of a cycle"
+                        className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1 text-amber-300"
+                      >
+                        <GitFork className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                    {unresolvedCount > 0 && (
+                      <span
+                        title={`${unresolvedCount} Unresolved Reference(s)`}
+                        className="inline-flex items-center gap-0.5 rounded bg-rose-500/15 px-1 text-rose-300"
+                      >
+                        <AlertTriangle className="h-2.5 w-2.5" />
+                        {unresolvedCount}
+                      </span>
+                    )}
+                    <span>
+                      {loc}L · {inDegree}/{outDegree}
+                    </span>
+                  </span>
+                </div>
+
+                <p className="truncate font-mono text-[0.6875rem] text-zinc-400">
+                  {viewMode === "plain"
+                    ? meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`
+                    : meta?.signature ?? `${fnName}()`}
+                </p>
+
+                <HiddenHandle
+                  id={fn.id}
+                  type="source"
+                  position={Position.Right}
+                  className="!-right-2.5"
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function FunctionNodeCard({ data }: NodeProps) {
+  const {
+    fn,
+    file,
+    meta,
+    viewMode,
+    unresolvedCount,
+    inDegree,
+    outDegree,
+    inCycle,
+    isSelected,
+    isHighlighted,
+  } = data as {
+    fn: FunctionNode;
+    file: FileNode;
+    meta?: FunctionMeta;
+    viewMode: ViewMode;
+    unresolvedCount: number;
+    inDegree: number;
+    outDegree: number;
+    inCycle: boolean;
+    isSelected: boolean;
+    isHighlighted: boolean;
+  };
+
+  const fnName = meta?.name ?? fn.id.split("#")[1] ?? fn.id;
+  const loc =
+    fn.startLine && fn.endLine ? fn.endLine - fn.startLine + 1 : 12;
+
+  return (
+    <div
+      className={`flex h-full w-full flex-col justify-between overflow-hidden rounded-md border bg-[#0b0d11] transition-colors ${
+        isHighlighted
+          ? "border-rose-400/70 bg-[#1c1116]"
+          : isSelected
+            ? "border-emerald-400/50 bg-[#0d1213]"
+            : inCycle
+              ? "border-amber-500/40 bg-amber-500/5 hover:border-amber-400/60"
+              : "border-white/[0.08] hover:border-white/[0.16]"
+      }`}
+    >
+      <HiddenHandle type="target" position={Position.Left} />
+
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-2.5 py-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Cpu className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+          <span className="truncate font-mono text-xs font-medium text-zinc-100">
+            {fnName}
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1">
+          {inCycle && (
+            <span
+              title="Part of a cycle"
+              className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1 py-0.5 font-mono text-[0.6875rem] leading-none text-amber-300"
+            >
+              <GitFork className="h-2.5 w-2.5" />
+            </span>
+          )}
+          {unresolvedCount > 0 && (
+            <span
+              title={`${unresolvedCount} Unresolved Reference(s)`}
+              className="inline-flex items-center gap-0.5 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none tabular-nums text-rose-300"
+            >
+              <AlertTriangle className="h-2.5 w-2.5" />
+              {unresolvedCount}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col justify-between p-2.5">
+        {viewMode === "plain" ? (
+          <p className="line-clamp-2 text-[0.6875rem] leading-snug text-zinc-300">
+            {meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`}
+          </p>
+        ) : (
+          <div className="truncate rounded bg-black/40 px-1.5 py-0.5 font-mono text-[0.6875rem] text-zinc-200">
+            {meta?.signature ?? `${fnName}()`}
+          </div>
+        )}
+
+        {/* Compact telemetry strip */}
+        <div className="mt-1.5 grid grid-cols-3 divide-x divide-white/[0.08] rounded border border-white/[0.06] bg-white/[0.02] py-0.5 text-center font-mono text-[0.625rem] tabular-nums">
+          <div>
+            <span className="text-zinc-200">{loc}</span>{" "}
+            <span className="text-zinc-500">LOC</span>
+          </div>
+          <div>
+            <span className="text-zinc-200">{inDegree}</span>{" "}
+            <span className="text-zinc-500">In</span>
+          </div>
+          <div>
+            <span className="text-zinc-200">{outDegree}</span>{" "}
+            <span className="text-zinc-500">Out</span>
+          </div>
+        </div>
+      </div>
+
+      <HiddenHandle type="source" position={Position.Right} />
+    </div>
+  );
+}

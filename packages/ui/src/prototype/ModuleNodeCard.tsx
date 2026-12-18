@@ -1,0 +1,387 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from "react";
+import { Position, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
+import {
+  AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
+  FolderGit2,
+  RefreshCw,
+} from "lucide-react";
+import { HiddenHandle, ROLE_DOT_COLORS } from "./CustomNodes.js";
+import type { ExpandedScrollWindow } from "./graph-highlight.js";
+import { matchesRailFilter } from "./rail-taxonomy.js";
+import type { ModuleSummary } from "./types.js";
+
+const VISIBLE_ROWS = 10;
+const ROLE_ORDER = ["api_endpoint", "service", "repository", "utility", "config"] as const;
+
+interface ModuleNodeData {
+  module: ModuleSummary;
+  inCount: number;
+  outCount: number;
+  fileInOut: Record<string, { inCount: number; outCount: number }>;
+  isSelected?: boolean;
+  isHovered?: boolean;
+  isExpanded: boolean;
+  isDimmed?: boolean;
+  selectedNodeId?: string | null;
+  hoveredFileId?: string | null;
+  edgeHighlightFileIds?: string[];
+  activeRoleFilter: string | null;
+  onSelectFile?: (fileId: string) => void;
+  onHoverFile?: (fileId: string | null) => void;
+  onCollapse?: () => void;
+  onScrollWindowChange?: (window: ExpandedScrollWindow) => void;
+}
+
+export function ModuleNodeCard({ data }: NodeProps) {
+  const {
+    module,
+    inCount,
+    outCount,
+    fileInOut,
+    isSelected,
+    isHovered,
+    isExpanded,
+    isDimmed,
+    selectedNodeId,
+    hoveredFileId,
+    edgeHighlightFileIds = [],
+    activeRoleFilter,
+    onSelectFile,
+    onHoverFile,
+    onCollapse,
+    onScrollWindowChange,
+  } = data as unknown as ModuleNodeData;
+
+  const updateNodeInternals = useUpdateNodeInternals();
+  const rafRef = useRef<number | null>(null);
+  const [scrollOffset, setScrollOffset] = useState(0);
+
+  const maxOffset = Math.max(0, module.files.length - VISIBLE_ROWS);
+  const effectiveOffset = Math.min(scrollOffset, maxOffset);
+  const aboveCount = isExpanded ? effectiveOffset : 0;
+  const belowCount = isExpanded
+    ? Math.max(0, module.files.length - effectiveOffset - VISIBLE_ROWS)
+    : 0;
+
+  const displayedFiles = useMemo(() => {
+    if (!isExpanded) return module.files.slice(0, 6);
+    if (module.files.length <= VISIBLE_ROWS) return module.files;
+    return module.files.slice(effectiveOffset, effectiveOffset + VISIBLE_ROWS);
+  }, [isExpanded, module.files, effectiveOffset]);
+
+  const roleSegments = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of module.files) {
+      counts.set(f.role, (counts.get(f.role) ?? 0) + 1);
+    }
+    const total = module.files.length || 1;
+    return ROLE_ORDER.flatMap((role) => {
+      const count = counts.get(role) ?? 0;
+      return count > 0
+        ? [{ role, pct: (count / total) * 100, color: ROLE_DOT_COLORS[role] ?? "bg-zinc-400" }]
+        : [];
+    });
+  }, [module.files]);
+
+  // Keep selected file visible inside the discrete scroll window when expanded.
+  useEffect(() => {
+    if (!isExpanded || !selectedNodeId) return;
+    const idx = module.files.findIndex((f) => f.id === selectedNodeId);
+    if (idx === -1) return;
+    setScrollOffset((prev) => {
+      const clampedPrev = Math.min(prev, maxOffset);
+      if (idx < clampedPrev) return idx;
+      if (idx >= clampedPrev + VISIBLE_ROWS) return idx - VISIBLE_ROWS + 1;
+      return clampedPrev;
+    });
+  }, [isExpanded, selectedNodeId, module.files, maxOffset]);
+
+  useEffect(() => {
+    if (isExpanded) {
+      const aboveFileIds = new Set(
+        module.files.slice(0, effectiveOffset).map((f) => f.id),
+      );
+      const visibleFileIds = new Set(displayedFiles.map((f) => f.id));
+      const belowFileIds = new Set(
+        module.files.slice(effectiveOffset + VISIBLE_ROWS).map((f) => f.id),
+      );
+      onScrollWindowChange?.({
+        moduleId: module.node.id,
+        aboveFileIds,
+        visibleFileIds,
+        belowFileIds,
+      });
+    }
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+    }
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      updateNodeInternals(module.node.id);
+    });
+  }, [
+    isExpanded,
+    effectiveOffset,
+    displayedFiles,
+    module.files,
+    module.node.id,
+    onScrollWindowChange,
+    updateNodeInternals,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  const handleWheel = useCallback(
+    (e: WheelEvent<HTMLDivElement>) => {
+      if (!isExpanded || module.files.length <= VISIBLE_ROWS) return;
+      e.stopPropagation();
+      if (e.deltaY === 0) return;
+      const step = e.deltaY > 0 ? 1 : -1;
+      setScrollOffset((prev) => Math.min(Math.max(0, prev + step), maxOffset));
+    },
+    [isExpanded, module.files.length, maxOffset],
+  );
+
+  const matchingRoleCount =
+    activeRoleFilter !== null
+      ? module.files.filter((f) => matchesRailFilter(f, activeRoleFilter)).length
+      : 0;
+  const hasMatchingRole = !activeRoleFilter || matchingRoleCount > 0;
+  const hasHiddenFiles = module.files.length > 6;
+
+  return (
+    <div
+      className={`relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-md border bg-[#0b0d11] transition-[opacity,border-color,background-color] duration-150 ease-out ${
+        !hasMatchingRole || isDimmed ? "opacity-25" : ""
+      } ${
+        isSelected || isExpanded
+          ? "border-emerald-400/50 bg-[#0d1213]"
+          : isHovered
+            ? "border-white/[0.18]"
+            : "border-white/[0.08] hover:border-white/[0.16]"
+      }`}
+    >
+      {(isSelected || isExpanded) && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-emerald-400"
+        />
+      )}
+      <HiddenHandle id={`${module.node.id}:target:left`} type="target" position={Position.Left} />
+      <HiddenHandle id={`${module.node.id}:source:left`} type="source" position={Position.Left} />
+
+      {/* Ledger header strip */}
+      <div
+        onClick={
+          isExpanded
+            ? (e) => {
+                e.stopPropagation();
+                onCollapse?.();
+              }
+            : undefined
+        }
+        title={isExpanded ? "Click to collapse folder" : undefined}
+        className="shrink-0 border-b border-white/[0.08] bg-white/[0.02] px-3 py-2"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+            <span className="truncate font-mono text-xs font-medium text-zinc-100">
+              {module.label}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {module.cycleCount > 0 && (
+              <span
+                title="Contains cycle"
+                className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-amber-300"
+              >
+                <RefreshCw className="h-2.5 w-2.5" />
+                {module.cycleCount}
+              </span>
+            )}
+            {module.unresolvedCount > 0 && (
+              <span
+                title="Unresolved references"
+                className="inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-rose-300"
+              >
+                <AlertTriangle className="h-2.5 w-2.5" />
+                {module.unresolvedCount}
+              </span>
+            )}
+            {isExpanded && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCollapse?.();
+                }}
+                className="rounded p-0.5 text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-zinc-100 active:scale-[0.98]"
+                title="Collapse folder"
+              >
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-1.5 flex h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]">
+          {roleSegments.map((seg) => (
+            <span key={seg.role} style={{ width: `${seg.pct}%` }} className={`h-full ${seg.color}`} />
+          ))}
+        </div>
+
+        <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
+          <span>{module.files.length} files</span>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-0.5 text-emerald-400" title="Inbound imports">
+              <ArrowDownLeft className="h-3 w-3" />
+              {inCount}
+            </span>
+            <span className="inline-flex items-center gap-0.5 text-amber-400" title="Outbound imports">
+              <ArrowUpRight className="h-3 w-3" />
+              {outCount}
+            </span>
+            {activeRoleFilter !== null && matchingRoleCount > 0 && (
+              <span
+                title={`${matchingRoleCount} ${matchingRoleCount === 1 ? "file" : "files"} matching ${activeRoleFilter}`}
+                className="inline-flex items-center rounded border border-emerald-400/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-emerald-300"
+              >
+                {matchingRoleCount} matched
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Ledger file rows */}
+      <div
+        onWheel={isExpanded ? handleWheel : undefined}
+        className={isExpanded ? "nowheel min-h-0 flex-1 overflow-hidden" : "flex-1"}
+      >
+        {isExpanded && module.files.length > VISIBLE_ROWS && (
+          <button
+            type="button"
+            disabled={aboveCount === 0}
+            onClick={(e) => {
+              e.stopPropagation();
+              setScrollOffset((prev) => Math.max(0, prev - 1));
+            }}
+            className={`relative flex h-6 w-full items-center justify-center gap-1 border-b border-white/[0.06] font-mono text-[0.6875rem] tabular-nums transition-colors ${
+              aboveCount === 0
+                ? "cursor-default text-zinc-600"
+                : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
+            }`}
+          >
+            <HiddenHandle id={`${module.node.id}:above:target:left`} type="target" position={Position.Left} />
+            <HiddenHandle id={`${module.node.id}:above:source:left`} type="source" position={Position.Left} />
+            <ChevronUp className="h-3 w-3" />
+            <span>
+              {aboveCount} {aboveCount === 1 ? "file" : "files"} above
+            </span>
+            <HiddenHandle id={`${module.node.id}:above:target:right`} type="target" position={Position.Right} />
+            <HiddenHandle id={`${module.node.id}:above:source:right`} type="source" position={Position.Right} />
+          </button>
+        )}
+
+        {displayedFiles.map((file) => {
+          const fileName = file.id.replace("file:", "").split("/").pop() ?? file.id;
+          const dot = ROLE_DOT_COLORS[file.role] ?? "bg-zinc-400";
+          const fileIo = fileInOut[file.id] ?? { inCount: 0, outCount: 0 };
+          const dimmed = activeRoleFilter !== null && !matchesRailFilter(file, activeRoleFilter);
+          const fileSelected = selectedNodeId === file.id;
+          const edgeLit = edgeHighlightFileIds.includes(file.id);
+          const fileHovered = hoveredFileId === file.id || edgeLit;
+          const showIo = fileSelected || fileHovered;
+
+          return (
+            <button
+              key={file.id}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectFile?.(file.id);
+              }}
+              onMouseEnter={() => onHoverFile?.(file.id)}
+              onMouseLeave={() => onHoverFile?.(null)}
+              className={`group relative flex w-full items-center justify-between gap-2 border-b border-white/[0.06] px-3 text-left font-mono text-xs transition-colors duration-150 last:border-b-0 ${
+                isExpanded ? "h-7 shrink-0" : "h-[1.625rem]"
+              } ${
+                fileSelected
+                  ? "bg-emerald-500/15 text-emerald-200"
+                  : fileHovered
+                    ? "bg-emerald-500/10 text-emerald-200"
+                    : "hover:bg-white/[0.04]"
+              } ${dimmed ? "opacity-25" : ""}`}
+            >
+              <HiddenHandle id={`${file.id}:target:left`} type="target" position={Position.Left} />
+              <HiddenHandle id={`${file.id}:source:left`} type="source" position={Position.Left} />
+              <span className="flex min-w-0 items-center gap-2">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
+                <span className={`truncate ${fileSelected || fileHovered ? "text-emerald-200" : "text-zinc-200"}`}>
+                  {fileName}
+                </span>
+              </span>
+              <span
+                className={`flex shrink-0 items-center gap-2 font-mono text-[0.6875rem] tabular-nums transition-opacity duration-150 ${
+                  showIo ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                }`}
+              >
+                <span className="text-emerald-400/90">{fileIo.inCount}</span>
+                <span className="text-zinc-600">/</span>
+                <span className="text-amber-400/90">{fileIo.outCount}</span>
+              </span>
+              <HiddenHandle id={`${file.id}:target:right`} type="target" position={Position.Right} />
+              <HiddenHandle id={`${file.id}:source:right`} type="source" position={Position.Right} />
+            </button>
+          );
+        })}
+
+        {!isExpanded && hasHiddenFiles && (
+          <div className="flex h-6 items-center justify-between bg-white/[0.015] px-3 font-mono text-[0.6875rem] tabular-nums text-zinc-500">
+            <span>+{module.files.length - 6} more files</span>
+            <span className="text-zinc-600">expand</span>
+          </div>
+        )}
+
+        {isExpanded && module.files.length > VISIBLE_ROWS && (
+          <button
+            type="button"
+            disabled={belowCount === 0}
+            onClick={(e) => {
+              e.stopPropagation();
+              setScrollOffset((prev) => Math.min(maxOffset, prev + 1));
+            }}
+            className={`relative flex h-6 w-full items-center justify-center gap-1 border-t border-white/[0.06] font-mono text-[0.6875rem] tabular-nums transition-colors ${
+              belowCount === 0
+                ? "cursor-default text-zinc-600"
+                : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
+            }`}
+          >
+            <HiddenHandle id={`${module.node.id}:below:target:left`} type="target" position={Position.Left} />
+            <HiddenHandle id={`${module.node.id}:below:source:left`} type="source" position={Position.Left} />
+            <ChevronDown className="h-3 w-3" />
+            <span>
+              {belowCount} {belowCount === 1 ? "file" : "files"} below
+            </span>
+            <HiddenHandle id={`${module.node.id}:below:target:right`} type="target" position={Position.Right} />
+            <HiddenHandle id={`${module.node.id}:below:source:right`} type="source" position={Position.Right} />
+          </button>
+        )}
+      </div>
+
+      <HiddenHandle id={`${module.node.id}:target:right`} type="target" position={Position.Right} />
+      <HiddenHandle id={`${module.node.id}:source:right`} type="source" position={Position.Right} />
+    </div>
+  );
+}

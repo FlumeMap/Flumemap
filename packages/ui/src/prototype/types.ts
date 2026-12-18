@@ -1,0 +1,114 @@
+import type {
+  Edge,
+  EntryPointNode,
+  FileNode,
+  FunctionNode,
+  Graph,
+  ModuleNode,
+  UnresolvedReference,
+} from "@traceflow/core/schema";
+import type {
+  AmbientPresetId,
+  SignalLatticeConfig,
+} from "./AmbientBackground.js";
+
+export type ViewMode = "plain" | "code";
+export type DatasetPreset = "standard" | "large";
+
+export interface VariantProps {
+  dataset: PrototypeDataset;
+  datasetPreset: DatasetPreset;
+  activeModuleId: string | null;
+  activeEntryPointId: string | null;
+  expandedModuleId: string | null;
+  selectedNodeId: string | null;
+  highlightedNodeId: string | null;
+  highlightedFileId: string | null;
+  activeIssueId: string | null;
+  activeRoleFilter: string | null;
+  canGoBack: boolean;
+  viewMode: ViewMode;
+  depthCap: number;
+  ambientEnabled: boolean;
+  ambientPreset?: AmbientPresetId;
+  latticeConfig?: SignalLatticeConfig;
+  onSelectModule: (moduleId: string) => void;
+  onClearModuleFilter: () => void;
+  onSelectEntryPoint: (entryPointId: string) => void;
+  onBackToArchitectureMap: () => void;
+  onSelectIssue: (issue: IssueItem) => void;
+  onSelectNode: (nodeId: string | null) => void;
+  onInspectorBack: () => void;
+  onRoleFilterChange: (role: string | null) => void;
+  onViewModeChange: (mode: ViewMode) => void;
+  onDepthCapChange: (depth: number) => void;
+  onAmbientToggle: () => void;
+  onDatasetPresetChange: (preset: DatasetPreset) => void;
+}
+
+export type IssueItem =
+  | {
+      id: string;
+      kind: "unresolved";
+      severity: "warning" | "error";
+      moduleId: string;
+      fileId: string;
+      nodeId: string;
+      title: string;
+      detail: string;
+      ref: UnresolvedReference;
+    }
+  | {
+      id: string;
+      kind: "cycle";
+      severity: "warning";
+      moduleId: string;
+      fileId: string;
+      nodeId: string;
+      title: string;
+      detail: string;
+      cyclePath: string[];
+    };
+
+export interface FunctionMeta {
+  name: string;
+  signature: string;
+  jsdoc?: string;
+  /** Strict 1-line deterministic fallback: role + entry + callees */
+  deterministicFallback: string;
+  isAsync?: boolean;
+  callsExternal?: boolean;
+}
+
+export interface ModuleSummary {
+  node: ModuleNode;
+  label: string;
+  description: string;
+  files: FileNode[];
+  entryPoints: EntryPointNode[];
+  roleCounts: Record<string, number>;
+  hubs: Array<{
+    fileId: string;
+    path: string;
+    role: string;
+    edgeCount: number;
+  }>;
+  unresolvedCount: number;
+  cycleCount: number;
+}
+
+export interface PrototypeDataset {
+  repoName: string;
+  graph: Graph;
+  modules: ModuleSummary[];
+  moduleEdges: Array<{
+    fromModule: string;
+    toModule: string;
+    edgeCount: number;
+    kinds: Edge["kind"][];
+  }>;
+  functionMeta: Record<string, FunctionMeta>;
+  issues: IssueItem[];
+  entryPoints: Array<EntryPointNode & { moduleId: string; method: string; path: string }>;
+  allNodesById: Record<string, ModuleNode | FileNode | FunctionNode | EntryPointNode>;
+}

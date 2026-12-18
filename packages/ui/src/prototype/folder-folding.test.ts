@@ -1,0 +1,244 @@
+import { describe, expect, it } from "vitest";
+import type { FileNode } from "@traceflow/core/schema";
+import { buildLargePrototypeDataset } from "./mock-data-large.js";
+import { buildPrototypeDataset } from "./mock-data.js";
+import {
+  applyFolderFolding,
+  assignShortestUniqueLabels,
+  computeFoldedModuleHeight,
+  foldModules,
+  type ModuleEdgeSummary,
+} from "./folder-folding.js";
+import type { ModuleSummary } from "./types.js";
+
+function makeFile(modulePath: string, name: string, role = "service"): FileNode {
+  return {
+    id: `file:${modulePath}/${name}`,
+    kind: "file",
+    role,
+    parentId: `module:${modulePath}`,
+  };
+}
+
+function makeModule(modulePath: string, fileNames: string[]): ModuleSummary {
+  const files = fileNames.map((name) => makeFile(modulePath, name));
+  return {
+    node: { id: `module:${modulePath}`, kind: "module" },
+    label: modulePath,
+    description: "",
+    files,
+    entryPoints: [],
+    roleCounts: { service: files.length },
+    hubs: [],
+    unresolvedCount: 0,
+    cycleCount: 0,
+  };
+}
+
+describe("folder-folding", () => {
+  it("preserves all 6 modules on the mock dataset cleanly", () => {
+    const dataset = buildPrototypeDataset();
+    const result = foldModules(dataset.modules, dataset.moduleEdges);
+
+    expect(result.modules).toHaveLength(6);
+    expect(result.moduleEdges).toHaveLength(dataset.moduleEdges.length);
+    for (const mod of dataset.modules) {
+      expect(result.moduleIdMap[mod.node.id]).toBe(mod.node.id);
+    }
+  });
+
+  it("merges < 2-file directories from deepest upward and recomputes moduleEdges", () => {
+    const modules: ModuleSummary[] = [
+      makeModule("src/routes", ["auth.ts", "checkout.ts"]),
+      makeModule("src/services/auth/oauth", ["google.ts"]),
+      makeModule("src/services/auth/local", ["password.ts"]),
+      makeModule("src/services/billing", ["stripe.ts", "invoice.ts"]),
+    ];
+    const edges: ModuleEdgeSummary[] = [
+      {
+        fromModule: "module:src/routes",
+        toModule: "module:src/services/auth/oauth",
+        edgeCount: 2,
+        kinds: ["calls"],
+      },
+      {
+        fromModule: "module:src/routes",
+        toModule: "module:src/services/auth/local",
+        edgeCount: 1,
+        kinds: ["imports"],
+      },
+      {
+        fromModule: "module:src/services/auth/oauth",
+        toModule: "module:src/services/auth/local",
+        edgeCount: 1,
+        kinds: ["calls"],
+      },
+      {
+        fromModule: "module:src/services/auth/local",
+        toModule: "module:src/services/billing",
+        edgeCount: 3,
+        kinds: ["calls"],
+      },
+    ];
+
+    const result = foldModules(modules, edges);
+    const ids = result.modules.map((m) => m.node.id);
+
+    // oauth (1 file) and local (1 file) merge into src/services/auth (2 files) and stop there.
+    expect(ids).toEqual([
+      "module:src/routes",
+      "module:src/services/auth",
+      "module:src/services/billing",
+    ]);
+
+    const mergedAuth = result.modules.find((m) => m.node.id === "module:src/services/auth");
+    expect(mergedAuth?.files).toHaveLength(2);
+    expect(result.moduleIdMap["module:src/services/auth/oauth"]).toBe("module:src/services/auth");
+    expect(result.moduleIdMap["module:src/services/auth/local"]).toBe("module:src/services/auth");
+
+    // Self-edge oauth -> local is dropped; routes -> oauth & routes -> local aggregate to 3.
+    expect(result.moduleEdges).toEqual([
+      {
+        fromModule: "module:src/routes",
+        toModule: "module:src/services/auth",
+        edgeCount: 3,
+        kinds: ["calls", "imports"],
+      },
+      {
+        fromModule: "module:src/services/auth",
+        toModule: "module:src/services/billing",
+        edgeCount: 3,
+        kinds: ["calls"],
+      },
+    ]);
+  });
+
+  it("folds a 45-directory tree down to fewer than 30 nodes without losing files", () => {
+    const modules: ModuleSummary[] = [];
+    const edges: ModuleEdgeSummary[] = [];
+
+    for (let i = 0; i < 45; i++) {
+      const group = `g${Math.floor(i / 5)}`;
+      const dirPath = `src/${group}/mod${String(i).padStart(2, "0")}`;
+      modules.push(makeModule(dirPath, ["index.ts", "helper.ts"]));
+      if (i > 0) {
+        const prevGroup = `g${Math.floor((i - 1) / 5)}`;
+        const prevPath = `src/${prevGroup}/mod${String(i - 1).padStart(2, "0")}`;
+        edges.push({
+          fromModule: `module:${prevPath}`,
+          toModule: `module:${dirPath}`,
+          edgeCount: 1,
+          kinds: ["imports"],
+        });
+      }
+    }
+
+    const result = foldModules(modules, edges, 30);
+
+    expect(result.modules.length).toBeLessThan(30);
+    expect(result.modules.length).toBeGreaterThan(0);
+
+    const totalFiles = result.modules.reduce((sum, m) => sum + m.files.length, 0);
+    expect(totalFiles).toBe(90);
+
+    const validIds = new Set(result.modules.map((m) => m.node.id));
+    for (const orig of modules) {
+      expect(validIds.has(result.moduleIdMap[orig.node.id])).toBe(true);
+    }
+    for (const edge of result.moduleEdges) {
+      expect(validIds.has(edge.fromModule)).toBe(true);
+      expect(validIds.has(edge.toModule)).toBe(true);
+      expect(edge.fromModule).not.toBe(edge.toModule);
+    }
+  });
+
+  it("encodes inbound fan-in in folded card height and bounds expanded height", () => {
+    const lowFanIn = computeFoldedModuleHeight(4, 0, false);
+    const mediumFanIn = computeFoldedModuleHeight(4, 3, false);
+    const highFanIn = computeFoldedModuleHeight(4, 20, false);
+
+    expect(mediumFanIn).toBeGreaterThan(lowFanIn);
+    expect(highFanIn).toBeGreaterThan(mediumFanIn);
+    // Fan-in bonus is capped at 48.
+    expect(computeFoldedModuleHeight(4, 100, false)).toBe(highFanIn);
+
+    // Expanded panel height is bounded in [220, 420].
+    expect(computeFoldedModuleHeight(1, 5, true)).toBe(220);
+    expect(computeFoldedModuleHeight(30, 5, true)).toBe(420);
+  });
+
+  it("folds the 36+ directory large prototype dataset down to < 30 nodes", () => {
+    const dataset = buildLargePrototypeDataset();
+    expect(dataset.modules.length).toBeGreaterThanOrEqual(36);
+
+    const uiMod = dataset.modules.find((m) => m.node.id === "module:src/components/ui");
+    expect(uiMod?.files).toHaveLength(22);
+
+    const result = foldModules(dataset.modules, dataset.moduleEdges, 30);
+    expect(result.modules.length).toBeLessThan(30);
+    expect(result.modules.length).toBeGreaterThan(0);
+    expect(result.modules.some((m) => m.node.id === "module:src/components/ui")).toBe(true);
+  });
+
+  it("applyFolderFolding registers synthesized folded modules in allNodesById and updates file.parentId", () => {
+    const raw = buildLargePrototypeDataset();
+    const folded = applyFolderFolding(raw);
+
+    const mfaMod = folded.modules.find((m) => m.node.id === "module:src/features/auth/mfa");
+    expect(mfaMod).toBeDefined();
+    expect(folded.allNodesById["module:src/features/auth/mfa"]).toEqual(mfaMod?.node);
+    expect(mfaMod?.files.length).toBeGreaterThan(0);
+
+    for (const file of mfaMod?.files ?? []) {
+      expect(file.parentId).toBe("module:src/features/auth/mfa");
+      expect(folded.allNodesById[file.id]?.parentId).toBe("module:src/features/auth/mfa");
+    }
+
+    // Input dataset must remain unmutated.
+    expect(raw.allNodesById["module:src/features/auth/mfa"]).toBeUndefined();
+  });
+
+  it("assignShortestUniqueLabels shortens unique trailing segments and keeps single-segment & root labels", () => {
+    const modules = [
+      makeModule(".", ["index.ts"]),
+      makeModule("routes", ["health.ts"]),
+      makeModule("src/routes/api", ["users.ts"]),
+      makeModule("src/services/billing", ["stripe.ts"]),
+    ];
+
+    const labeled = assignShortestUniqueLabels(modules);
+    expect(labeled.map((m) => m.label)).toEqual(["root", "routes", "api", "billing"]);
+    // Input modules remain unmutated.
+    expect(modules.map((m) => m.label)).toEqual([
+      ".",
+      "routes",
+      "src/routes/api",
+      "src/services/billing",
+    ]);
+  });
+
+  it("assignShortestUniqueLabels disambiguates colliding last segments and deep multi-level collisions", () => {
+    const colliding = [
+      makeModule("src/client/utils", ["a.ts", "b.ts"]),
+      makeModule("src/server/utils", ["c.ts", "d.ts"]),
+      makeModule("a/b/c", ["e.ts", "f.ts"]),
+      makeModule("x/b/c", ["g.ts", "h.ts"]),
+    ];
+
+    const labeled = assignShortestUniqueLabels(colliding);
+    expect(labeled.map((m) => m.label)).toEqual([
+      "client/utils",
+      "server/utils",
+      "a/b/c",
+      "x/b/c",
+    ]);
+
+    const folded = foldModules(colliding, []);
+    expect(folded.modules.map((m) => [m.node.id, m.label])).toEqual([
+      ["module:a/b/c", "a/b/c"],
+      ["module:src/client/utils", "client/utils"],
+      ["module:src/server/utils", "server/utils"],
+      ["module:x/b/c", "x/b/c"],
+    ]);
+  });
+});

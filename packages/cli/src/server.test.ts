@@ -69,6 +69,7 @@ describe("startServer", () => {
     const overviewRes = await fetch(`${server.url}/api/overview`);
     expect(overviewRes.status).toBe(200);
     const overview = (await overviewRes.json()) as {
+      repoName: string;
       metadata: {
         resolutionStats: { totalImports: number; resolvedImports: number };
         filesFound?: number;
@@ -76,16 +77,19 @@ describe("startServer", () => {
         filesSkipped?: unknown[];
       };
       modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
+      files: Array<{ id: string; kind: string; role: string; parentId?: string }>;
       moduleEdges: Array<{ from: string; to: string; kind: string; count: number }>;
       fileRoles: Record<string, number>;
       hubs: { imports: unknown[]; calls: unknown[] };
       cycles: { imports: unknown[]; calls: unknown[] };
       unresolved: { total: number; items: unknown[] };
     };
+    expect(overview.repoName).toBeTruthy();
     expect(overview.metadata.filesFound).toBe(2);
     expect(overview.metadata.filesParsed).toBe(2);
     expect(overview.metadata.resolutionStats.totalImports).toBeGreaterThanOrEqual(1);
     expect(overview.modules.length).toBeGreaterThanOrEqual(1);
+    expect(overview.files.length).toBe(2);
     expect(overview.moduleEdges.length).toBeGreaterThanOrEqual(1);
     expect(Object.keys(overview.fileRoles).length).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(overview.hubs.imports)).toBe(true);

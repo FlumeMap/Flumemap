@@ -1,0 +1,359 @@
+import { describe, expect, it } from "vitest";
+import { SCHEMA_VERSION, type Graph } from "@traceflow/core/schema";
+import { buildPrototypeDataset } from "./mock-data.js";
+import { computeGraphInsights } from "./rail-insights.js";
+import {
+  computeRailCategories,
+  getDefaultTaxonomyMode,
+  getFileExtensionCategory,
+  getFileRoleCategory,
+  getSelectedScopeFileIds,
+  matchesRailFilter,
+  toRailFilterValue,
+} from "./rail-taxonomy.js";
+import type { PrototypeDataset } from "./types.js";
+
+function makeSyntheticDataset(graph: Graph): PrototypeDataset {
+  const allNodesById: PrototypeDataset["allNodesById"] = {};
+  for (const n of graph.nodes) {
+    allNodesById[n.id] = n;
+  }
+  return {
+    repoName: "synthetic",
+    graph,
+    modules: [],
+    moduleEdges: [],
+    functionMeta: {},
+    issues: [],
+    entryPoints: [],
+    allNodesById,
+  };
+}
+
+describe("rail-taxonomy", () => {
+  it("computes fixed-order framework role categories from file nodes", () => {
+    const dataset = buildPrototypeDataset();
+    expect(getDefaultTaxonomyMode(dataset)).toBe("role");
+
+    const categories = computeRailCategories(dataset, "role");
+    expect(categories.map((c) => [c.id, c.count])).toEqual([
+      ["api_endpoint", 4],
+      ["service", 6],
+      ["repository", 2],
+      ["utility", 2],
+      ["config", 1],
+    ]);
+  });
+
+  it("maps unknown or unrecognized roles to Unclassified in fixed order", () => {
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        framework: "nextjs",
+        resolutionStats: { totalImports: 0, resolvedImports: 0 },
+      },
+      nodes: [
+        { id: "file:src/app/page.tsx", kind: "file", role: "page_route" },
+        { id: "file:src/mystery.ts", kind: "file", role: "unknown" },
+        { id: "file:src/custom.ts", kind: "file", role: "custom_weird_role" },
+      ],
+      edges: [],
+    };
+    const dataset = makeSyntheticDataset(graph);
+    const categories = computeRailCategories(dataset, "role");
+
+    expect(categories.map((c) => [c.id, c.label, c.count])).toEqual([
+      ["page_route", "page_route", 1],
+      ["unclassified", "Unclassified", 2],
+    ]);
+    expect(getFileRoleCategory({ id: "file:a.ts", kind: "file", role: "unknown" })).toBe(
+      "unclassified",
+    );
+  });
+
+  it("falls back to extension categories (ts, tsx, js, none) when no framework is detected", () => {
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        resolutionStats: { totalImports: 0, resolvedImports: 0 },
+      },
+      nodes: [
+        { id: "file:src/index.ts", kind: "file", role: "utility" },
+        { id: "file:src/App.tsx", kind: "file", role: "component" },
+        { id: "file:scripts/build.js", kind: "file", role: "config" },
+        { id: "file:Makefile", kind: "file", role: "config" },
+        { id: "file:.env", kind: "file", role: "config" },
+      ],
+      edges: [],
+    };
+    const dataset = makeSyntheticDataset(graph);
+    expect(getDefaultTaxonomyMode(dataset)).toBe("extension");
+
+    const categories = computeRailCategories(dataset, "extension");
+    expect(categories.map((c) => [c.id, c.label, c.count])).toEqual([
+      ["ts", "ts", 1],
+      ["tsx", "tsx", 1],
+      ["js", "js", 1],
+      ["none", "none", 2],
+    ]);
+    expect(getFileExtensionCategory({ id: "file:Makefile", kind: "file", role: "config" })).toBe(
+      "none",
+    );
+  });
+
+  it("matches both role and extension rail filters cleanly", () => {
+    const tsFile = { id: "file:src/lib/logger.ts", kind: "file" as const, role: "utility" };
+    const noExtFile = { id: "file:Dockerfile", kind: "file" as const, role: "config" };
+
+    expect(matchesRailFilter(tsFile, null)).toBe(true);
+    expect(matchesRailFilter(tsFile, "utility")).toBe(true);
+    expect(matchesRailFilter(tsFile, "service")).toBe(false);
+    expect(matchesRailFilter(tsFile, toRailFilterValue("extension", "ts"))).toBe(true);
+    expect(matchesRailFilter(tsFile, toRailFilterValue("extension", "tsx"))).toBe(false);
+    expect(matchesRailFilter(noExtFile, toRailFilterValue("extension", "none"))).toBe(true);
+  });
+
+  it("computes selection scope matching counts for a selected node", () => {
+    const dataset = buildPrototypeDataset();
+    const scope = getSelectedScopeFileIds(dataset, "file:src/lib/logger.ts");
+    expect(scope).not.toBeNull();
+    expect(scope!.has("file:src/lib/logger.ts")).toBe(true);
+
+    const categories = computeRailCategories(dataset, "role", scope);
+    const utility = categories.find((c) => c.id === "utility");
+    expect(utility?.matchingCount).toBe(1);
+    expect(utility?.count).toBe(2);
+  });
+});
+
+describe("rail-insights", () => {
+  it("derives cycles, heavy dependents, large files, and excludes framework entries from zero-import", () => {
+    const dataset = buildPrototypeDataset();
+    const insights = computeGraphInsights(dataset);
+
+    expect(insights.cycles.map((c) => c.fileId)).toEqual([
+      "file:src/services/billing/reconcile.ts",
+    ]);
+    expect(insights.heavilyDependedOn.map((h) => [h.fileId, h.metric])).toEqual([
+      ["file:src/lib/logger.ts", "4 importers"],
+      ["file:src/repositories/ordersRepo.ts", "3 importers"],
+    ]);
+    expect(insights.unusuallyLargeFiles.length).toBeGreaterThan(0);
+    expect(insights.unusuallyLargeFiles[0]?.fileId).toBe(
+      "file:src/services/billing/stripeClient.ts",
+    );
+    // All zero-import files in mockGraph are routes/middleware (framework entries), so none flagged
+    expect(insights.zeroImportFiles).toEqual([]);
+
+    // TraceFlow's static-analysis unresolved signals (dynamic, unresolvable, external) are merged
+    expect(insights.unresolvedRefs.map((u) => [u.kind, u.fileId, u.nodeId])).toEqual([
+      [
+        "dynamic",
+        "file:src/lib/pluginLoader.ts",
+        "fn:src/lib/pluginLoader.ts#loadPaymentAdapter",
+      ],
+      [
+        "unresolvable",
+        "file:src/middleware/rateLimit.ts",
+        "fn:src/middleware/rateLimit.ts#checkRateLimit",
+      ],
+      [
+        "external",
+        "file:src/services/billing/stripeClient.ts",
+        "fn:src/services/billing/stripeClient.ts#createPaymentIntent",
+      ],
+    ]);
+    expect(insights.totalCount).toBe(
+      insights.cycles.length +
+        insights.zeroImportFiles.length +
+        insights.heavilyDependedOn.length +
+        insights.unusuallyLargeFiles.length +
+        insights.unresolvedRefs.length,
+    );
+  });
+
+  it("deduplicates duplicate unresolved and cycle issue signals", () => {
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        framework: "nextjs",
+        resolutionStats: { totalImports: 1, resolvedImports: 1 },
+      },
+      nodes: [
+        { id: "file:src/a.ts", kind: "file", role: "service" },
+        { id: "file:src/b.ts", kind: "file", role: "service" },
+      ],
+      edges: [
+        { kind: "imports", from: "file:src/a.ts", to: "file:src/b.ts" },
+        { kind: "imports", from: "file:src/b.ts", to: "file:src/a.ts" },
+      ],
+    };
+    const dataset = makeSyntheticDataset(graph);
+    dataset.issues = [
+      {
+        id: "issue:cycle-a",
+        kind: "cycle",
+        severity: "warning",
+        moduleId: "module:src",
+        fileId: "file:src/a.ts",
+        nodeId: "file:src/a.ts",
+        title: "Cycle A",
+        detail: "A <-> B",
+        cyclePath: ["file:src/a.ts", "file:src/b.ts"],
+      },
+      {
+        id: "issue:dyn-1",
+        kind: "unresolved",
+        severity: "error",
+        moduleId: "module:src",
+        fileId: "file:src/a.ts",
+        nodeId: "fn:src/a.ts#load",
+        title: "Dynamic import",
+        detail: "Dynamic import",
+        ref: {
+          kind: "import",
+          from: "fn:src/a.ts#load",
+          codeSnippet: "import(path)",
+          reason: "dynamic",
+          line: 10,
+        },
+      },
+      {
+        id: "issue:dyn-1-dup",
+        kind: "unresolved",
+        severity: "error",
+        moduleId: "module:src",
+        fileId: "file:src/a.ts",
+        nodeId: "fn:src/a.ts#load",
+        title: "Dynamic import duplicate",
+        detail: "Dynamic import",
+        ref: {
+          kind: "import",
+          from: "fn:src/a.ts#load",
+          codeSnippet: "import(path)",
+          reason: "dynamic",
+          line: 10,
+        },
+      },
+    ];
+
+    const insights = computeGraphInsights(dataset);
+    expect(insights.cycles).toHaveLength(1);
+    expect(insights.unresolvedRefs).toHaveLength(1);
+    expect(insights.unresolvedRefs[0]?.kind).toBe("dynamic");
+    expect(insights.unresolvedRefs[0]?.metric).toBe("dynamic");
+  });
+
+  it("excludes page/route/layout/middleware, entry-linked files, and test files from zero-import signals", () => {
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        framework: "nextjs",
+        resolutionStats: { totalImports: 2, resolvedImports: 2 },
+      },
+      nodes: [
+        { id: "file:src/app/page.tsx", kind: "file", role: "component" },
+        { id: "file:src/app/layout.tsx", kind: "file", role: "component" },
+        { id: "file:src/app/api/health/route.ts", kind: "file", role: "utility" },
+        { id: "file:src/middleware.ts", kind: "file", role: "utility" },
+        { id: "file:src/boot.ts", kind: "file", role: "utility" },
+        { id: "entry:cli:boot", kind: "entry_point", parentId: "file:src/boot.ts", label: "CLI boot" },
+        { id: "file:src/utils/math.test.ts", kind: "file", role: "utility" },
+        { id: "file:src/__tests__/helper.ts", kind: "file", role: "utility" },
+        { id: "file:src/unused/deadHelper.ts", kind: "file", role: "utility" },
+        { id: "file:src/cycleA.ts", kind: "file", role: "service" },
+        { id: "file:src/cycleB.ts", kind: "file", role: "service" },
+      ],
+      edges: [
+        { kind: "imports", from: "file:src/cycleA.ts", to: "file:src/cycleB.ts" },
+        { kind: "imports", from: "file:src/cycleB.ts", to: "file:src/cycleA.ts" },
+      ],
+    };
+
+    const insights = computeGraphInsights(makeSyntheticDataset(graph));
+    expect(insights.zeroImportFiles.map((z) => z.fileId)).toEqual([
+      "file:src/unused/deadHelper.ts",
+    ]);
+    expect(insights.cycles.map((c) => c.fileId)).toEqual(["file:src/cycleA.ts"]);
+  });
+
+  it("excludes *.config.* framework and tool config files from zero-import signals", () => {
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        framework: "nextjs",
+        resolutionStats: { totalImports: 0, resolvedImports: 0 },
+      },
+      nodes: [
+        { id: "file:next.config.ts", kind: "file", role: "utility" },
+        { id: "file:vite.config.mjs", kind: "file", role: "utility" },
+        { id: "file:tailwind.config.js", kind: "file", role: "utility" },
+        { id: "file:eslint.config.mjs", kind: "file", role: "utility" },
+        { id: "file:packages/ui/vitest.config.ts", kind: "file", role: "utility" },
+        { id: "file:src/unused/orphan.ts", kind: "file", role: "utility" },
+      ],
+      edges: [],
+    };
+
+    const insights = computeGraphInsights(makeSyntheticDataset(graph));
+    expect(insights.zeroImportFiles.map((z) => z.fileId)).toEqual([
+      "file:src/unused/orphan.ts",
+    ]);
+  });
+
+  it("detects cycles iteratively on deep import chains without overflowing the call stack", () => {
+    const chainLength = 2500;
+    const nodes: Graph["nodes"] = [];
+    const edges: Graph["edges"] = [];
+
+    for (let i = 0; i < chainLength; i += 1) {
+      nodes.push({
+        id: `file:src/chain/node_${String(i).padStart(4, "0")}.ts`,
+        kind: "file",
+        role: "service",
+      });
+      if (i > 0) {
+        edges.push({
+          kind: "imports",
+          from: `file:src/chain/node_${String(i - 1).padStart(4, "0")}.ts`,
+          to: `file:src/chain/node_${String(i).padStart(4, "0")}.ts`,
+        });
+      }
+    }
+
+    // Add a 2-node cycle at the tail of the deep chain
+    nodes.push(
+      { id: "file:src/chain/tailA.ts", kind: "file", role: "service" },
+      { id: "file:src/chain/tailB.ts", kind: "file", role: "service" },
+    );
+    edges.push(
+      {
+        kind: "imports",
+        from: `file:src/chain/node_${String(chainLength - 1).padStart(4, "0")}.ts`,
+        to: "file:src/chain/tailA.ts",
+      },
+      { kind: "imports", from: "file:src/chain/tailA.ts", to: "file:src/chain/tailB.ts" },
+      { kind: "imports", from: "file:src/chain/tailB.ts", to: "file:src/chain/tailA.ts" },
+    );
+
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        framework: "nextjs",
+        resolutionStats: { totalImports: edges.length, resolvedImports: edges.length },
+      },
+      nodes,
+      edges,
+    };
+
+    const insights = computeGraphInsights(makeSyntheticDataset(graph));
+    expect(insights.cycles.map((c) => c.fileId)).toEqual(["file:src/chain/tailA.ts"]);
+    expect(insights.cycles[0]?.metric).toBe("2 files");
+  });
+});

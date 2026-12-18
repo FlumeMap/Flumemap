@@ -1,0 +1,374 @@
+import {
+  compareAscii,
+  type Edge,
+  type EdgeKind,
+  type EntryPointNode,
+  type FileNode,
+  type FunctionNode,
+  type Graph,
+  type GraphMetadata,
+  type ModuleNode,
+  type Node,
+  type NodeId,
+  type UnresolvedReference,
+} from "@traceflow/core/schema";
+import type {
+  FunctionMeta,
+  IssueItem,
+  ModuleSummary,
+  PrototypeDataset,
+} from "./prototype/types.js";
+
+export interface OverviewResponse {
+  repoName?: string;
+  metadata: GraphMetadata;
+  modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
+  files?: FileNode[];
+  moduleEdges: Array<{ from: string; to: string; kind: EdgeKind; count: number }>;
+  fileRoles: Record<string, number>;
+  hubs: {
+    imports: Array<{ id: string; inDegree: number; outDegree: number; totalDegree: number }>;
+    calls: Array<{ id: string; inDegree: number; outDegree: number; totalDegree: number }>;
+  };
+  cycles: {
+    imports: string[][];
+    calls: string[][];
+  };
+  unresolved: {
+    total: number;
+    byKind: Record<string, number>;
+    byReason: Record<string, number>;
+    items: UnresolvedReference[];
+  };
+}
+
+export interface EntriesResponse {
+  entries: Array<{
+    id: string;
+    label?: string;
+    tag: string;
+    fileId?: string;
+    moduleId?: string;
+  }>;
+  grouped: Record<
+    string,
+    Array<{
+      id: string;
+      label?: string;
+      tag: string;
+      fileId?: string;
+      moduleId?: string;
+    }>
+  >;
+}
+
+export interface FlowResponse {
+  entryPointId: NodeId;
+  nodes: Node[];
+  edges: Edge[];
+  unresolved: UnresolvedReference[];
+}
+
+function parseEntryMethodAndPath(tag: string, label: string): { method: string; path: string } {
+  const spaceIdx = label.indexOf(" ");
+  if (tag === "http" && spaceIdx > 0) {
+    return {
+      method: label.slice(0, spaceIdx).toUpperCase(),
+      path: label.slice(spaceIdx + 1).trim() || "/",
+    };
+  }
+  return {
+    method: tag.toUpperCase(),
+    path: label,
+  };
+}
+
+function extractFileIdFromNodeId(nodeId: string): string {
+  if (nodeId.startsWith("file:")) return nodeId;
+  if (nodeId.startsWith("fn:")) {
+    const hashIdx = nodeId.indexOf("#");
+    const rel = hashIdx >= 0 ? nodeId.slice(3, hashIdx) : nodeId.slice(3);
+    return `file:${rel}`;
+  }
+  return "";
+}
+
+function unresolvedKey(ref: UnresolvedReference): string {
+  return `${ref.kind}:${ref.from}:${ref.line ?? 0}:${ref.codeSnippet}`;
+}
+
+function symbolName(id: string): string {
+  return id.includes("#") ? id.split("#")[1]! : id;
+}
+
+function buildDeterministicFallback(
+  fn: FunctionNode,
+  fileRole: string,
+  entryLabel: string,
+  edges: Edge[],
+): string {
+  const callees: string[] = [];
+  const seen = new Set<string>();
+  for (const edge of edges) {
+    if (edge.kind === "calls" && edge.from === fn.id) {
+      const name = edge.to.includes("#") ? edge.to.split("#")[1]! : edge.to;
+      if (!seen.has(name)) {
+        seen.add(name);
+        callees.push(name);
+      }
+    }
+  }
+
+  if (callees.length === 0) {
+    return `${fileRole} · ${entryLabel} · leaf`;
+  }
+  const shown = callees.slice(0, 3).join(", ");
+  const extra = callees.length > 3 ? ` (+${callees.length - 3})` : "";
+  return `${fileRole} · ${entryLabel} → ${shown}${extra}`;
+}
+
+/**
+ * Converts live `/api/overview`, `/api/entries`, and any cached `/api/flow` responses
+ * into the `PrototypeDataset` shape consumed by the UI shell.
+ */
+export function buildDatasetFromApi(
+  overview: OverviewResponse,
+  entriesRes: EntriesResponse,
+  flowsByEntry: Record<string, FlowResponse>,
+): PrototypeDataset {
+  const moduleNodes: ModuleNode[] = overview.modules.map((m) => ({
+    id: m.id as ModuleNode["id"],
+    kind: "module",
+  }));
+
+  const fileNodes: FileNode[] = overview.files ?? [];
+  const fileById = new Map<string, FileNode>(fileNodes.map((f) => [f.id, f]));
+
+  const entryPoints: PrototypeDataset["entryPoints"] = entriesRes.entries.map((e) => {
+    const label = e.label ?? e.id.replace(/^entry:[^:]+:/, "");
+    const { method, path } = parseEntryMethodAndPath(e.tag, label);
+    const parentFile = e.fileId ? fileById.get(e.fileId) : undefined;
+    const moduleId = e.moduleId ?? parentFile?.parentId ?? "module:root";
+    return {
+      id: e.id as EntryPointNode["id"],
+      kind: "entry_point",
+      parentId: e.fileId as EntryPointNode["parentId"],
+      label,
+      moduleId,
+      method,
+      path,
+    };
+  });
+
+  const entryById = new Map(entryPoints.map((ep) => [ep.id, ep]));
+
+  // Merge function nodes, edges, and unresolved items from all fetched flows.
+  const fnNodesById = new Map<string, FunctionNode>();
+  const edgeMap = new Map<string, Edge>();
+  const unresolvedMap = new Map<string, UnresolvedReference>();
+
+  for (const ref of overview.unresolved.items) {
+    unresolvedMap.set(unresolvedKey(ref), ref);
+  }
+
+  const functionMeta: Record<string, FunctionMeta> = {};
+
+  for (const entryId of Object.keys(flowsByEntry).sort(compareAscii)) {
+    const flow = flowsByEntry[entryId]!;
+    const entry = entryById.get(entryId as EntryPointNode["id"]);
+    const entryLabel = entry?.label ?? entryId.replace(/^entry:[^:]+:/, "");
+
+    for (const node of flow.nodes) {
+      if (node.kind === "file" && !fileById.has(node.id)) {
+        fileById.set(node.id, node);
+      } else if (node.kind === "function") {
+        fnNodesById.set(node.id, node);
+      }
+    }
+
+    for (const edge of flow.edges) {
+      edgeMap.set(`${edge.kind}:${edge.from}->${edge.to}:${edge.order ?? ""}`, edge);
+    }
+
+    for (const ref of flow.unresolved) {
+      unresolvedMap.set(unresolvedKey(ref), ref);
+    }
+
+    for (const node of flow.nodes) {
+      if (node.kind !== "function") continue;
+      const parentFile = node.parentId ? fileById.get(node.parentId) : undefined;
+      const role = parentFile?.role ?? "service";
+      const name = symbolName(node.id);
+      if (!functionMeta[node.id]) {
+        functionMeta[node.id] = {
+          name,
+          signature: node.signature ?? `${name}()`,
+          jsdoc: node.jsdoc,
+          deterministicFallback: buildDeterministicFallback(node, role, entryLabel, flow.edges),
+        };
+      }
+    }
+  }
+
+  const allFileNodes = Array.from(fileById.values()).sort((a, b) => compareAscii(a.id, b.id));
+  const allUnresolved = Array.from(unresolvedMap.values()).sort((a, b) =>
+    compareAscii(unresolvedKey(a), unresolvedKey(b)),
+  );
+
+  const allNodesById: PrototypeDataset["allNodesById"] = {};
+  for (const m of moduleNodes) allNodesById[m.id] = m;
+  for (const f of allFileNodes) allNodesById[f.id] = f;
+  for (const ep of entryPoints) allNodesById[ep.id] = ep;
+  for (const fn of fnNodesById.values()) allNodesById[fn.id] = fn;
+
+  // Build issues list from unresolved references and cycles.
+  const issues: IssueItem[] = [];
+  allUnresolved.forEach((ref, idx) => {
+    const fnNode = allNodesById[ref.from];
+    const fileId =
+      fnNode?.kind === "file"
+        ? fnNode.id
+        : fnNode?.kind === "function" && fnNode.parentId
+          ? fnNode.parentId
+          : fnNode?.kind === "entry_point" && fnNode.parentId
+            ? fnNode.parentId
+            : extractFileIdFromNodeId(ref.from);
+    const fileNode = fileId ? fileById.get(fileId) : undefined;
+    const moduleId = fileNode?.parentId ?? "module:root";
+    const shortFrom = ref.from.includes("#")
+      ? ref.from.split("#")[1]!
+      : ref.from.replace(/^(file|entry):/, "");
+    issues.push({
+      id: `unresolved-${idx}`,
+      kind: "unresolved",
+      severity: ref.reason === "dynamic" ? "error" : "warning",
+      moduleId,
+      fileId,
+      nodeId: ref.from,
+      title: `${ref.reason} ${ref.kind} in ${shortFrom}`,
+      detail: `${ref.codeSnippet}${ref.line ? ` (line ${ref.line})` : ""}`,
+      ref,
+    });
+  });
+
+  const allCycles = [...overview.cycles.imports, ...overview.cycles.calls];
+  allCycles.forEach((cyclePath, idx) => {
+    if (cyclePath.length === 0) return;
+    const firstId = cyclePath[0]!;
+    const fileId = extractFileIdFromNodeId(firstId);
+    const fileNode = fileId ? fileById.get(fileId) : undefined;
+    const moduleId = fileNode?.parentId ?? "module:root";
+    const shortNames = cyclePath.map((id) =>
+      id.includes("#") ? id.split("#")[1]! : id.replace(/^(file|module):/, ""),
+    );
+    issues.push({
+      id: `cycle-${idx}`,
+      kind: "cycle",
+      severity: "warning",
+      moduleId,
+      fileId,
+      nodeId: firstId,
+      title: `Cycle: ${shortNames.join(" ↔ ")}`,
+      detail: `${cyclePath.length}-node circular dependency`,
+      cyclePath,
+    });
+  });
+
+  // Group module edges by from->to.
+  const modEdgeMap = new Map<
+    string,
+    { fromModule: string; toModule: string; edgeCount: number; kinds: Set<EdgeKind> }
+  >();
+  for (const me of overview.moduleEdges) {
+    const key = `${me.from}->${me.to}`;
+    const existing = modEdgeMap.get(key);
+    if (existing) {
+      existing.edgeCount += me.count;
+      existing.kinds.add(me.kind);
+    } else {
+      modEdgeMap.set(key, {
+        fromModule: me.from,
+        toModule: me.to,
+        edgeCount: me.count,
+        kinds: new Set([me.kind]),
+      });
+    }
+  }
+  const moduleEdges: PrototypeDataset["moduleEdges"] = Array.from(modEdgeMap.values())
+    .map((me) => ({
+      fromModule: me.fromModule,
+      toModule: me.toModule,
+      edgeCount: me.edgeCount,
+      kinds: Array.from(me.kinds).sort(compareAscii),
+    }))
+    .sort((a, b) => compareAscii(a.fromModule, b.fromModule) || compareAscii(a.toModule, b.toModule));
+
+  // Build ModuleSummary[]
+  const importHubMap = new Map(overview.hubs.imports.map((h) => [h.id, h]));
+  const modules: ModuleSummary[] = moduleNodes.map((modNode) => {
+    const modFiles = allFileNodes.filter((f) => f.parentId === modNode.id);
+    const modEntries = entryPoints.filter((ep) => ep.moduleId === modNode.id);
+    const roleCounts: Record<string, number> = {};
+    for (const f of modFiles) {
+      roleCounts[f.role] = (roleCounts[f.role] ?? 0) + 1;
+    }
+    const hubs = modFiles
+      .map((f) => {
+        const hub = importHubMap.get(f.id);
+        return hub
+          ? {
+              fileId: f.id,
+              path: f.id.replace(/^file:/, ""),
+              role: f.role,
+              edgeCount: hub.totalDegree,
+            }
+          : null;
+      })
+      .filter((h): h is NonNullable<typeof h> => h !== null)
+      .sort((a, b) => b.edgeCount - a.edgeCount || compareAscii(a.fileId, b.fileId));
+
+    const modIssues = issues.filter((i) => i.moduleId === modNode.id);
+    const label = modNode.id.replace(/^module:/, "") || "root";
+
+    return {
+      node: modNode,
+      label,
+      description: `${modFiles.length} files · ${modEntries.length} entry points`,
+      files: modFiles,
+      entryPoints: modEntries,
+      roleCounts,
+      hubs,
+      unresolvedCount: modIssues.filter((i) => i.kind === "unresolved").length,
+      cycleCount: modIssues.filter((i) => i.kind === "cycle").length,
+    };
+  });
+
+  const graph: Graph = {
+    metadata: overview.metadata,
+    nodes: [
+      ...moduleNodes,
+      ...allFileNodes,
+      ...entryPoints.map(({ moduleId: _m, method: _method, path: _path, ...ep }) => ep),
+      ...Array.from(fnNodesById.values()),
+    ].sort((a, b) => compareAscii(a.id, b.id)),
+    edges: Array.from(edgeMap.values()).sort(
+      (a, b) =>
+        compareAscii(a.kind, b.kind) ||
+        compareAscii(a.from, b.from) ||
+        compareAscii(a.to, b.to) ||
+        (a.order ?? 0) - (b.order ?? 0),
+    ),
+    unresolved: allUnresolved,
+  };
+
+  return {
+    repoName: overview.repoName ?? "traceflow",
+    graph,
+    modules,
+    moduleEdges,
+    functionMeta,
+    issues,
+    entryPoints,
+    allNodesById,
+  };
+}
