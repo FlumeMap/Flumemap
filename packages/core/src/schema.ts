@@ -78,12 +78,26 @@ export const GitMetadataSchema = z.object({
 
 export type GitMetadata = z.infer<typeof GitMetadataSchema>;
 
+const RepoRelativePathSchema = z
+  .string()
+  .refine(isRepoRelativePath, "Expected repo-relative POSIX path");
+
+export const SkippedFileSchema = z.object({
+  path: RepoRelativePathSchema,
+  reason: z.string().min(1),
+});
+
+export type SkippedFile = z.infer<typeof SkippedFileSchema>;
+
 export const GraphMetadataSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   generatedAt: z.iso.datetime(),
   framework: z.string().min(1).optional(),
   resolutionStats: ResolutionStatsSchema,
   git: GitMetadataSchema.optional(),
+  filesFound: z.number().int().nonnegative().optional(),
+  filesParsed: z.number().int().nonnegative().optional(),
+  filesSkipped: z.array(SkippedFileSchema).optional(),
 });
 
 export type GraphMetadata = z.infer<typeof GraphMetadataSchema>;
@@ -115,6 +129,8 @@ export const FunctionNodeSchema = z.object({
   startLine: z.number().int().positive().optional(),
   endLine: z.number().int().positive().optional(),
   isAnonymous: z.boolean().optional(),
+  signature: z.string().min(1).optional(),
+  jsdoc: z.string().min(1).optional(),
 });
 
 export type FunctionNode = z.infer<typeof FunctionNodeSchema>;
@@ -200,10 +216,6 @@ export function safeParseGraph(input: unknown) {
 }
 
 export const DEFAULT_MAX_ITEMS_PER_FILE = 25 as const;
-
-const RepoRelativePathSchema = z
-  .string()
-  .refine(isRepoRelativePath, "Expected repo-relative POSIX path");
 
 /** Resolve the collision-free `.traceflow/maps/<rel-module-path>.md` path for a Module. */
 export function getModuleMapRelPath(modulePath: string): string {

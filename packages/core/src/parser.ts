@@ -1,80 +1,40 @@
 import { createHash } from "node:crypto";
 import { parseSync, Visitor } from "oxc-parser";
+import {
+  buildLineStarts,
+  extractLineSnippet,
+  extractSignature,
+  findPrecedingJsdoc,
+  getLineCol,
+  unquoteStringLiteral,
+  unwrapTsExpression,
+  type JsdocComment,
+  type LanguageParser,
+  type ParsedFileFragment,
+  type RawCall,
+  type RawExport,
+  type RawExpressHandlerRef,
+  type RawExpressMount,
+  type RawExpressRoute,
+  type RawFunction,
+  type RawImport,
+  type RawImportBinding,
+  type RawReexport,
+} from "./parser-metadata.js";
 
-export interface RawImport {
-  specifier: string | null;
-  line: number;
-  codeSnippet: string;
-  isDynamic: boolean;
-}
-
-export interface RawImportBinding {
-  localName: string;
-  specifier: string;
-  importedName: string; // "default", "*", or named export
-}
-
-export interface RawExport {
-  exportedName: string; // "default" or named export
-  localName: string;
-}
-
-export interface RawFunction {
-  symbol: string;
-  hash: string;
-  startLine: number;
-  endLine: number;
-  isAnonymous: boolean;
-  className?: string;
-}
-
-export interface RawCall {
-  fromSymbol: string | null;
-  calleeKind: "identifier" | "this_member" | "member" | "dynamic";
-  objectName?: string;
-  calleeName?: string;
-  line: number;
-  codeSnippet: string;
-}
-
-export interface RawExpressHandlerRef {
-  kind: "identifier" | "inline_fn" | "unknown";
-  name: string;
-}
-
-export interface RawExpressRoute {
-  routerVar: string;
-  method: string;
-  path: string | null;
-  handlers: RawExpressHandlerRef[];
-  line: number;
-  codeSnippet: string;
-}
-
-export interface RawExpressMount {
-  parentRouterVar: string;
-  prefix: string | null;
-  targetRouterVars: string[];
-  line: number;
-  codeSnippet: string;
-}
-
-export interface ParsedFileFragment {
-  imports: RawImport[];
-  importBindings: RawImportBinding[];
-  exports: RawExport[];
-  functions: RawFunction[];
-  calls: RawCall[];
-  expressRoutes: RawExpressRoute[];
-  expressMounts: RawExpressMount[];
-  hasRouteSignals: boolean;
-}
-
-/** Adapter boundary for language-specific source parsing. */
-export interface LanguageParser {
-  readonly extensions: readonly string[];
-  parseFile(filePath: string, source: string): ParsedFileFragment;
-}
+export type {
+  LanguageParser,
+  ParsedFileFragment,
+  RawCall,
+  RawExport,
+  RawExpressHandlerRef,
+  RawExpressMount,
+  RawExpressRoute,
+  RawFunction,
+  RawImport,
+  RawImportBinding,
+  RawReexport,
+};
 
 const HTTP_METHODS = new Set([
   "get",
@@ -88,73 +48,8 @@ const HTTP_METHODS = new Set([
   "use",
 ]);
 
-function buildLineStarts(source: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < source.length; i++) {
-    if (source.charCodeAt(i) === 10) {
-      starts.push(i + 1);
-    }
-  }
-  return starts;
-}
-
-function getLineCol(
-  lineStarts: readonly number[],
-  offset: number,
-): { line: number; col: number } {
-  let lo = 0;
-  let hi = lineStarts.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const start = lineStarts[mid]!;
-    if (start <= offset) {
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  const lineIdx = Math.max(0, hi);
-  return {
-    line: lineIdx + 1,
-    col: offset - lineStarts[lineIdx]! + 1,
-  };
-}
-
 function sha256Hex(text: string): string {
   return createHash("sha256").update(text).digest("hex");
-}
-
-function extractLineSnippet(source: string, start: number, end: number): string {
-  const snippet = source.slice(start, end).trim();
-  if (snippet.length > 0) {
-    return snippet.split(/\r?\n/, 1)[0]?.trim() || snippet;
-  }
-  return "<unknown>";
-}
-
-function unquoteStringLiteral(raw: string): string | null {
-  if (raw.length >= 2) {
-    const first = raw[0];
-    const last = raw[raw.length - 1];
-    if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-      return raw.slice(1, -1);
-    }
-  }
-  return null;
-}
-
-function unwrapTsExpression(node: unknown): unknown {
-  let cur = node as { type?: string; expression?: unknown } | null | undefined;
-  while (
-    cur &&
-    (cur.type === "TSAsExpression" ||
-      cur.type === "TSSatisfiesExpression" ||
-      cur.type === "TSNonNullExpression" ||
-      cur.type === "ParenthesizedExpression")
-  ) {
-    cur = cur.expression as { type?: string; expression?: unknown } | null | undefined;
-  }
-  return cur;
 }
 
 /** Primary Phase 1 parser backed by `oxc-parser` for `.ts`, `.tsx`, and `.js`. */
@@ -163,6 +58,9 @@ export class OxcLanguageParser implements LanguageParser {
 
   parseFile(filePath: string, source: string): ParsedFileFragment {
     const result = parseSync(filePath, source);
+    if (result.errors.length > 0) {
+      throw new Error(result.errors[0]?.message ?? "Syntax error");
+    }
     const lineStarts = buildLineStarts(source);
     const imports: RawImport[] = [];
     const importBindings: RawImportBinding[] = [];
@@ -206,9 +104,56 @@ export class OxcLanguageParser implements LanguageParser {
     }
 
     const exports: RawExport[] = [];
+    const reexports: RawReexport[] = [];
     for (const exp of result.module.staticExports) {
+      const seenReexportSpecifiers = new Set<string>();
       for (const entry of exp.entries) {
-        if (entry.isType || entry.moduleRequest !== null) {
+        if (entry.isType) {
+          continue;
+        }
+        if (
+          entry.moduleRequest !== null &&
+          entry.moduleRequest.start >= entry.start
+        ) {
+          const specifier = entry.moduleRequest.value;
+          if (!seenReexportSpecifiers.has(specifier)) {
+            seenReexportSpecifiers.add(specifier);
+            imports.push({
+              specifier,
+              line: getLineCol(lineStarts, exp.start).line,
+              codeSnippet: extractLineSnippet(source, exp.start, exp.end),
+              isDynamic: false,
+            });
+          }
+          if (entry.importName.kind === "AllButDefault") {
+            reexports.push({
+              exportedName: "*",
+              importedName: "*",
+              specifier,
+            });
+          } else if (entry.importName.kind === "All") {
+            const exportedName = entry.exportName.name;
+            if (exportedName) {
+              reexports.push({
+                exportedName,
+                importedName: "*",
+                specifier,
+              });
+            }
+          } else {
+            const exportedName =
+              entry.exportName.kind === "Default"
+                ? "default"
+                : entry.exportName.name;
+            const importedName = entry.importName.name ?? exportedName;
+            if (exportedName && importedName) {
+              reexports.push({
+                exportedName,
+                importedName,
+                specifier,
+              });
+            }
+          }
           continue;
         }
         const exportedName =
@@ -232,6 +177,10 @@ export class OxcLanguageParser implements LanguageParser {
     const fnStack: Array<{ symbol: string; className?: string }> = [];
     const assignedFnNames = new WeakMap<object, string>();
     const methodFnNodes = new WeakSet<object>();
+    const outerStartMap = new WeakMap<object, number>();
+    const jsdocComments: JsdocComment[] = result.comments
+      .filter((c) => c.type === "Block" && c.value.startsWith("*"))
+      .map((c) => ({ start: c.start, end: c.end, value: c.value }));
 
     const preassignedInlineSymbols = new WeakMap<object, string>();
 
@@ -247,9 +196,11 @@ export class OxcLanguageParser implements LanguageParser {
     };
 
     const registerFunction = (
-      node: { start: number; end: number },
+      node: { start: number; end: number; body?: { start: number } | null },
       explicitName?: string,
       className?: string,
+      sigStart?: number,
+      jsdocTargetStart?: number,
     ): void => {
       const preassigned = preassignedInlineSymbols.get(node);
       const { line, col } = getLineCol(lineStarts, node.start);
@@ -262,6 +213,16 @@ export class OxcLanguageParser implements LanguageParser {
         lineStarts,
         Math.max(node.start, node.end - 1),
       );
+      const signature = extractSignature(
+        source,
+        sigStart ?? node.start,
+        node.body?.start ?? node.end,
+      );
+      const jsdoc = findPrecedingJsdoc(
+        source,
+        jsdocComments,
+        jsdocTargetStart ?? outerStartMap.get(node) ?? node.start,
+      );
       functions.push({
         symbol,
         hash: sha256Hex(source.slice(node.start, node.end)),
@@ -269,6 +230,8 @@ export class OxcLanguageParser implements LanguageParser {
         endLine,
         isAnonymous,
         ...(className ? { className } : {}),
+        ...(signature ? { signature } : {}),
+        ...(jsdoc ? { jsdoc } : {}),
       });
       fnStack.push({ symbol, ...(className ? { className } : {}) });
     };
@@ -320,6 +283,25 @@ export class OxcLanguageParser implements LanguageParser {
       "ClassExpression:exit"() {
         classStack.pop();
       },
+      ExportNamedDeclaration(node) {
+        if (node.declaration) {
+          outerStartMap.set(node.declaration, node.start);
+        }
+      },
+      ExportDefaultDeclaration(node) {
+        if (node.declaration) {
+          outerStartMap.set(node.declaration, node.start);
+        }
+      },
+      VariableDeclaration(node) {
+        const outerStart = outerStartMap.get(node) ?? node.start;
+        if (node.declarations.length === 1 && node.declarations[0]?.init) {
+          const unwrapped = unwrapTsExpression(node.declarations[0].init);
+          if (unwrapped && typeof unwrapped === "object") {
+            outerStartMap.set(unwrapped, outerStart);
+          }
+        }
+      },
       VariableDeclarator(node) {
         if (node.id.type === "Identifier" && node.init) {
           const unwrapped = unwrapTsExpression(node.init) as {
@@ -361,7 +343,13 @@ export class OxcLanguageParser implements LanguageParser {
           return;
         }
         methodFnNodes.add(node.value);
-        registerFunction(node.value, `${className}.${keyName}`, className);
+        registerFunction(
+          node.value,
+          `${className}.${keyName}`,
+          className,
+          node.start,
+          node.start,
+        );
       },
       "MethodDefinition:exit"(node) {
         if (node.kind === "constructor") {
@@ -517,6 +505,7 @@ export class OxcLanguageParser implements LanguageParser {
       imports,
       importBindings,
       exports,
+      reexports,
       functions,
       calls,
       expressRoutes,

@@ -24,6 +24,98 @@ export interface LinkableFileRecord {
   >;
 }
 
+function resolveReexportTarget(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  targetRecord: LinkableFileRecord,
+  specifier: string,
+): { nextRecord?: LinkableFileRecord; isExternal: boolean } {
+  const nextTargetInfo = targetRecord.resolvedImportTargets.get(specifier);
+  if (!nextTargetInfo) {
+    return { isExternal: false };
+  }
+  if (nextTargetInfo.isExternal) {
+    return { isExternal: true };
+  }
+  const nextRecord = nextTargetInfo.targetRel
+    ? fileRecords.get(nextTargetInfo.targetRel)
+    : undefined;
+  return { nextRecord, isExternal: false };
+}
+
+function resolveExportInRecord(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  targetRecord: LinkableFileRecord,
+  exportedName: string,
+  visited: Set<string>,
+): {
+  targetRecord?: LinkableFileRecord;
+  targetLocalName?: string;
+  isExternal: boolean;
+} {
+  const visitKey = `${targetRecord.relPath}#${exportedName}`;
+  if (visited.has(visitKey)) {
+    return { isExternal: false };
+  }
+  visited.add(visitKey);
+
+  const directLocal = targetRecord.exportToLocal.get(exportedName);
+  if (directLocal !== undefined) {
+    return { targetRecord, targetLocalName: directLocal, isExternal: false };
+  }
+  if (targetRecord.fnBySymbol.has(exportedName)) {
+    return { targetRecord, targetLocalName: exportedName, isExternal: false };
+  }
+
+  const reexports = targetRecord.fragment.reexports ?? [];
+  for (const reexp of reexports) {
+    if (reexp.exportedName !== exportedName) {
+      continue;
+    }
+    const { nextRecord, isExternal } = resolveReexportTarget(
+      fileRecords,
+      targetRecord,
+      reexp.specifier,
+    );
+    if (isExternal) {
+      return { isExternal: true };
+    }
+    if (!nextRecord) {
+      continue;
+    }
+    return resolveExportInRecord(
+      fileRecords,
+      nextRecord,
+      reexp.importedName,
+      visited,
+    );
+  }
+
+  for (const reexp of reexports) {
+    if (reexp.exportedName !== "*") {
+      continue;
+    }
+    const { nextRecord } = resolveReexportTarget(
+      fileRecords,
+      targetRecord,
+      reexp.specifier,
+    );
+    if (!nextRecord) {
+      continue;
+    }
+    const resolved = resolveExportInRecord(
+      fileRecords,
+      nextRecord,
+      exportedName,
+      visited,
+    );
+    if (resolved.targetRecord || resolved.isExternal) {
+      return resolved;
+    }
+  }
+
+  return { targetRecord, targetLocalName: exportedName, isExternal: false };
+}
+
 /** Resolve an imported local identifier (or namespace member) to its target file record and exported local name. */
 export function resolveImportBindingTarget(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
@@ -54,9 +146,12 @@ export function resolveImportBindingTarget(
     return { isExternal: false };
   }
   const exportedName = overrideMemberName ?? binding.importedName;
-  const targetLocalName =
-    targetRecord.exportToLocal.get(exportedName) ?? exportedName;
-  return { targetRecord, targetLocalName, isExternal: false };
+  return resolveExportInRecord(
+    fileRecords,
+    targetRecord,
+    exportedName,
+    new Set<string>(),
+  );
 }
 
 /** Resolve a local or statically imported identifier to a Function Node ID. */

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildGraph } from "./index.js";
+import { buildGraph, OxcLanguageParser, type LanguageParser } from "./index.js";
 
 const tempDirs: string[] = [];
 
@@ -106,5 +106,40 @@ describe('buildGraph with resolveAmbiguous: "ts-morph"', () => {
     expect(
       resolvedGraph.unresolved?.filter((u) => u.kind === "call"),
     ).toEqual([]);
+  });
+
+  it("populates missing FunctionNode signature and jsdoc via ts-morph fallback", async () => {
+    const repo = createTempRepo({
+      "src/math.ts": [
+        "/** Add two numbers. */",
+        "export function add(a: number, b: number): number {",
+        "  return a + b;",
+        "}",
+      ].join("\n"),
+    });
+
+    const oxc = new OxcLanguageParser();
+    const parserWithoutMetadata: LanguageParser = {
+      extensions: oxc.extensions,
+      parseFile(filePath, source) {
+        const frag = oxc.parseFile(filePath, source);
+        return {
+          ...frag,
+          functions: frag.functions.map(({ signature: _s, jsdoc: _j, ...rest }) => rest),
+        };
+      },
+    };
+
+    const graph = await buildGraph(repo, {
+      useCache: false,
+      parsers: [parserWithoutMetadata],
+      resolveAmbiguous: "ts-morph",
+    });
+
+    const addFn = graph.nodes.find((n) => n.id === "fn:src/math.ts#add");
+    expect(addFn).toMatchObject({
+      signature: "function add(a: number, b: number): number",
+      jsdoc: "Add two numbers.",
+    });
   });
 });

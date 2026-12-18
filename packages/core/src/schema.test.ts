@@ -290,4 +290,39 @@ describe("@traceflow/core/schema", () => {
       ]);
     }
   });
+
+  it("supports optional FunctionNode signature/jsdoc and GraphMetadata file coverage stats", () => {
+    const base = createValidGraph();
+    const extended: Graph = {
+      ...base,
+      metadata: {
+        ...base.metadata,
+        filesFound: 5,
+        filesParsed: 4,
+        filesSkipped: [
+          { path: "src/broken.ts", reason: "parse_error" },
+        ],
+      },
+      nodes: base.nodes.map((node) =>
+        node.kind === "function"
+          ? {
+              ...node,
+              signature: "function HomePage(): JSX.Element",
+              jsdoc: "Render the home page.",
+            }
+          : node,
+      ),
+    };
+
+    expect(parseGraph(extended)).toEqual(extended);
+
+    const badSkipped = safeParseGraph({
+      ...extended,
+      metadata: {
+        ...extended.metadata,
+        filesSkipped: [{ path: "/abs/path.ts", reason: "parse_error" }],
+      },
+    });
+    expect(badSkipped.success).toBe(false);
+  });
 });

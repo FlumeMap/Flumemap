@@ -1,7 +1,13 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { LinkableFileRecord } from "./express-linker.js";
-import type { Edge, NodeId, UnresolvedReference } from "./schema.js";
+import { normalizeSignatureText } from "./parser-metadata.js";
+import type {
+  Edge,
+  FunctionNode,
+  NodeId,
+  UnresolvedReference,
+} from "./schema.js";
 
 function extractRelPathFromNodeId(nodeId: NodeId): string | null {
   if (nodeId.startsWith("file:")) {
@@ -38,9 +44,14 @@ function matchFnIdInRecord(
   return bestSymbol ? `fn:${record.relPath}#${bestSymbol}` : null;
 }
 
+function extractTsMorphSignature(text: string, bodyStartOffset?: number): string | undefined {
+  const header = bodyStartOffset !== undefined ? text.slice(0, bodyStartOffset) : text;
+  return normalizeSignatureText(header, true);
+}
+
 /**
- * Resolve ambiguous `call` Unresolved References using a scoped `ts-morph` Project
- * (`skipAddingFilesFromTsConfig: true`) over ambiguous Files and their direct dependencies.
+ * Resolve ambiguous `call` Unresolved References and enrich missing `FunctionNode`
+ * metadata (`signature`, `jsdoc`) using a scoped `ts-morph` Project.
  */
 export async function resolveAmbiguousCallsWithTsMorph(
   rootAbs: string,
@@ -48,15 +59,23 @@ export async function resolveAmbiguousCallsWithTsMorph(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
   unresolved: readonly UnresolvedReference[],
   addEdge: (edge: Edge) => void,
+  functionNodes: FunctionNode[] = [],
 ): Promise<UnresolvedReference[]> {
   const callUnresolved = unresolved.filter((u) => u.kind === "call");
-  if (callUnresolved.length === 0) {
+  const fnsNeedingMetadata = functionNodes.filter((fn) => !fn.signature);
+  if (callUnresolved.length === 0 && fnsNeedingMetadata.length === 0) {
     return [...unresolved];
   }
 
   const ambiguousRelPaths = new Set<string>();
   for (const ref of callUnresolved) {
     const rel = extractRelPathFromNodeId(ref.from);
+    if (rel && fileRecords.has(rel)) {
+      ambiguousRelPaths.add(rel);
+    }
+  }
+  for (const fn of fnsNeedingMetadata) {
+    const rel = extractRelPathFromNodeId(fn.id);
     if (rel && fileRecords.has(rel)) {
       ambiguousRelPaths.add(rel);
     }
@@ -192,6 +211,53 @@ export async function resolveAmbiguousCallsWithTsMorph(
         addEdge({ kind: "calls", from: ref.from, to });
       }
       resolvedRefs.add(ref);
+    }
+  }
+
+  for (const fnNode of fnsNeedingMetadata) {
+    const rel = extractRelPathFromNodeId(fnNode.id);
+    const record = rel ? fileRecords.get(rel) : undefined;
+    const sf = record ? project.getSourceFile(record.absPath) : undefined;
+    if (!sf || !fnNode.startLine) {
+      continue;
+    }
+
+    const candidates = [
+      ...sf.getDescendantsOfKind(SyntaxKind.FunctionDeclaration),
+      ...sf.getDescendantsOfKind(SyntaxKind.MethodDeclaration),
+      ...sf.getDescendantsOfKind(SyntaxKind.FunctionExpression),
+      ...sf.getDescendantsOfKind(SyntaxKind.ArrowFunction),
+    ];
+    const matched = candidates.find(
+      (c) => c.getStartLineNumber() === fnNode.startLine,
+    );
+    if (!matched) {
+      continue;
+    }
+
+    if (!fnNode.signature) {
+      const body = matched.getBody();
+      const bodyOffset = body ? body.getStart() - matched.getStart() : undefined;
+      const sig = extractTsMorphSignature(matched.getText(), bodyOffset);
+      if (sig) {
+        fnNode.signature = sig;
+      }
+    }
+
+    if (!fnNode.jsdoc) {
+      const jsdocTarget = Node.isJSDocable(matched)
+        ? matched
+        : matched.getFirstAncestorByKind(SyntaxKind.VariableStatement);
+      if (jsdocTarget && Node.isJSDocable(jsdocTarget)) {
+        const docs = jsdocTarget
+          .getJsDocs()
+          .map((d) => d.getInnerText().trim())
+          .filter((d) => d.length > 0)
+          .join("\n");
+        if (docs.length > 0) {
+          fnNode.jsdoc = docs;
+        }
+      }
     }
   }
 

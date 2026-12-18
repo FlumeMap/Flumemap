@@ -546,4 +546,149 @@ describe("buildGraph", () => {
       },
     ]);
   });
+
+  it("extracts deterministic signature and jsdoc onto FunctionNodes", async () => {
+    const repo = createTempRepo({
+      "src/service.ts": [
+        "/**",
+        " * Fetch a user by ID.",
+        " * @param id - User identifier",
+        " */",
+        "export async function getUser(id: string): Promise<string> {",
+        "  return id;",
+        "}",
+        "",
+        "/** Format a display name. */",
+        "export const formatName = (first: string, last: string): string => {",
+        "  return `${first} ${last}`;",
+        "};",
+        "",
+        "export class UserRepo {",
+        "  /** Persist user record. */",
+        "  async save(name: string): Promise<void> {",
+        "    void name;",
+        "  }",
+        "}",
+        "",
+        "function helper(x: number): number {",
+        "  return x * 2;",
+        "}",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const fns = new Map(
+      graph.nodes
+        .filter((n) => n.kind === "function")
+        .map((n) => [n.id, n]),
+    );
+
+    expect(fns.get("fn:src/service.ts#getUser")).toMatchObject({
+      signature: "async function getUser(id: string): Promise<string>",
+      jsdoc: "Fetch a user by ID.\n@param id - User identifier",
+    });
+    expect(fns.get("fn:src/service.ts#formatName")).toMatchObject({
+      signature: "(first: string, last: string): string",
+      jsdoc: "Format a display name.",
+    });
+    expect(fns.get("fn:src/service.ts#UserRepo.save")).toMatchObject({
+      signature: "async save(name: string): Promise<void>",
+      jsdoc: "Persist user record.",
+    });
+    expect(fns.get("fn:src/service.ts#helper")?.signature).toBe(
+      "function helper(x: number): number",
+    );
+    expect(fns.get("fn:src/service.ts#helper")?.jsdoc).toBeUndefined();
+  });
+
+  it("records file coverage stats and fails soft on syntax errors", async () => {
+    const repo = createTempRepo({
+      "src/ok.ts": "export function ok(): number { return 1; }",
+      "src/broken.ts": "export function broken( { return 123;",
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    expect(graph.metadata.filesFound).toBe(2);
+    expect(graph.metadata.filesParsed).toBe(1);
+    expect(graph.metadata.filesSkipped).toHaveLength(1);
+    expect(graph.metadata.filesSkipped?.[0]?.path).toBe("src/broken.ts");
+    expect(graph.metadata.filesSkipped?.[0]?.reason).toMatch(/parse_error/);
+    expect(graph.nodes.some((n) => n.id === "file:src/ok.ts")).toBe(true);
+    expect(graph.nodes.some((n) => n.id === "file:src/broken.ts")).toBe(false);
+  });
+
+  it("handles barrel re-exports (index.ts) and Next.js conventions without crashing and reports unresolved imports", async () => {
+    const repo = createTempRepo({
+      "src/lib/format.ts":
+        "export function formatId(id: string): string { return id.trim(); }",
+      "src/lib/math.ts":
+        "export function add(a: number, b: number): number { return a + b; }",
+      "src/lib/index.ts": [
+        'export { formatId } from "./format.js";',
+        'export * from "./math.js";',
+        'export { missing } from "./missing.js";',
+      ].join("\n"),
+      "src/app/page.tsx": [
+        '"use client";',
+        'import { formatId, add } from "../lib/index.js";',
+        'import { Missing } from "@/components/Missing";',
+        "export default function HomePage() {",
+        "  const id = formatId('abc');",
+        "  const sum = add(1, 2);",
+        "  return `${id}:${sum}:${String(Missing)}`;",
+        "}",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    expect(graph.metadata.filesFound).toBe(4);
+    expect(graph.metadata.filesParsed).toBe(4);
+    expect(graph.metadata.filesSkipped).toEqual([]);
+
+    const importEdges = graph.edges.filter((e) => e.kind === "imports");
+    expect(importEdges).toContainEqual({
+      kind: "imports",
+      from: "file:src/lib/index.ts",
+      to: "file:src/lib/format.ts",
+    });
+    expect(importEdges).toContainEqual({
+      kind: "imports",
+      from: "file:src/lib/index.ts",
+      to: "file:src/lib/math.ts",
+    });
+
+    const callEdges = graph.edges.filter((e) => e.kind === "calls");
+    expect(callEdges).toContainEqual({
+      kind: "calls",
+      from: "fn:src/app/page.tsx#HomePage",
+      to: "fn:src/lib/format.ts#formatId",
+    });
+    expect(callEdges).toContainEqual({
+      kind: "calls",
+      from: "fn:src/app/page.tsx#HomePage",
+      to: "fn:src/lib/math.ts#add",
+    });
+
+    const unresolvedImports = (graph.unresolved ?? []).filter(
+      (u) => u.kind === "import",
+    );
+    expect(unresolvedImports).toEqual([
+      {
+        kind: "import",
+        from: "file:src/app/page.tsx",
+        codeSnippet: 'import { Missing } from "@/components/Missing";',
+        reason: "unresolvable",
+        line: 3,
+      },
+      {
+        kind: "import",
+        from: "file:src/lib/index.ts",
+        codeSnippet: 'export { missing } from "./missing.js";',
+        reason: "unresolvable",
+        line: 3,
+      },
+    ]);
+  });
 });

@@ -30,6 +30,7 @@ import {
   type Graph,
   type ModuleNode,
   type NodeId,
+  type SkippedFile,
   type UnresolvedReason,
   type UnresolvedReference,
 } from "./schema.js";
@@ -198,21 +199,39 @@ export async function buildGraph(
   const fileNodes: FileNode[] = [];
   const functionNodes: FunctionNode[] = [];
   const fileRecords = new Map<string, LinkableFileRecord>();
+  const filesFound = relFiles.length;
+  let filesParsed = 0;
+  const filesSkipped: SkippedFile[] = [];
 
   for (const relPath of relFiles) {
     const absPath = resolve(rootAbs, relPath);
-    const source = readFileSync(absPath, "utf8");
-    const hash = createHash("sha256").update(source).digest("hex");
     const parser = parserByExt.get(extname(relPath));
     if (!parser) {
+      filesSkipped.push({ path: relPath, reason: "unsupported_extension" });
       continue;
     }
 
-    const cached = useCache ? prevCache[relPath] : undefined;
-    const fragment =
-      cached && cached.hash === hash
-        ? cached.fragment
-        : parser.parseFile(absPath, source);
+    let source: string;
+    let hash: string;
+    let fragment: ReturnType<LanguageParser["parseFile"]>;
+    try {
+      source = readFileSync(absPath, "utf8");
+      hash = createHash("sha256").update(source).digest("hex");
+      const cached = useCache ? prevCache[relPath] : undefined;
+      fragment =
+        cached && cached.hash === hash
+          ? cached.fragment
+          : parser.parseFile(absPath, source);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      filesSkipped.push({
+        path: relPath,
+        reason: `parse_error: ${message}`,
+      });
+      continue;
+    }
+
+    filesParsed++;
     if (useCache) {
       nextCache[relPath] = { hash, fragment };
     }
@@ -242,6 +261,8 @@ export async function buildGraph(
         startLine: fn.startLine,
         endLine: fn.endLine,
         ...(fn.isAnonymous ? { isAnonymous: true } : {}),
+        ...(fn.signature ? { signature: fn.signature } : {}),
+        ...(fn.jsdoc ? { jsdoc: fn.jsdoc } : {}),
       });
     }
 
@@ -420,7 +441,8 @@ export async function buildGraph(
 
   const finalUnresolved =
     options.resolveAmbiguous === "ts-morph" &&
-    unresolved.some((u) => u.kind === "call")
+    (unresolved.some((u) => u.kind === "call") ||
+      functionNodes.some((fn) => !fn.signature))
       ? await (
           await import("./ts-morph-fallback.js")
         ).resolveAmbiguousCallsWithTsMorph(
@@ -429,6 +451,7 @@ export async function buildGraph(
           fileRecords,
           unresolved,
           addEdge,
+          functionNodes,
         )
       : unresolved;
 
@@ -457,6 +480,10 @@ export async function buildGraph(
       compareAscii(a.codeSnippet, b.codeSnippet),
   );
 
+  const sortedSkipped = filesSkipped.sort((a, b) =>
+    compareAscii(a.path, b.path),
+  );
+
   return parseGraph({
     metadata: {
       schemaVersion: SCHEMA_VERSION,
@@ -465,6 +492,9 @@ export async function buildGraph(
         totalImports,
         resolvedImports,
       },
+      filesFound,
+      filesParsed,
+      filesSkipped: sortedSkipped,
     },
     nodes: [
       ...sortedModules,
