@@ -215,6 +215,17 @@ console.log(JSON.stringify({
     });
     expect(full.truncated).toBe(false);
     expect(full.output.split("\n")).toHaveLength(30);
+
+    // Multi-line console.log items are kept or omitted as whole items, never split mid-item.
+    const multiLine = await runExec({
+      cwd,
+      code: `console.log("block-1-a\\nblock-1-b");
+console.log("block-2-a\\n" + "x".repeat(120));`,
+      maxOutput: 130,
+    });
+    expect(multiLine.truncated).toBe(true);
+    expect(multiLine.output).toContain("block-1-a\nblock-1-b");
+    expect(multiLine.output).not.toContain("block-2-a");
   });
 
   it("accepts stdin via runCli and exits non-zero via CLI binary on errors", async () => {
