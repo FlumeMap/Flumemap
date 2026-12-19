@@ -336,7 +336,8 @@ function GraphCanvasInner({
               isDimmed:
                 dimmedByEdge ||
                 (archFocus.hasModuleDimming && !archFocus.connectedModules.has(n.id)),
-              selectedNodeId,
+              // Pass the resolved file id so fn: selections still highlight and scroll their file row.
+              selectedNodeId: archFocus.selectedFileId ?? selectedNodeId,
               hoveredFileId: effectiveHoveredFileId,
               edgeHighlightFileIds,
               activeRoleFilter,
