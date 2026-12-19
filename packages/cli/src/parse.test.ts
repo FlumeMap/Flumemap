@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseGraph } from "@traceflow/core/schema";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseRepo, TRACEFLOW_DTS } from "./parse.js";
+import { loadOrParseGraph, parseRepo, TRACEFLOW_DTS } from "./parse.js";
 
 const tempDirs: string[] = [];
 
@@ -138,5 +138,13 @@ void _check;
       output = `${e.stdout ?? ""}\n${e.stderr ?? ""}\n${e.message}`;
     }
     expect(output).toBe("");
+  });
+
+  it("shows a --refresh recovery hint when .traceflow/graph.json is corrupt", async () => {
+    const repoDir = createFixtureRepo();
+    mkdirSync(join(repoDir, ".traceflow"), { recursive: true });
+    writeFileSync(join(repoDir, ".traceflow", "graph.json"), "{not-valid-json", "utf8");
+
+    await expect(loadOrParseGraph(repoDir)).rejects.toThrow(/--refresh/);
   });
 });

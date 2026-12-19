@@ -219,6 +219,28 @@ function getCachedEntriesJson(graph: Graph): string {
   return (entry.entries ??= JSON.stringify(buildEntries(graph)));
 }
 
+const STATIC_ASSET_EXTENSIONS = new Set([
+  ".html",
+  ".js",
+  ".mjs",
+  ".cjs",
+  ".css",
+  ".svg",
+  ".json",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".ico",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".eot",
+  ".map",
+  ".txt",
+]);
+
 function serveStatic(res: ServerResponse, uiDistDir: string, pathname: string): void {
   const indexPath = join(uiDistDir, "index.html");
   if (!existsSync(indexPath)) {
@@ -230,8 +252,15 @@ function serveStatic(res: ServerResponse, uiDistDir: string, pathname: string): 
   const relPath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
   const candidate = resolve(uiDistDir, relPath);
   const insideDist = candidate === uiDistDir || candidate.startsWith(`${uiDistDir}${sep}`);
-  const filePath =
-    insideDist && existsSync(candidate) && statSync(candidate).isFile() ? candidate : indexPath;
+  const existsAsFile = insideDist && existsSync(candidate) && statSync(candidate).isFile();
+
+  if (!existsAsFile && STATIC_ASSET_EXTENSIONS.has(extname(relPath).toLowerCase())) {
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    res.end("Not found");
+    return;
+  }
+
+  const filePath = existsAsFile ? candidate : indexPath;
 
   const contentType = MIME_TYPES[extname(filePath)] ?? "application/octet-stream";
   const data = readFileSync(filePath);
@@ -249,45 +278,59 @@ function handleRequest(
   uiDistDir: string,
   cwd: string,
 ): void {
-  const url = new URL(req.url ?? "/", "http://127.0.0.1");
-  const { pathname, searchParams } = url;
+  try {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    const { pathname, searchParams } = url;
 
-  if (req.method !== "GET" && req.method !== "HEAD") {
-    sendJson(res, 405, { error: "Method not allowed" });
-    return;
-  }
-
-  if (pathname === "/api/overview") {
-    sendJsonBody(res, 200, getCachedOverviewJson(graph, cwd));
-    return;
-  }
-
-  if (pathname === "/api/entries") {
-    sendJsonBody(res, 200, getCachedEntriesJson(graph));
-    return;
-  }
-
-  if (pathname === "/api/flow") {
-    const entry = searchParams.get("entry");
-    if (!entry) {
-      sendJson(res, 400, { error: "Missing required query parameter: entry" });
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      sendJson(res, 405, { error: "Method not allowed" });
       return;
     }
-    const exists = graph.nodes.some((n) => n.kind === "entry_point" && n.id === entry);
-    if (!exists) {
-      sendJson(res, 404, { error: `Unknown entry point: ${entry}` });
+
+    if (pathname === "/api/overview") {
+      sendJsonBody(res, 200, getCachedOverviewJson(graph, cwd));
       return;
     }
-    sendJson(res, 200, getFlow(graph, entry as NodeId));
-    return;
-  }
 
-  if (pathname.startsWith("/api/")) {
-    sendJson(res, 404, { error: `Unknown API route: ${pathname}` });
-    return;
-  }
+    if (pathname === "/api/entries") {
+      sendJsonBody(res, 200, getCachedEntriesJson(graph));
+      return;
+    }
 
-  serveStatic(res, uiDistDir, pathname);
+    if (pathname === "/api/flow") {
+      const entry = searchParams.get("entry");
+      if (!entry) {
+        sendJson(res, 400, { error: "Missing required query parameter: entry" });
+        return;
+      }
+      const exists = graph.nodes.some((n) => n.kind === "entry_point" && n.id === entry);
+      if (!exists) {
+        sendJson(res, 404, { error: `Unknown entry point: ${entry}` });
+        return;
+      }
+      sendJson(res, 200, getFlow(graph, entry as NodeId));
+      return;
+    }
+
+    if (pathname.startsWith("/api/")) {
+      sendJson(res, 404, { error: `Unknown API route: ${pathname}` });
+      return;
+    }
+
+    serveStatic(res, uiDistDir, pathname);
+  } catch (err) {
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    const message = err instanceof Error ? err.message : "Internal server error";
+    if (req.url?.includes("/api/")) {
+      sendJson(res, 500, { error: message });
+      return;
+    }
+    res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+    res.end(message);
+  }
 }
 
 function listenWithFallback(
@@ -358,12 +401,17 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     openBrowser(url);
   }
 
+  let closePromise: Promise<void> | undefined;
+
   return {
     port,
     url,
-    close: () =>
-      new Promise<void>((resolveClose, rejectClose) => {
+    close: () => {
+      closePromise ??= new Promise<void>((resolveClose, rejectClose) => {
         server.close((err) => (err ? rejectClose(err) : resolveClose()));
-      }),
+        server.closeAllConnections();
+      });
+      return closePromise;
+    },
   };
 }
