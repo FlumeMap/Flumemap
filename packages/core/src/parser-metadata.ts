@@ -1,3 +1,5 @@
+import type { parseSync } from "oxc-parser";
+
 export interface RawImport {
   specifier: string | null;
   line: number;
@@ -35,9 +37,16 @@ export interface RawFunction {
 
 export interface RawCall {
   fromSymbol: string | null;
-  calleeKind: "identifier" | "this_member" | "member" | "dynamic";
+  calleeKind:
+    | "identifier"
+    | "this_member"
+    | "this_prop_member"
+    | "member"
+    | "dynamic";
   objectName?: string;
   calleeName?: string;
+  rootObjectName?: string;
+  objectTypeName?: string;
   line: number;
   codeSnippet: string;
 }
@@ -78,6 +87,7 @@ export interface RawExpressMount {
 export interface ParsedFileFragment {
   imports: RawImport[];
   importBindings: RawImportBinding[];
+  typeImportBindings?: RawImportBinding[];
   exports: RawExport[];
   reexports?: RawReexport[];
   functions: RawFunction[];
@@ -86,6 +96,10 @@ export interface ParsedFileFragment {
   expressMounts: RawExpressMount[];
   hasRouteSignals: boolean;
   instanceClasses?: Record<string, string>;
+  destructuredBindings?: Record<
+    string,
+    { objectName: string; memberName: string }
+  >;
 }
 
 /** Adapter boundary for language-specific source parsing. */
@@ -242,4 +256,131 @@ export function findPrecedingJsdoc(
     return undefined;
   }
   return cleanJsdocComment(candidate.value);
+}
+
+type ParsedModule = ReturnType<typeof parseSync>["module"];
+
+/** Extract static/dynamic imports, import bindings, exports, and reexports from an oxc module record. */
+export function extractModuleImportsAndExports(
+  mod: ParsedModule,
+  source: string,
+  lineStarts: readonly number[],
+): {
+  imports: RawImport[];
+  importBindings: RawImportBinding[];
+  typeImportBindings: RawImportBinding[];
+  exports: RawExport[];
+  reexports: RawReexport[];
+} {
+  const imports: RawImport[] = [];
+  const importBindings: RawImportBinding[] = [];
+  const typeImportBindings: RawImportBinding[] = [];
+
+  for (const imp of mod.staticImports) {
+    const specifier = imp.moduleRequest.value;
+    imports.push({
+      specifier,
+      line: getLineCol(lineStarts, imp.start).line,
+      codeSnippet: extractLineSnippet(source, imp.start, imp.end),
+      isDynamic: false,
+    });
+
+    for (const entry of imp.entries) {
+      const importedName =
+        entry.importName.kind === "Default"
+          ? "default"
+          : entry.importName.kind === "NamespaceObject"
+            ? "*"
+            : (entry.importName.name ?? entry.localName.value);
+      const binding: RawImportBinding = {
+        localName: entry.localName.value,
+        specifier,
+        importedName,
+      };
+      if (entry.isType) {
+        typeImportBindings.push(binding);
+      } else {
+        importBindings.push(binding);
+      }
+    }
+  }
+
+  for (const imp of mod.dynamicImports) {
+    const rawReq = source
+      .slice(imp.moduleRequest.start, imp.moduleRequest.end)
+      .trim();
+    const literal = unquoteStringLiteral(rawReq);
+    imports.push({
+      specifier: literal,
+      line: getLineCol(lineStarts, imp.start).line,
+      codeSnippet: extractLineSnippet(source, imp.start, imp.end),
+      isDynamic: literal === null,
+    });
+  }
+
+  const exports: RawExport[] = [];
+  const reexports: RawReexport[] = [];
+  for (const exp of mod.staticExports) {
+    const seenReexportSpecifiers = new Set<string>();
+    for (const entry of exp.entries) {
+      if (entry.isType) {
+        continue;
+      }
+      if (
+        entry.moduleRequest !== null &&
+        entry.moduleRequest.start >= entry.start
+      ) {
+        const specifier = entry.moduleRequest.value;
+        if (!seenReexportSpecifiers.has(specifier)) {
+          seenReexportSpecifiers.add(specifier);
+          imports.push({
+            specifier,
+            line: getLineCol(lineStarts, exp.start).line,
+            codeSnippet: extractLineSnippet(source, exp.start, exp.end),
+            isDynamic: false,
+          });
+        }
+        if (entry.importName.kind === "AllButDefault") {
+          reexports.push({
+            exportedName: "*",
+            importedName: "*",
+            specifier,
+          });
+        } else if (entry.importName.kind === "All") {
+          const exportedName = entry.exportName.name;
+          if (exportedName) {
+            reexports.push({
+              exportedName,
+              importedName: "*",
+              specifier,
+            });
+          }
+        } else {
+          const exportedName =
+            entry.exportName.kind === "Default"
+              ? "default"
+              : entry.exportName.name;
+          const importedName = entry.importName.name ?? exportedName;
+          if (exportedName && importedName) {
+            reexports.push({
+              exportedName,
+              importedName,
+              specifier,
+            });
+          }
+        }
+        continue;
+      }
+      const exportedName =
+        entry.exportName.kind === "Default"
+          ? "default"
+          : entry.exportName.name;
+      const localName = entry.localName.name;
+      if (exportedName && localName) {
+        exports.push({ exportedName, localName });
+      }
+    }
+  }
+
+  return { imports, importBindings, typeImportBindings, exports, reexports };
 }

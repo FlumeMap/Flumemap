@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { parseSync, Visitor } from "oxc-parser";
 import {
+  buildRawCall,
+  collectConstructorPropTypes,
+  collectDestructuredBindings,
+  collectParamTypes,
+  extractTypeReferenceName,
+} from "./parser-calls.js";
+import {
   EXPRESS_HTTP_METHODS,
   extractChainedRouteCall,
   extractExpressHandlerRefs,
@@ -13,10 +20,10 @@ import {
 import {
   buildLineStarts,
   extractLineSnippet,
+  extractModuleImportsAndExports,
   extractSignature,
   findPrecedingJsdoc,
   getLineCol,
-  unquoteStringLiteral,
   unwrapTsExpression,
   type JsdocComment,
   type LanguageParser,
@@ -60,110 +67,13 @@ export class OxcLanguageParser implements LanguageParser {
       throw new Error(result.errors[0]?.message ?? "Syntax error");
     }
     const lineStarts = buildLineStarts(source);
-    const imports: RawImport[] = [];
-    const importBindings: RawImportBinding[] = [];
-
-    for (const imp of result.module.staticImports) {
-      const specifier = imp.moduleRequest.value;
-      imports.push({
-        specifier,
-        line: getLineCol(lineStarts, imp.start).line,
-        codeSnippet: extractLineSnippet(source, imp.start, imp.end),
-        isDynamic: false,
-      });
-
-      for (const entry of imp.entries) {
-        if (entry.isType) {
-          continue;
-        }
-        const importedName =
-          entry.importName.kind === "Default"
-            ? "default"
-            : entry.importName.kind === "NamespaceObject"
-              ? "*"
-              : (entry.importName.name ?? entry.localName.value);
-        importBindings.push({
-          localName: entry.localName.value,
-          specifier,
-          importedName,
-        });
-      }
-    }
-
-    for (const imp of result.module.dynamicImports) {
-      const rawReq = source.slice(imp.moduleRequest.start, imp.moduleRequest.end).trim();
-      const literal = unquoteStringLiteral(rawReq);
-      imports.push({
-        specifier: literal,
-        line: getLineCol(lineStarts, imp.start).line,
-        codeSnippet: extractLineSnippet(source, imp.start, imp.end),
-        isDynamic: literal === null,
-      });
-    }
-
-    const exports: RawExport[] = [];
-    const reexports: RawReexport[] = [];
-    for (const exp of result.module.staticExports) {
-      const seenReexportSpecifiers = new Set<string>();
-      for (const entry of exp.entries) {
-        if (entry.isType) {
-          continue;
-        }
-        if (
-          entry.moduleRequest !== null &&
-          entry.moduleRequest.start >= entry.start
-        ) {
-          const specifier = entry.moduleRequest.value;
-          if (!seenReexportSpecifiers.has(specifier)) {
-            seenReexportSpecifiers.add(specifier);
-            imports.push({
-              specifier,
-              line: getLineCol(lineStarts, exp.start).line,
-              codeSnippet: extractLineSnippet(source, exp.start, exp.end),
-              isDynamic: false,
-            });
-          }
-          if (entry.importName.kind === "AllButDefault") {
-            reexports.push({
-              exportedName: "*",
-              importedName: "*",
-              specifier,
-            });
-          } else if (entry.importName.kind === "All") {
-            const exportedName = entry.exportName.name;
-            if (exportedName) {
-              reexports.push({
-                exportedName,
-                importedName: "*",
-                specifier,
-              });
-            }
-          } else {
-            const exportedName =
-              entry.exportName.kind === "Default"
-                ? "default"
-                : entry.exportName.name;
-            const importedName = entry.importName.name ?? exportedName;
-            if (exportedName && importedName) {
-              reexports.push({
-                exportedName,
-                importedName,
-                specifier,
-              });
-            }
-          }
-          continue;
-        }
-        const exportedName =
-          entry.exportName.kind === "Default"
-            ? "default"
-            : entry.exportName.name;
-        const localName = entry.localName.name;
-        if (exportedName && localName) {
-          exports.push({ exportedName, localName });
-        }
-      }
-    }
+    const {
+      imports,
+      importBindings,
+      typeImportBindings,
+      exports,
+      reexports,
+    } = extractModuleImportsAndExports(result.module, source, lineStarts);
 
     const functions: RawFunction[] = [];
     const calls: RawCall[] = [];
@@ -172,12 +82,32 @@ export class OxcLanguageParser implements LanguageParser {
     const expressVars = new Set<string>();
     const handledExpressCalls = new WeakSet<object>();
     const instanceClasses: Record<string, string> = {};
+    const destructuredBindings: Record<
+      string,
+      { objectName: string; memberName: string }
+    > = {};
     const usedSymbols = new Set<string>();
     const classStack: string[] = [];
     const fnStack: Array<{ symbol: string; className?: string }> = [];
+    const typeScopeStack: Array<Map<string, string>> = [new Map()];
+    const lookupScopedType = (name: string): string | undefined => {
+      for (let i = typeScopeStack.length - 1; i >= 0; i--) {
+        const found = typeScopeStack[i]?.get(name);
+        if (found) {
+          return found;
+        }
+      }
+      return undefined;
+    };
+    const pushTypeScope = (params: readonly unknown[] | undefined): void => {
+      const scope = new Map<string, string>();
+      collectParamTypes(params, scope);
+      typeScopeStack.push(scope);
+    };
     const assignedFnNames = new WeakMap<object, string>();
     const methodFnNodes = new WeakSet<object>();
     const outerStartMap = new WeakMap<object, number>();
+    const defaultExportFnNodes = new WeakSet<object>();
     const jsdocComments: JsdocComment[] = result.comments
       .filter((c) => c.type === "Block" && c.value.startsWith("*"))
       .map((c) => ({ start: c.start, end: c.end, value: c.value }));
@@ -233,6 +163,12 @@ export class OxcLanguageParser implements LanguageParser {
         ...(signature ? { signature } : {}),
         ...(jsdoc ? { jsdoc } : {}),
       });
+      if (
+        defaultExportFnNodes.has(node) &&
+        !exports.some((e) => e.exportedName === "default")
+      ) {
+        exports.push({ exportedName: "default", localName: symbol });
+      }
       fnStack.push({ symbol, ...(className ? { className } : {}) });
     };
 
@@ -276,6 +212,12 @@ export class OxcLanguageParser implements LanguageParser {
             unwrapped.callee.name
           ) {
             instanceClasses.default = unwrapped.callee.name;
+          } else if (
+            unwrapped?.type === "FunctionDeclaration" ||
+            unwrapped?.type === "FunctionExpression" ||
+            unwrapped?.type === "ArrowFunctionExpression"
+          ) {
+            defaultExportFnNodes.add(unwrapped);
           }
         }
       },
@@ -289,6 +231,17 @@ export class OxcLanguageParser implements LanguageParser {
         }
       },
       VariableDeclarator(node) {
+        if (node.id.type === "Identifier") {
+          const annotatedType = extractTypeReferenceName(
+            (node.id as { typeAnnotation?: unknown }).typeAnnotation,
+          );
+          if (annotatedType) {
+            typeScopeStack[typeScopeStack.length - 1]?.set(
+              node.id.name,
+              annotatedType,
+            );
+          }
+        }
         if (node.id.type === "Identifier" && node.init) {
           const unwrapped = unwrapTsExpression(node.init) as {
             type?: string;
@@ -297,6 +250,7 @@ export class OxcLanguageParser implements LanguageParser {
           if (unwrapped) {
             assignedFnNames.set(unwrapped, node.id.name);
             if (
+              fnStack.length === 0 &&
               unwrapped.type === "NewExpression" &&
               unwrapped.callee?.type === "Identifier" &&
               unwrapped.callee.name
@@ -313,33 +267,65 @@ export class OxcLanguageParser implements LanguageParser {
               expressVars.add(node.id.name);
             }
           }
+        } else if (node.id.type === "ObjectPattern" && node.init) {
+          collectDestructuredBindings(
+            node.id.properties as Parameters<typeof collectDestructuredBindings>[0],
+            node.init,
+            classStack[classStack.length - 1],
+            destructuredBindings,
+          );
         }
       },
       PropertyDefinition(node) {
         const className = classStack[classStack.length - 1];
         const keyName = getStaticPropertyKeyName(node.key);
-        if (!className || !keyName || !node.value) {
+        if (!className || !keyName) {
           return;
         }
-        const unwrapped = unwrapTsExpression(node.value);
+        const propKey = `${className}.${keyName}`;
+        const annotatedType = extractTypeReferenceName(
+          (node as { typeAnnotation?: unknown }).typeAnnotation,
+        );
+        if (annotatedType) {
+          instanceClasses[propKey] = annotatedType;
+        }
+        if (!node.value) {
+          return;
+        }
+        const unwrapped = unwrapTsExpression(node.value) as {
+          type?: string;
+          name?: string;
+          callee?: { type?: string; name?: string };
+        } | null;
         if (unwrapped && typeof unwrapped === "object") {
-          assignedFnNames.set(unwrapped, `${className}.${keyName}`);
+          assignedFnNames.set(unwrapped, propKey);
           outerStartMap.set(unwrapped, node.start);
+          if (
+            unwrapped.type === "NewExpression" &&
+            unwrapped.callee?.type === "Identifier" &&
+            unwrapped.callee.name
+          ) {
+            instanceClasses[propKey] = unwrapped.callee.name;
+          } else if (unwrapped.type === "Identifier" && unwrapped.name) {
+            instanceClasses[propKey] = unwrapped.name;
+          }
           if (isRouterFactoryCall(unwrapped)) {
             expressVars.add(`this.${keyName}`);
           }
         }
       },
       MethodDefinition(node) {
+        const className = classStack[classStack.length - 1];
         if (node.kind === "constructor") {
+          collectConstructorPropTypes(className, node.value, instanceClasses);
           return;
         }
-        const className = classStack[classStack.length - 1];
         const keyName = getStaticPropertyKeyName(node.key);
         if (!className || !keyName || !node.value) {
           return;
         }
         methodFnNodes.add(node.value);
+        pushTypeScope((node.value as { params?: unknown[] }).params);
         registerFunction(
           node.value,
           `${className}.${keyName}`,
@@ -353,19 +339,23 @@ export class OxcLanguageParser implements LanguageParser {
           return;
         }
         if (methodFnNodes.has(node.value)) {
+          typeScopeStack.pop();
           fnStack.pop();
         }
       },
       FunctionDeclaration(node) {
+        pushTypeScope(node.params);
         registerFunction(node, node.id?.name);
       },
       "FunctionDeclaration:exit"() {
+        typeScopeStack.pop();
         fnStack.pop();
       },
       FunctionExpression(node) {
         if (methodFnNodes.has(node)) {
           return;
         }
+        pushTypeScope(node.params);
         registerFunction(
           node,
           assignedFnNames.get(node) ?? node.id?.name,
@@ -376,9 +366,11 @@ export class OxcLanguageParser implements LanguageParser {
         if (methodFnNodes.has(node)) {
           return;
         }
+        typeScopeStack.pop();
         fnStack.pop();
       },
       ArrowFunctionExpression(node) {
+        pushTypeScope(node.params);
         registerFunction(
           node,
           assignedFnNames.get(node),
@@ -386,6 +378,7 @@ export class OxcLanguageParser implements LanguageParser {
         );
       },
       "ArrowFunctionExpression:exit"() {
+        typeScopeStack.pop();
         fnStack.pop();
       },
       CallExpression(node) {
@@ -474,52 +467,15 @@ export class OxcLanguageParser implements LanguageParser {
         }
 
         const fromSymbol = fnStack[fnStack.length - 1]?.symbol ?? null;
-
-        if (node.callee.type === "Identifier") {
-          calls.push({
+        calls.push(
+          buildRawCall(
+            node.callee as Parameters<typeof buildRawCall>[0],
             fromSymbol,
-            calleeKind: "identifier",
-            calleeName: node.callee.name,
             line,
             codeSnippet,
-          });
-          return;
-        }
-
-        if (
-          node.callee.type === "MemberExpression" &&
-          !node.callee.computed &&
-          node.callee.property.type === "Identifier"
-        ) {
-          if (node.callee.object.type === "ThisExpression") {
-            calls.push({
-              fromSymbol,
-              calleeKind: "this_member",
-              calleeName: node.callee.property.name,
-              line,
-              codeSnippet,
-            });
-            return;
-          }
-          if (node.callee.object.type === "Identifier") {
-            calls.push({
-              fromSymbol,
-              calleeKind: "member",
-              objectName: node.callee.object.name,
-              calleeName: node.callee.property.name,
-              line,
-              codeSnippet,
-            });
-            return;
-          }
-        }
-
-        calls.push({
-          fromSymbol,
-          calleeKind: "dynamic",
-          line,
-          codeSnippet,
-        });
+            lookupScopedType,
+          ),
+        );
       },
     });
     visitor.visit(result.program);
@@ -527,6 +483,7 @@ export class OxcLanguageParser implements LanguageParser {
     return {
       imports,
       importBindings,
+      ...(typeImportBindings.length > 0 ? { typeImportBindings } : {}),
       exports,
       reexports,
       functions,
@@ -535,6 +492,9 @@ export class OxcLanguageParser implements LanguageParser {
       expressMounts,
       hasRouteSignals,
       ...(Object.keys(instanceClasses).length > 0 ? { instanceClasses } : {}),
+      ...(Object.keys(destructuredBindings).length > 0
+        ? { destructuredBindings }
+        : {}),
     };
   }
 }

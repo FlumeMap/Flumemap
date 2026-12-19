@@ -8,10 +8,9 @@ import {
   discoverSourceFiles,
   resolveModuleId,
 } from "./discover.js";
+import { linkCallEdges } from "./call-linker.js";
 import {
   linkExpressRoutes,
-  resolveIdentifierToFunctionId,
-  resolveImportBindingTarget,
   type LinkableFileRecord,
 } from "./express-linker.js";
 import {
@@ -351,91 +350,13 @@ export async function buildGraph(
     }
   }
 
-  for (const record of fileRecords.values()) {
-    const { relPath, fileId, fragment, fnBySymbol, bindingsByLocal } = record;
-    for (const call of fragment.calls) {
-      const fromNodeId: NodeId = call.fromSymbol
-        ? `fn:${relPath}#${call.fromSymbol}`
-        : fileId;
-      let reason: UnresolvedReason = "dynamic";
-
-      if (call.calleeKind === "identifier" && call.calleeName) {
-        const resolved = resolveIdentifierToFunctionId(
-          fileRecords,
-          record,
-          call.calleeName,
-        );
-        if (resolved.fnId) {
-          addEdge({ kind: "calls", from: fromNodeId, to: resolved.fnId });
-          continue;
-        }
-        if (JS_GLOBALS.has(call.calleeName)) {
-          continue;
-        }
-        if (resolved.isExternal) {
-          reason = "external";
-        }
-      } else if (call.calleeKind === "this_member" && call.calleeName) {
-        const enclosingFn = call.fromSymbol
-          ? fnBySymbol.get(call.fromSymbol)
-          : undefined;
-        const candidateSymbol = enclosingFn?.className
-          ? `${enclosingFn.className}.${call.calleeName}`
-          : undefined;
-        if (candidateSymbol && fnBySymbol.has(candidateSymbol)) {
-          addEdge({
-            kind: "calls",
-            from: fromNodeId,
-            to: `fn:${relPath}#${candidateSymbol}`,
-          });
-          continue;
-        }
-      } else if (
-        call.calleeKind === "member" &&
-        call.objectName &&
-        call.calleeName
-      ) {
-        const binding = bindingsByLocal.get(call.objectName);
-        if (binding) {
-          const resolved = resolveImportBindingTarget(
-            fileRecords,
-            record,
-            call.objectName,
-            binding.importedName === "*" ? call.calleeName : undefined,
-          );
-          if (
-            binding.importedName === "*" &&
-            resolved.targetRecord &&
-            resolved.targetLocalName &&
-            resolved.targetRecord.fnBySymbol.has(resolved.targetLocalName)
-          ) {
-            addEdge({
-              kind: "calls",
-              from: fromNodeId,
-              to: `fn:${resolved.targetRecord.relPath}#${resolved.targetLocalName}`,
-            });
-            continue;
-          }
-          if (resolved.isExternal) {
-            reason = "external";
-          }
-        } else if (
-          JS_GLOBALS.has(call.objectName) ||
-          BUILTIN_PROTOTYPE_METHODS.has(call.calleeName)
-        ) {
-          continue;
-        }
-      }
-
-      unresolved.push({
-        kind: "call",
-        from: fromNodeId,
-        codeSnippet: call.codeSnippet,
-        reason,
-        line: call.line,
-      });
-    }
-  }
+  linkCallEdges(
+    fileRecords,
+    JS_GLOBALS,
+    BUILTIN_PROTOTYPE_METHODS,
+    addEdge,
+    unresolved,
+  );
 
   linkExpressRoutes(fileRecords, entryPointNodes, addEdge, unresolved);
 

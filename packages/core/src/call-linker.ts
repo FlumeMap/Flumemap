@@ -1,0 +1,171 @@
+import {
+  resolveIdentifierToFunctionId,
+  resolveMemberHandlerToFunctionId,
+  type LinkableFileRecord,
+} from "./express-linker.js";
+import type {
+  Edge,
+  NodeId,
+  UnresolvedReason,
+  UnresolvedReference,
+} from "./schema.js";
+
+/** Link `calls` Edges and classify unresolved call sites across parsed files. */
+export function linkCallEdges(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  jsGlobals: ReadonlySet<string>,
+  builtinPrototypeMethods: ReadonlySet<string>,
+  addEdge: (edge: Edge) => void,
+  unresolved: UnresolvedReference[],
+): void {
+  for (const record of fileRecords.values()) {
+    const {
+      relPath,
+      fileId,
+      fragment,
+      fnBySymbol,
+      bindingsByLocal,
+      resolvedImportTargets,
+    } = record;
+    const typeBindingsByLocal = new Map(
+      (fragment.typeImportBindings ?? []).map((b) => [b.localName, b]),
+    );
+
+    const isExternalRootOrType = (
+      rootName?: string,
+      typeName?: string,
+    ): boolean => {
+      if (rootName) {
+        if (jsGlobals.has(rootName)) {
+          return true;
+        }
+        const binding = bindingsByLocal.get(rootName);
+        if (binding && resolvedImportTargets.get(binding.specifier)?.isExternal) {
+          return true;
+        }
+      }
+      if (typeName) {
+        const typeBinding =
+          bindingsByLocal.get(typeName) ?? typeBindingsByLocal.get(typeName);
+        if (
+          typeBinding &&
+          resolvedImportTargets.get(typeBinding.specifier)?.isExternal
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    for (const call of fragment.calls) {
+      const fromNodeId: NodeId = call.fromSymbol
+        ? `fn:${relPath}#${call.fromSymbol}`
+        : fileId;
+      let reason: UnresolvedReason = "dynamic";
+
+      if (call.calleeKind === "identifier" && call.calleeName) {
+        const resolved = resolveIdentifierToFunctionId(
+          fileRecords,
+          record,
+          call.calleeName,
+        );
+        if (resolved.fnId) {
+          addEdge({ kind: "calls", from: fromNodeId, to: resolved.fnId });
+          continue;
+        }
+        if (jsGlobals.has(call.calleeName)) {
+          continue;
+        }
+        if (resolved.isExternal) {
+          reason = "external";
+        }
+      } else if (call.calleeKind === "this_member" && call.calleeName) {
+        const enclosingFn = call.fromSymbol
+          ? fnBySymbol.get(call.fromSymbol)
+          : undefined;
+        const candidateSymbol = enclosingFn?.className
+          ? `${enclosingFn.className}.${call.calleeName}`
+          : undefined;
+        if (candidateSymbol && fnBySymbol.has(candidateSymbol)) {
+          addEdge({
+            kind: "calls",
+            from: fromNodeId,
+            to: `fn:${relPath}#${candidateSymbol}`,
+          });
+          continue;
+        }
+      } else if (
+        call.calleeKind === "this_prop_member" &&
+        call.objectName &&
+        call.calleeName
+      ) {
+        const enclosingFn = call.fromSymbol
+          ? fnBySymbol.get(call.fromSymbol)
+          : undefined;
+        const propTarget = enclosingFn?.className
+          ? fragment.instanceClasses?.[
+              `${enclosingFn.className}.${call.objectName}`
+            ]
+          : undefined;
+        if (propTarget) {
+          const resolved = resolveMemberHandlerToFunctionId(
+            fileRecords,
+            record,
+            propTarget,
+            call.calleeName,
+          );
+          if (resolved.fnId) {
+            addEdge({ kind: "calls", from: fromNodeId, to: resolved.fnId });
+            continue;
+          }
+          if (
+            resolved.isExternal ||
+            isExternalRootOrType(undefined, propTarget)
+          ) {
+            reason = "external";
+          }
+        }
+      } else if (
+        call.calleeKind === "member" &&
+        call.objectName &&
+        call.calleeName
+      ) {
+        const resolved = resolveMemberHandlerToFunctionId(
+          fileRecords,
+          record,
+          call.objectName,
+          call.calleeName,
+        );
+        if (resolved.fnId) {
+          addEdge({ kind: "calls", from: fromNodeId, to: resolved.fnId });
+          continue;
+        }
+        if (
+          resolved.isExternal ||
+          isExternalRootOrType(undefined, call.objectTypeName)
+        ) {
+          reason = "external";
+        } else if (
+          !bindingsByLocal.has(call.objectName) &&
+          (jsGlobals.has(call.objectName) ||
+            builtinPrototypeMethods.has(call.calleeName))
+        ) {
+          continue;
+        }
+      } else if (
+        call.calleeKind === "dynamic" &&
+        isExternalRootOrType(call.rootObjectName, call.objectTypeName)
+      ) {
+        reason = "external";
+      }
+
+      unresolved.push({
+        kind: "call",
+        from: fromNodeId,
+        codeSnippet: call.codeSnippet,
+        reason,
+        line: call.line,
+      });
+    }
+  }
+}

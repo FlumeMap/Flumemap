@@ -181,6 +181,15 @@ export function resolveIdentifierToFunctionId(
       isExternal: false,
     };
   }
+  const destructured = record.fragment.destructuredBindings?.[identName];
+  if (destructured) {
+    return resolveMemberHandlerToFunctionId(
+      fileRecords,
+      record,
+      destructured.objectName,
+      destructured.memberName,
+    );
+  }
   return { isExternal: false };
 }
 
@@ -203,7 +212,7 @@ function lookupMemberSymbol(
   return undefined;
 }
 
-function resolveMemberHandlerToFunctionId(
+export function resolveMemberHandlerToFunctionId(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
   record: LinkableFileRecord,
   objectName: string,
