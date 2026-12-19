@@ -1,4 +1,5 @@
 import type { Edge } from "@xyflow/react";
+import type { EdgeFileMeta } from "./TraceFlowEdge.js";
 
 const DEFAULT_RADIUS_PX = 48;
 const DIRECT_HIT_MAX_PX = 4;
@@ -98,14 +99,14 @@ function minScreenDistanceToPath(
   return Math.sqrt(bestDistSq);
 }
 
-function addNonEmptyStrings(target: Set<string>, value: unknown): void {
+function addNonEmptyStrings(target: Set<string>, value: string | string[] | undefined): void {
   if (typeof value === "string") {
     if (value.length > 0) target.add(value);
     return;
   }
   if (Array.isArray(value)) {
     for (const item of value) {
-      if (typeof item === "string" && item.length > 0) {
+      if (item.length > 0) {
         target.add(item);
       }
     }
@@ -114,7 +115,7 @@ function addNonEmptyStrings(target: Set<string>, value: unknown): void {
 
 function getEdgeFileSet(edge: Edge): Set<string> {
   const files = new Set<string>();
-  const data = edge.data;
+  const data = edge.data as EdgeFileMeta | undefined;
   if (!data || typeof data !== "object") return files;
 
   for (const field of [data.sourceFile, data.targetFile, data.sourceFiles, data.targetFiles]) {
@@ -176,6 +177,12 @@ function groupRelatedEdges(edges: Edge[]): Edge[] {
   return ordered;
 }
 
+/** Adapter that supplies rendered React Flow SVG edge paths for hit-testing. */
+export function queryReactFlowEdgePaths(): ArrayLike<SVGPathElement> {
+  if (typeof document === "undefined") return [];
+  return document.querySelectorAll<SVGPathElement>(EDGE_PATH_SELECTOR);
+}
+
 /**
  * Finds visible React Flow edges within `radiusPx` of `(clientX, clientY)` in screen pixels,
  * and determines whether the hit is unambiguous (1 edge, or 2+ edges where the closest is a
@@ -187,8 +194,9 @@ export function findEdgesNearPoint(
   clientY: number,
   edges: Edge[],
   radiusPx = DEFAULT_RADIUS_PX,
+  getEdgePaths: () => ArrayLike<SVGPathElement> = queryReactFlowEdgePaths,
 ): EdgeHitTestResult {
-  if (edges.length === 0 || typeof document === "undefined") {
+  if (edges.length === 0) {
     return { edges: [], isAmbiguous: false };
   }
 
@@ -198,9 +206,10 @@ export function findEdgesNearPoint(
   }
 
   const closestById = new Map<string, { edge: Edge; distance: number }>();
-  const pathElements = document.querySelectorAll<SVGPathElement>(EDGE_PATH_SELECTOR);
+  const pathElements = getEdgePaths();
 
-  for (const pathEl of pathElements) {
+  for (let i = 0; i < pathElements.length; i += 1) {
+    const pathEl = pathElements[i]!;
     const edgeId = pathEl.getAttribute("data-edge-id");
     if (!edgeId) continue;
     const edge = edgeById.get(edgeId);

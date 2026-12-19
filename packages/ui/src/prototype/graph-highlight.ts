@@ -1,5 +1,5 @@
 import type { Edge as RFEdge } from "@xyflow/react";
-import type { TraceFlowEdgeVisualState } from "./TraceFlowEdge.js";
+import type { TraceFlowEdgeVisualState } from "./edges/index.js";
 import { getFileIdForNode, type ArchEdgeData } from "./arch-layout-helpers.js";
 import { matchesRailFilter } from "./rail-taxonomy.js";
 import type { PrototypeDataset } from "./types.js";

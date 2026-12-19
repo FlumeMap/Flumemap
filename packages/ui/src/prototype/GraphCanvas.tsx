@@ -26,13 +26,13 @@ import {
   FunctionNodeCard,
   ModuleNodeCard,
 } from "./CustomNodes.js";
-import { TraceFlowEdge } from "./TraceFlowEdge.js";
-import { EdgeSelectionOverlay } from "./EdgeSelectionOverlay.js";
 import {
   applyBidirectionalOffsets,
+  EdgeSelectionOverlay,
   resolveEdgeFocusContext,
-} from "./edge-focus-helpers.js";
-import { useEdgeInteraction } from "./useEdgeInteraction.js";
+  TraceFlowEdge,
+  useEdgeInteraction,
+} from "./edges/index.js";
 import {
   computeExpandedModuleFitOptions,
   getNodeRect,

@@ -1,6 +1,7 @@
 import type { Edge as RFEdge, Node as RFNode } from "@xyflow/react";
 import type { Edge, FileNode } from "@traceflow/core/schema";
 import type { PrototypeDataset } from "./types.js";
+import type { EdgeFileMeta } from "./edges/index.js";
 
 type NodeLookup = PrototypeDataset["allNodesById"];
 
@@ -39,13 +40,9 @@ export function isRectInViewport(
   return left >= pad && top >= pad && right <= vpW - pad && bottom <= vpH - pad;
 }
 
-export interface ArchEdgeData {
+export interface ArchEdgeData extends EdgeFileMeta {
   sourceHandleBase?: string;
   targetHandleBase?: string;
-  sourceFile?: string;
-  targetFile?: string;
-  sourceFiles?: string[];
-  targetFiles?: string[];
   isCycle?: boolean;
 }
 

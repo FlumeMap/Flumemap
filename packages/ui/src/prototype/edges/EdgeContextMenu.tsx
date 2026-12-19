@@ -19,13 +19,6 @@ export interface EdgeContextMenuProps {
   onClose: () => void;
 }
 
-interface EdgeFileData extends TraceFlowEdgeData {
-  sourceFile?: string;
-  targetFile?: string;
-  sourceFiles?: string[];
-  targetFiles?: string[];
-}
-
 interface IndicatorStyle {
   dotClass: string;
   label: string;
@@ -155,7 +148,7 @@ export function EdgeContextMenu({
           const isSelected = edge.id === selectedEdgeId;
           const indicator = getEdgeIndicator(edge, isSelected);
           const edgeLabel = getEdgeLabel(edge);
-          const edgeData = edge.data as EdgeFileData | undefined;
+          const edgeData = edge.data as TraceFlowEdgeData | undefined;
           const sourceText = formatModuleFile(
             edge.source,
             edgeData?.sourceFiles,
