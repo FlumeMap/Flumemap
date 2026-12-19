@@ -1,5 +1,5 @@
 import type { FileNode } from "@traceflow/core/schema";
-import { computeBlastRadius } from "./flow-layout.js";
+import { computeBlastRadius, getFileIdForNode } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 
 export type RailTaxonomyMode = "role" | "extension";
@@ -109,15 +109,8 @@ export function getSelectedScopeFileIds(
 
   const scope = new Set<string>();
   const addNodeFile = (nodeId: string) => {
-    let cur = dataset.allNodesById[nodeId];
-    while (cur) {
-      if (cur.kind === "file") {
-        scope.add(cur.id);
-        return;
-      }
-      if (!cur.parentId) return;
-      cur = dataset.allNodesById[cur.parentId];
-    }
+    const fileId = getFileIdForNode(dataset.allNodesById, nodeId);
+    if (fileId) scope.add(fileId);
   };
 
   if (node.kind === "module") {

@@ -1,9 +1,10 @@
 import type { Edge as RFEdge, Node as RFNode } from "@xyflow/react";
 import type { Edge, FileNode } from "@traceflow/core/schema";
 import type { PrototypeDataset } from "./types.js";
+import { getFileIdForNode, type NodeLookup } from "./graph-queries.js";
 import type { EdgeFileMeta } from "./edges/index.js";
 
-type NodeLookup = PrototypeDataset["allNodesById"];
+export { getFileIdForNode };
 
 export interface InOutCount {
   inCount: number;
@@ -44,19 +45,6 @@ export interface ArchEdgeData extends EdgeFileMeta {
   sourceHandleBase?: string;
   targetHandleBase?: string;
   isCycle?: boolean;
-}
-
-export function getFileIdForNode(
-  allNodesById: NodeLookup,
-  nodeId: string,
-): string | undefined {
-  let cur: NodeLookup[string] | undefined = allNodesById[nodeId];
-  while (cur) {
-    if (cur.kind === "file") return cur.id;
-    if (!cur.parentId) return undefined;
-    cur = allNodesById[cur.parentId];
-  }
-  return undefined;
 }
 
 export function computeFileInOut(

@@ -1,4 +1,5 @@
 import type { Graph } from "@traceflow/core/schema";
+import { getFileIdForNode, getModuleIdForNode } from "./graph-queries.js";
 import { mockGraph } from "./mock-graph.js";
 import type {
   FunctionMeta,
@@ -233,25 +234,11 @@ export function buildDatasetFromGraph(input: BuildDatasetInput): PrototypeDatase
   const files = graph.nodes.filter((n) => n.kind === "file");
   const entryNodes = graph.nodes.filter((n) => n.kind === "entry_point");
 
-  const getModuleId = (nodeId: string): string | undefined => {
-    let cur = allNodesById[nodeId];
-    while (cur) {
-      if (cur.kind === "module") return cur.id;
-      if (!cur.parentId) return undefined;
-      cur = allNodesById[cur.parentId];
-    }
-    return undefined;
-  };
+  const getModuleId = (nodeId: string): string | undefined =>
+    getModuleIdForNode(allNodesById, nodeId);
 
-  const getFileId = (nodeId: string): string | undefined => {
-    let cur = allNodesById[nodeId];
-    while (cur) {
-      if (cur.kind === "file") return cur.id;
-      if (!cur.parentId) return undefined;
-      cur = allNodesById[cur.parentId];
-    }
-    return undefined;
-  };
+  const getFileId = (nodeId: string): string | undefined =>
+    getFileIdForNode(allNodesById, nodeId);
 
   const fileEdgeCount: Record<string, number> = {};
   for (const edge of graph.edges) {

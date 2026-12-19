@@ -215,6 +215,97 @@ function filterEdgesForNodeKind(
   return { allowedIds, edges };
 }
 
+/**
+ * Iterative Tarjan strongly connected component cycle finder.
+ * Uses an explicit call-frame stack to avoid JS recursion-depth limits on deep graphs.
+ */
+export function findStronglyConnectedComponents(
+  nodeIds: Iterable<string>,
+  adj: ReadonlyMap<string, Iterable<string>>,
+): string[][] {
+  let index = 0;
+  const indices = new Map<string, number>();
+  const lowlink = new Map<string, number>();
+  const onStack = new Set<string>();
+  const stack: string[] = [];
+  const cycles: string[][] = [];
+
+  interface Frame {
+    v: string;
+    neighbors: string[];
+    nextIdx: number;
+  }
+
+  for (const root of [...nodeIds].sort(compareAscii)) {
+    if (indices.has(root)) continue;
+
+    const callStack: Frame[] = [];
+    indices.set(root, index);
+    lowlink.set(root, index);
+    index++;
+    stack.push(root);
+    onStack.add(root);
+    callStack.push({
+      v: root,
+      neighbors: [...(adj.get(root) ?? [])].sort(compareAscii),
+      nextIdx: 0,
+    });
+
+    while (callStack.length > 0) {
+      const frame = callStack[callStack.length - 1]!;
+      const { v, neighbors } = frame;
+
+      if (frame.nextIdx < neighbors.length) {
+        const w = neighbors[frame.nextIdx]!;
+        frame.nextIdx++;
+
+        if (!indices.has(w)) {
+          indices.set(w, index);
+          lowlink.set(w, index);
+          index++;
+          stack.push(w);
+          onStack.add(w);
+          callStack.push({
+            v: w,
+            neighbors: [...(adj.get(w) ?? [])].sort(compareAscii),
+            nextIdx: 0,
+          });
+        } else if (onStack.has(w)) {
+          lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
+        }
+      } else {
+        callStack.pop();
+        if (callStack.length > 0) {
+          const parent = callStack[callStack.length - 1]!;
+          lowlink.set(
+            parent.v,
+            Math.min(lowlink.get(parent.v)!, lowlink.get(v)!),
+          );
+        }
+
+        if (lowlink.get(v) === indices.get(v)) {
+          const scc: string[] = [];
+          let w: string;
+          do {
+            w = stack.pop()!;
+            onStack.delete(w);
+            scc.push(w);
+          } while (w !== v);
+
+          const hasSelfLoop =
+            scc.length === 1 && [...(adj.get(v) ?? [])].includes(v);
+          if (scc.length > 1 || hasSelfLoop) {
+            scc.sort(compareAscii);
+            cycles.push(scc);
+          }
+        }
+      }
+    }
+  }
+
+  return cycles.sort((a, b) => compareAscii(a[0]!, b[0]!));
+}
+
 function findSccsForKind(
   graph: Graph,
   edgeKind: "imports" | "calls",
@@ -226,67 +317,14 @@ function findSccsForKind(
     nodeKind,
   );
   const adj = new Map<NodeId, NodeId[]>();
-  const selfLoops = new Set<NodeId>();
 
   for (const edge of edges) {
-    if (edge.from === edge.to) {
-      selfLoops.add(edge.from);
-    }
     const list = adj.get(edge.from) ?? [];
     list.push(edge.to);
     adj.set(edge.from, list);
   }
 
-  for (const list of adj.values()) {
-    list.sort(compareAscii);
-  }
-
-  let index = 0;
-  const indices = new Map<NodeId, number>();
-  const lowlink = new Map<NodeId, number>();
-  const onStack = new Set<NodeId>();
-  const stack: NodeId[] = [];
-  const cycles: NodeId[][] = [];
-
-  const strongConnect = (v: NodeId): void => {
-    indices.set(v, index);
-    lowlink.set(v, index);
-    index++;
-    stack.push(v);
-    onStack.add(v);
-
-    for (const w of adj.get(v) ?? []) {
-      if (!indices.has(w)) {
-        strongConnect(w);
-        lowlink.set(v, Math.min(lowlink.get(v)!, lowlink.get(w)!));
-      } else if (onStack.has(w)) {
-        lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-      }
-    }
-
-    if (lowlink.get(v) === indices.get(v)) {
-      const scc: NodeId[] = [];
-      let w: NodeId;
-      do {
-        w = stack.pop()!;
-        onStack.delete(w);
-        scc.push(w);
-      } while (w !== v);
-
-      if (scc.length > 1 || (scc.length === 1 && selfLoops.has(scc[0]!))) {
-        scc.sort(compareAscii);
-        cycles.push(scc);
-      }
-    }
-  };
-
-  for (const id of [...allowedIds].sort(compareAscii)) {
-    if (!indices.has(id)) {
-      strongConnect(id);
-    }
-  }
-
-  return cycles.sort((a, b) => compareAscii(a[0]!, b[0]!));
+  return findStronglyConnectedComponents(allowedIds, adj);
 }
 
 /** Find strongly connected component cycles separately for `imports` (File) and `calls` (Function). */

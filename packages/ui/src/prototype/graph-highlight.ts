@@ -1,6 +1,7 @@
 import type { Edge as RFEdge } from "@xyflow/react";
 import type { TraceFlowEdgeVisualState } from "./edges/index.js";
 import { getFileIdForNode, type ArchEdgeData } from "./arch-layout-helpers.js";
+import { getModuleIdForNode } from "./graph-queries.js";
 import { matchesRailFilter } from "./rail-taxonomy.js";
 import type { PrototypeDataset } from "./types.js";
 
@@ -18,14 +19,8 @@ export function computeArchFocusContext(
   selectedNodeId: string | null,
   highlightedNodeId: string | null,
 ): ArchFocusContext {
-  const getModuleId = (nodeId: string | null): string | null => {
-    let cur = nodeId ? dataset.allNodesById[nodeId] : undefined;
-    while (cur) {
-      if (cur.kind === "module") return cur.id;
-      cur = cur.parentId ? dataset.allNodesById[cur.parentId] : undefined;
-    }
-    return null;
-  };
+  const getModuleId = (nodeId: string | null): string | null =>
+    getModuleIdForNode(dataset.allNodesById, nodeId) ?? null;
 
   const connectedModules = new Set<string>();
   const resolveFileId = (nodeId: string | null): string | null => {

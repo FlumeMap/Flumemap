@@ -1,4 +1,5 @@
 import type { FileNode, FunctionNode } from "@traceflow/core/schema";
+import { findFileCycles, getFileIdForNode } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 
 export type InsightSignalKind =
@@ -37,101 +38,11 @@ const TEST_FILE_RE =
 const CONFIG_FILE_RE = /(?:^|\/)[^/]+\.config\.[^/]+$/i;
 
 function resolveFileId(dataset: PrototypeDataset, nodeId: string): string | undefined {
-  let cur = dataset.allNodesById[nodeId];
-  while (cur) {
-    if (cur.kind === "file") return cur.id;
-    if (!cur.parentId) return undefined;
-    cur = dataset.allNodesById[cur.parentId];
-  }
-  return undefined;
+  return getFileIdForNode(dataset.allNodesById, nodeId);
 }
 
 function shortPath(fileId: string): string {
   return fileId.replace(/^file:/, "");
-}
-
-function findFileCycles(
-  fileIds: string[],
-  adj: Map<string, Set<string>>,
-): string[][] {
-  let index = 0;
-  const indices = new Map<string, number>();
-  const lowlink = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const sccs: string[][] = [];
-
-  interface Frame {
-    v: string;
-    neighbors: string[];
-    nextIdx: number;
-  }
-
-  for (const root of fileIds) {
-    if (indices.has(root)) continue;
-
-    // Explicit call-frame stack avoids JS recursion-depth limits on deep import chains
-    const callStack: Frame[] = [];
-    indices.set(root, index);
-    lowlink.set(root, index);
-    index += 1;
-    stack.push(root);
-    onStack.add(root);
-    callStack.push({
-      v: root,
-      neighbors: Array.from(adj.get(root) ?? []),
-      nextIdx: 0,
-    });
-
-    while (callStack.length > 0) {
-      const frame = callStack[callStack.length - 1]!;
-      const { v, neighbors } = frame;
-
-      if (frame.nextIdx < neighbors.length) {
-        const w = neighbors[frame.nextIdx]!;
-        frame.nextIdx += 1;
-
-        if (!indices.has(w)) {
-          indices.set(w, index);
-          lowlink.set(w, index);
-          index += 1;
-          stack.push(w);
-          onStack.add(w);
-          callStack.push({
-            v: w,
-            neighbors: Array.from(adj.get(w) ?? []),
-            nextIdx: 0,
-          });
-        } else if (onStack.has(w)) {
-          lowlink.set(v, Math.min(lowlink.get(v)!, indices.get(w)!));
-        }
-      } else {
-        callStack.pop();
-        if (callStack.length > 0) {
-          const parent = callStack[callStack.length - 1]!;
-          lowlink.set(
-            parent.v,
-            Math.min(lowlink.get(parent.v)!, lowlink.get(v)!),
-          );
-        }
-
-        if (lowlink.get(v) === indices.get(v)) {
-          const component: string[] = [];
-          let w: string;
-          do {
-            w = stack.pop()!;
-            onStack.delete(w);
-            component.push(w);
-          } while (w !== v);
-          if (component.length > 1 || adj.get(v)?.has(v)) {
-            sccs.push(component.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
-          }
-        }
-      }
-    }
-  }
-
-  return sccs;
 }
 
 export function isExcludedFromZeroImport(

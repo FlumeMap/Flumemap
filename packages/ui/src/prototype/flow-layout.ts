@@ -441,38 +441,3 @@ export async function layoutEntryPointFlow(
     cycleEdgeIds,
   };
 }
-
-export function computeBlastRadius(
-  dataset: PrototypeDataset,
-  targetNodeId: string,
-): { upstream: string[]; downstream: string[] } {
-  const upstream = new Set<string>();
-  const downstream = new Set<string>();
-
-  const upQueue = [targetNodeId];
-  while (upQueue.length > 0) {
-    const cur = upQueue.shift()!;
-    for (const edge of dataset.graph.edges) {
-      if (edge.to === cur && !upstream.has(edge.from) && edge.from !== targetNodeId) {
-        upstream.add(edge.from);
-        upQueue.push(edge.from);
-      }
-    }
-  }
-
-  const downQueue = [targetNodeId];
-  while (downQueue.length > 0) {
-    const cur = downQueue.shift()!;
-    for (const edge of dataset.graph.edges) {
-      if (edge.from === cur && !downstream.has(edge.to) && edge.to !== targetNodeId) {
-        downstream.add(edge.to);
-        downQueue.push(edge.to);
-      }
-    }
-  }
-
-  return {
-    upstream: Array.from(upstream),
-    downstream: Array.from(downstream),
-  };
-}
