@@ -9,7 +9,9 @@ import {
   type OverviewResponse,
 } from "./api-dataset.js";
 import { App } from "./App.js";
-import { layoutEntryPointFlow } from "./prototype/flow-layout.js";
+import { computeRepoOverviewMetrics } from "./prototype/detail-panel-helpers.js";
+import { layoutArchitectureMap, layoutEntryPointFlow } from "./prototype/flow-layout.js";
+import { computeArchFocusContext } from "./prototype/graph-highlight.js";
 import { installJsdomGlobals } from "./test-setup.js";
 
 function buildOverviewFixture(): OverviewResponse {
@@ -42,6 +44,10 @@ function buildOverviewFixture(): OverviewResponse {
       { id: "file:src/routes/auth.ts", kind: "file", role: "api_endpoint", parentId: "module:src/routes" },
       { id: "file:src/services/login.ts", kind: "file", role: "service", parentId: "module:src/services" },
       { id: "file:src/services/token.ts", kind: "file", role: "utility", parentId: "module:src/services" },
+    ],
+    importEdges: [
+      { kind: "imports", from: "file:src/routes/auth.ts", to: "file:src/services/login.ts" },
+      { kind: "imports", from: "file:src/services/login.ts", to: "file:src/services/token.ts" },
     ],
     moduleEdges: [
       { from: "module:src/routes", to: "module:src/services", kind: "imports", count: 2 },
@@ -360,5 +366,49 @@ describe("App live /api/* integration", () => {
     const file1 = res2.nodes.find((n) => n.id === "file:src/services/file1.ts");
     expect((file0?.data as { isCollapsed?: boolean }).isCollapsed).toBe(false);
     expect((file1?.data as { isCollapsed?: boolean }).isCollapsed).toBe(true);
+  });
+
+  it("renders Architecture Map edges and Overview metrics before any Flow is fetched", async () => {
+    const overview = buildOverviewFixture();
+    const dataset = buildDatasetFromApi(overview, { entries: [], grouped: {} }, {});
+    expect(dataset.graph.edges).toEqual([
+      { kind: "imports", from: "file:src/routes/auth.ts", to: "file:src/services/login.ts" },
+      { kind: "imports", from: "file:src/services/login.ts", to: "file:src/services/token.ts" },
+    ]);
+
+    const arch = await layoutArchitectureMap({
+      dataset,
+      expandedModuleId: "module:src/services",
+    });
+    expect(arch.edges).toHaveLength(1);
+    expect(arch.edges[0]?.source).toBe("module:.");
+    expect(arch.edges[0]?.target).toBe("module:src/services");
+    // buildArchitectureEdges emits per-file targetHandle when the target module is expanded
+    expect(arch.edges[0]?.targetHandle).toMatch(/^file:src\/services\/login\.ts:target:/);
+
+    const servicesNode = arch.nodes.find((n) => n.id === "module:src/services");
+    const fileInOut = (
+      servicesNode?.data as { fileInOut?: Record<string, { inCount: number; outCount: number }> }
+    )?.fileInOut;
+    expect(fileInOut?.["file:src/routes/auth.ts"]).toEqual({ inCount: 0, outCount: 1 });
+    expect(fileInOut?.["file:src/services/login.ts"]).toEqual({ inCount: 1, outCount: 1 });
+    expect(fileInOut?.["file:src/services/token.ts"]).toEqual({ inCount: 1, outCount: 0 });
+
+    const focus = computeArchFocusContext(dataset, null, "file:src/services/login.ts", null);
+    expect(focus.hasSelection).toBe(true);
+    expect(focus.selectedFileId).toBe("file:src/services/login.ts");
+    expect([...focus.connectedModules].sort()).toEqual([
+      "module:src/routes",
+      "module:src/services",
+    ]);
+
+    const metrics = computeRepoOverviewMetrics(dataset, {});
+    expect(metrics.internalImports).toBe(2);
+    expect(metrics.totalImports).toBe(12);
+    expect(metrics.mostDependedOn.length).toBeGreaterThan(0);
+    expect(metrics.mostDependedOn[0]?.file.id).toBe("file:src/services/login.ts");
+    expect(metrics.mostDependedOn[0]?.inCount).toBe(1);
+    expect(metrics.mostDependedOn[0]?.totalCount).toBe(2);
+    expect(metrics.readingStarts.map((f) => f.id)).toEqual(["file:src/routes/auth.ts"]);
   });
 });

@@ -107,7 +107,7 @@ export function computeRepoOverviewMetrics(
     }
   }
 
-  const mostDependedOn = [...files]
+  let mostDependedOn = [...files]
     .map((file) => ({
       file,
       inCount: inCounts[file.id] ?? 0,
@@ -116,6 +116,31 @@ export function computeRepoOverviewMetrics(
     .filter((item) => item.totalCount > 0)
     .sort((a, b) => b.inCount - a.inCount || b.totalCount - a.totalCount)
     .slice(0, 6);
+
+  if (mostDependedOn.length === 0) {
+    const seenHubIds = new Set<string>();
+    mostDependedOn = dataset.modules
+      .flatMap((mod) => mod.hubs)
+      .filter((hub) => {
+        if (seenHubIds.has(hub.fileId)) return false;
+        seenHubIds.add(hub.fileId);
+        return true;
+      })
+      .sort((a, b) => b.edgeCount - a.edgeCount)
+      .slice(0, 6)
+      .map((hub) => {
+        const file = dataset.allNodesById[hub.fileId];
+        return file?.kind === "file"
+          ? { file, inCount: hub.edgeCount, totalCount: hub.edgeCount }
+          : null;
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+  }
+
+  const effectiveInternalImports =
+    internalImports > 0
+      ? internalImports
+      : dataset.graph.metadata.resolutionStats.resolvedImports;
 
   const readingStarts = files.filter((file) => (inCounts[file.id] ?? 0) === 0);
   const unclassifiedCount = files.filter(
@@ -133,7 +158,7 @@ export function computeRepoOverviewMetrics(
   return {
     fileCount: files.length,
     unclassifiedCount,
-    internalImports,
+    internalImports: effectiveInternalImports,
     totalImports: dataset.graph.metadata.resolutionStats.totalImports,
     routeCount: dataset.entryPoints.length,
     reviewedCount,

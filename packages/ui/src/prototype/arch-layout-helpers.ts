@@ -135,6 +135,7 @@ export function buildArchitectureEdges(
   displayedFileIds: Set<string>,
   moduleXById: Map<string, number>,
   moduleIdMap?: Record<string, string>,
+  fallbackModuleEdges?: PrototypeDataset["moduleEdges"],
 ): RFEdge[] {
   const pairCounts = new Map<
     string,
@@ -225,6 +226,44 @@ export function buildArchitectureEdges(
         fillOpacity: 0.9,
       },
     });
+  }
+
+  // When no file-level edges are loaded yet (e.g. initial /api/overview load),
+  // render aggregated Module-to-Module edges directly from overview.moduleEdges.
+  if (rfEdges.length === 0 && fallbackModuleEdges) {
+    for (const me of fallbackModuleEdges) {
+      if (me.fromModule === me.toModule) continue;
+      const sourceX = moduleXById.get(me.fromModule) ?? 0;
+      const targetX = moduleXById.get(me.toModule) ?? 0;
+      const forward = targetX >= sourceX;
+      rfEdges.push({
+        id: `mod-edge-${edgeIdx++}`,
+        source: me.fromModule,
+        target: me.toModule,
+        sourceHandle: `${me.fromModule}:source:${forward ? "right" : "left"}`,
+        targetHandle: `${me.toModule}:target:${forward ? "left" : "right"}`,
+        label: me.edgeCount > 1 ? `${me.edgeCount}` : undefined,
+        type: "default",
+        zIndex: 0,
+        data: {
+          sourceHandleBase: me.fromModule,
+          targetHandleBase: me.toModule,
+        } satisfies ArchEdgeData,
+        style: {
+          stroke: "#3f3f46",
+          strokeWidth: 1.5,
+        },
+        labelStyle: {
+          fill: "#a1a1aa",
+          fontSize: 11,
+          fontFamily: "var(--font-mono)",
+        },
+        labelBgStyle: {
+          fill: "#0f1219",
+          fillOpacity: 0.9,
+        },
+      });
+    }
   }
 
   return rfEdges;

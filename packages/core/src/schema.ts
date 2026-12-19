@@ -421,6 +421,7 @@ export interface OverviewResponse {
   metadata: GraphMetadata;
   modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
   files?: FileNode[];
+  importEdges?: Edge[];
   moduleEdges: Array<{ from: string; to: string; kind: EdgeKind; count: number }>;
   fileRoles: Record<string, number>;
   hubs: {

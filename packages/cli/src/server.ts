@@ -8,6 +8,7 @@ import {
   findCycles,
   getFlow,
   getHubs,
+  type Edge,
   type EdgeKind,
   type EntriesResponse,
   type FileNode,
@@ -109,6 +110,15 @@ function buildOverview(graph: Graph, cwd: string): OverviewResponse {
     }
   }
 
+  const importEdges: Edge[] = graph.edges
+    .filter((edge) => edge.kind === "imports")
+    .sort(
+      (a, b) =>
+        compareAscii(a.from, b.from) ||
+        compareAscii(a.to, b.to) ||
+        (a.order ?? -1) - (b.order ?? -1),
+    );
+
   const unresolvedItems = graph.unresolved ?? [];
   const byKind: Record<string, number> = {};
   const byReason: Record<string, number> = {};
@@ -124,6 +134,7 @@ function buildOverview(graph: Graph, cwd: string): OverviewResponse {
       .sort(([a], [b]) => compareAscii(a, b))
       .map(([id, stats]) => ({ id, ...stats })),
     files,
+    importEdges,
     moduleEdges: [...edgeCounts.values()].sort(
       (a, b) =>
         compareAscii(a.kind, b.kind) ||

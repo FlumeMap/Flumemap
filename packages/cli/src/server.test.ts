@@ -78,6 +78,7 @@ describe("startServer", () => {
       };
       modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
       files: Array<{ id: string; kind: string; role: string; parentId?: string }>;
+      importEdges: Array<{ kind: string; from: string; to: string; order?: number }>;
       moduleEdges: Array<{ from: string; to: string; kind: string; count: number }>;
       fileRoles: Record<string, number>;
       hubs: { imports: unknown[]; calls: unknown[] };
@@ -90,6 +91,13 @@ describe("startServer", () => {
     expect(overview.metadata.resolutionStats.totalImports).toBeGreaterThanOrEqual(1);
     expect(overview.modules.length).toBeGreaterThanOrEqual(1);
     expect(overview.files.length).toBe(2);
+    expect(overview.importEdges).toEqual([
+      {
+        kind: "imports",
+        from: "file:src/routes/health.ts",
+        to: "file:src/lib/greet.ts",
+      },
+    ]);
     expect(overview.moduleEdges.length).toBeGreaterThanOrEqual(1);
     expect(Object.keys(overview.fileRoles).length).toBeGreaterThanOrEqual(1);
     expect(Array.isArray(overview.hubs.imports)).toBe(true);

@@ -119,6 +119,10 @@ export function buildDatasetFromApi(
   const edgeMap = new Map<string, Edge>();
   const unresolvedMap = new Map<string, UnresolvedReference>();
 
+  for (const edge of overview.importEdges ?? []) {
+    edgeMap.set(`${edge.kind}:${edge.from}->${edge.to}:${edge.order ?? ""}`, edge);
+  }
+
   for (const ref of overview.unresolved.items) {
     unresolvedMap.set(unresolvedKey(ref), ref);
   }

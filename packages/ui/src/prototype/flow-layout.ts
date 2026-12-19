@@ -129,6 +129,7 @@ export async function layoutArchitectureMap(
     displayedFileIds,
     moduleXById,
     folded.moduleIdMap,
+    folded.moduleEdges,
   );
 
   return { nodes: rfNodes, edges: rfEdges };
