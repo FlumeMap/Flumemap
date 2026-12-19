@@ -2,7 +2,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseGraph } from "@traceflow/core/schema";
+import {
+  EdgeSchema,
+  EntryPointNodeSchema,
+  FileNodeSchema,
+  FunctionNodeSchema,
+  ModuleNodeSchema,
+  parseGraph,
+} from "@traceflow/core/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadOrParseGraph, parseRepo, TRACEFLOW_DTS } from "./parse.js";
 
@@ -146,5 +153,28 @@ void _check;
     writeFileSync(join(repoDir, ".traceflow", "graph.json"), "{not-valid-json", "utf8");
 
     await expect(loadOrParseGraph(repoDir)).rejects.toThrow(/--refresh/);
+  });
+
+  it("keeps TRACEFLOW_DTS GraphNode and GraphEdge fields in sync with @traceflow/core/schema", () => {
+    const nodeBlock = /interface GraphNode \{([\s\S]*?)\n\}/.exec(TRACEFLOW_DTS)?.[1] ?? "";
+    const edgeBlock = /interface GraphEdge \{([\s\S]*?)\n\}/.exec(TRACEFLOW_DTS)?.[1] ?? "";
+
+    const schemaNodeKeys = new Set([
+      ...Object.keys(ModuleNodeSchema.shape),
+      ...Object.keys(FileNodeSchema.shape),
+      ...Object.keys(FunctionNodeSchema.shape),
+      ...Object.keys(EntryPointNodeSchema.shape),
+    ]);
+    for (const key of schemaNodeKeys) {
+      expect(nodeBlock, `TRACEFLOW_DTS GraphNode missing field "${key}"`).toMatch(
+        new RegExp(`\\b${key}\\??:`),
+      );
+    }
+
+    for (const key of Object.keys(EdgeSchema.shape)) {
+      expect(edgeBlock, `TRACEFLOW_DTS GraphEdge missing field "${key}"`).toMatch(
+        new RegExp(`\\b${key}\\??:`),
+      );
+    }
   });
 });

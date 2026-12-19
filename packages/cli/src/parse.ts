@@ -16,6 +16,7 @@ export const TRACEFLOW_DTS = `interface GraphNode {
   hash?: string;
   startLine?: number;
   endLine?: number;
+  isAnonymous?: boolean;
   signature?: string;
   jsdoc?: string;
 }
