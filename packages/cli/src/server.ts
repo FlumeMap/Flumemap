@@ -186,13 +186,37 @@ function buildEntries(graph: Graph): EntriesResponse {
   return { entries, grouped };
 }
 
-function sendJson(res: ServerResponse, status: number, payload: unknown): void {
-  const body = JSON.stringify(payload);
+function sendJsonBody(res: ServerResponse, status: number, body: string): void {
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": Buffer.byteLength(body),
   });
   res.end(body);
+}
+
+function sendJson(res: ServerResponse, status: number, payload: unknown): void {
+  sendJsonBody(res, status, JSON.stringify(payload));
+}
+
+const graphResponseCache = new WeakMap<Graph, { overview?: string; entries?: string }>();
+
+function getGraphCacheEntry(graph: Graph): { overview?: string; entries?: string } {
+  let entry = graphResponseCache.get(graph);
+  if (!entry) {
+    entry = {};
+    graphResponseCache.set(graph, entry);
+  }
+  return entry;
+}
+
+function getCachedOverviewJson(graph: Graph, cwd: string): string {
+  const entry = getGraphCacheEntry(graph);
+  return (entry.overview ??= JSON.stringify(buildOverview(graph, cwd)));
+}
+
+function getCachedEntriesJson(graph: Graph): string {
+  const entry = getGraphCacheEntry(graph);
+  return (entry.entries ??= JSON.stringify(buildEntries(graph)));
 }
 
 const STATIC_ASSET_EXTENSIONS = new Set([
@@ -264,12 +288,12 @@ function handleRequest(
     }
 
     if (pathname === "/api/overview") {
-      sendJson(res, 200, buildOverview(graph, cwd));
+      sendJsonBody(res, 200, getCachedOverviewJson(graph, cwd));
       return;
     }
 
     if (pathname === "/api/entries") {
-      sendJson(res, 200, buildEntries(graph));
+      sendJsonBody(res, 200, getCachedEntriesJson(graph));
       return;
     }
 

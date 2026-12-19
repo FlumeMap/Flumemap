@@ -2,10 +2,10 @@ import { Activity, AlertTriangle, ArrowLeft, Search } from "lucide-react";
 import type { PrototypeDataset } from "./types.js";
 
 const DEPTH_OPTIONS = [
-  { value: 2, label: "Depth 2" },
-  { value: 4, label: "Depth 4" },
-  { value: 8, label: "Depth 8" },
-  { value: 20, label: "All" },
+  { value: "2", label: "Depth 2" },
+  { value: "4", label: "Depth 4" },
+  { value: "8", label: "Depth 8" },
+  { value: "all", label: "All" },
 ] as const;
 
 function formatFrameworkLabel(framework?: string): string {
@@ -43,6 +43,14 @@ export function HeaderBar({
   const { resolvedImports, totalImports } = dataset.graph.metadata.resolutionStats;
   const resolvedPct = Math.round((resolvedImports / Math.max(1, totalImports)) * 100);
   const isPartialGraph = resolvedPct < 95;
+  const filesSkipped = dataset.graph.metadata.filesSkipped ?? [];
+  const skippedFilesTitle =
+    filesSkipped.length > 0
+      ? filesSkipped
+          .slice(0, 8)
+          .map((f) => `${f.path} (${f.reason})`)
+          .join("\n") + (filesSkipped.length > 8 ? `\n… +${filesSkipped.length - 8} more` : "")
+      : undefined;
   const activeEntryPoint = activeEntryPointId
     ? dataset.entryPoints.find((ep) => ep.id === activeEntryPointId) ?? null
     : null;
@@ -82,8 +90,10 @@ export function HeaderBar({
               )}
 
               <select
-                value={depthCap}
-                onChange={(e) => onDepthCapChange(Number(e.target.value))}
+                value={Number.isFinite(depthCap) ? String(depthCap) : "all"}
+                onChange={(e) =>
+                  onDepthCapChange(e.target.value === "all" ? Infinity : Number(e.target.value))
+                }
                 aria-label="Flow depth cap"
                 title="Flow depth cap"
                 className="h-7 shrink-0 rounded border border-white/[0.08] bg-[#0b0d11] px-2 font-mono text-xs tabular-nums text-zinc-200 transition-colors duration-150 hover:border-white/[0.16] focus:border-white/[0.24] focus:outline-none"
@@ -111,9 +121,19 @@ export function HeaderBar({
         </button>
       </div>
 
-      {/* Right zone: resolution status, ambient toggle */}
+      {/* Right zone: skipped files, resolution status, ambient toggle */}
       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/[0.08]" />
       <div className="flex h-full shrink-0 items-center gap-2 pl-3">
+        {filesSkipped.length > 0 && (
+          <span
+            className="inline-flex h-7 items-center gap-1.5 rounded border border-amber-500/40 bg-amber-500/10 px-2 font-mono text-xs tabular-nums text-amber-200"
+            title={skippedFilesTitle}
+          >
+            <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
+            <span>{filesSkipped.length} skipped</span>
+          </span>
+        )}
+
         {resolvedImports < totalImports && (
           <button
             type="button"

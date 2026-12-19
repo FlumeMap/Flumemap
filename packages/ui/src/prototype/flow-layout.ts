@@ -282,6 +282,7 @@ export async function layoutEntryPointFlow(
     isCycle: boolean;
   }> = [];
 
+  const seenElkEdgePairs = new Set<string>();
   traversedEdges.forEach((edge, idx) => {
     const source = resolveFileEndpoint(edge.from);
     const target = resolveFileEndpoint(edge.to);
@@ -299,7 +300,12 @@ export async function layoutEntryPointFlow(
         ? edge.to
         : undefined;
 
-    elkEdges.push({ id, sources: [source], targets: [target] });
+    // Deduplicate parallel container-level edges before elk.layout while keeping all React Flow edges.
+    const pairKey = `${source}->${target}`;
+    if (!seenElkEdgePairs.has(pairKey)) {
+      seenElkEdgePairs.add(pairKey);
+      elkEdges.push({ id, sources: [source], targets: [target] });
+    }
     edgeRecords.push({
       id,
       source,
@@ -322,6 +328,20 @@ export async function layoutEntryPointFlow(
     children: elkChildren,
     edges: elkEdges,
   });
+
+  // Pre-index unresolved counts by `from` and cycle membership for O(1) lookup per function node.
+  const unresolvedCountByFrom = new Map<string, number>();
+  for (const u of dataset.graph.unresolved ?? []) {
+    unresolvedCountByFrom.set(u.from, (unresolvedCountByFrom.get(u.from) ?? 0) + 1);
+  }
+  const cycleNodeIds = new Set<string>();
+  for (const issue of dataset.issues) {
+    if (issue.kind === "cycle") {
+      for (const id of issue.cyclePath) {
+        cycleNodeIds.add(id);
+      }
+    }
+  }
 
   const rfNodes: RFNode[] = [];
 
@@ -346,22 +366,14 @@ export async function layoutEntryPointFlow(
     const fns = fileGroups.get(fileNode.id) ?? [];
     const isCollapsed = isFileCollapsed(fileNode.id);
 
-    const functionItems = fns.map((fnNode) => {
-      const unresolvedCount = (dataset.graph.unresolved ?? []).filter(
-        (u) => u.from === fnNode.id,
-      ).length;
-      const inCycle = dataset.issues.some(
-        (i) => i.kind === "cycle" && i.cyclePath.includes(fnNode.id),
-      );
-      return {
-        fn: fnNode,
-        meta: dataset.functionMeta[fnNode.id],
-        unresolvedCount,
-        inDegree: inDegree[fnNode.id] ?? 0,
-        outDegree: outDegree[fnNode.id] ?? 0,
-        inCycle,
-      };
-    });
+    const functionItems = fns.map((fnNode) => ({
+      fn: fnNode,
+      meta: dataset.functionMeta[fnNode.id],
+      unresolvedCount: unresolvedCountByFrom.get(fnNode.id) ?? 0,
+      inDegree: inDegree[fnNode.id] ?? 0,
+      outDegree: outDegree[fnNode.id] ?? 0,
+      inCycle: cycleNodeIds.has(fnNode.id),
+    }));
 
     rfNodes.push({
       id: fileNode.id,

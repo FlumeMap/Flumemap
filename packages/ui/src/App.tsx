@@ -9,20 +9,32 @@ import { applyFolderFolding } from "./prototype/folder-folding.js";
 import type { IssueItem, VariantProps, ViewMode } from "./prototype/types.js";
 import { VariantB } from "./prototype/VariantB.js";
 
+const DEFAULT_DEPTH_CAP = 8;
+
+function parseDepthParam(raw: string | null): number {
+  if (!raw) return DEFAULT_DEPTH_CAP;
+  if (raw === "all") return Infinity;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_DEPTH_CAP;
+}
+
 function readUrlState(): {
   moduleId: string | null;
   entryId: string | null;
+  depthCap: number;
 } {
   const params = new URLSearchParams(window.location.search);
   return {
     moduleId: params.get("module"),
     entryId: params.get("entry"),
+    depthCap: parseDepthParam(params.get("depth")),
   };
 }
 
 function writeUrlState(next: {
   moduleId: string | null;
   entryId: string | null;
+  depthCap?: number;
 }) {
   const params = new URLSearchParams(window.location.search);
   params.delete("variant");
@@ -38,6 +50,15 @@ function writeUrlState(next: {
     params.set("entry", next.entryId);
   } else {
     params.delete("entry");
+  }
+  if (next.depthCap !== undefined) {
+    if (!Number.isFinite(next.depthCap)) {
+      params.set("depth", "all");
+    } else if (next.depthCap !== DEFAULT_DEPTH_CAP) {
+      params.set("depth", String(next.depthCap));
+    } else {
+      params.delete("depth");
+    }
   }
   const query = params.toString();
   const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}`;
@@ -70,7 +91,7 @@ export function App() {
   const [activeIssueId, setActiveIssueId] = useState<string | null>(null);
   const [activeRoleFilter, setActiveRoleFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("plain");
-  const [depthCap, setDepthCap] = useState<number>(8);
+  const [depthCap, setDepthCap] = useState<number>(initial.depthCap);
   const [ambientEnabled, setAmbientEnabled] = useState<boolean>(true);
 
   const inFlightFlowsRef = useRef<Set<string>>(new Set());
@@ -165,6 +186,7 @@ export function App() {
       const next = readUrlState();
       setActiveModuleId(next.moduleId);
       setActiveEntryPointId(next.entryId);
+      setDepthCap(next.depthCap);
       setExpandedModuleId(null);
       setSelectedNodeId(next.entryId ?? next.moduleId);
       setInspectorHistory([]);
@@ -210,16 +232,16 @@ export function App() {
       setActiveIssueId(null);
       setInspectorHistory([]);
       setSelectedNodeId(moduleId);
-      writeUrlState({ moduleId, entryId: null });
+      writeUrlState({ moduleId, entryId: null, depthCap });
     },
-    [dataset],
+    [dataset, depthCap],
   );
 
   const handleClearModuleFilter = useCallback(() => {
     setActiveModuleId(null);
     setExpandedModuleId(null);
-    writeUrlState({ moduleId: null, entryId: activeEntryPointId });
-  }, [activeEntryPointId]);
+    writeUrlState({ moduleId: null, entryId: activeEntryPointId, depthCap });
+  }, [activeEntryPointId, depthCap]);
 
   const handleSelectEntryPoint = useCallback(
     (entryPointId: string) => {
@@ -230,9 +252,9 @@ export function App() {
       setActiveIssueId(null);
       setInspectorHistory([]);
       setSelectedNodeId(entryPointId);
-      writeUrlState({ moduleId: activeModuleId, entryId: entryPointId });
+      writeUrlState({ moduleId: activeModuleId, entryId: entryPointId, depthCap });
     },
-    [activeModuleId],
+    [activeModuleId, depthCap],
   );
 
   const handleBackToArchitectureMap = useCallback(() => {
@@ -241,20 +263,31 @@ export function App() {
     setHighlightedFileId(null);
     setInspectorHistory([]);
     setSelectedNodeId(activeModuleId);
-    writeUrlState({ moduleId: activeModuleId, entryId: null });
-  }, [activeModuleId]);
+    writeUrlState({ moduleId: activeModuleId, entryId: null, depthCap });
+  }, [activeModuleId, depthCap]);
 
-  const handleSelectIssue = useCallback((issue: IssueItem) => {
-    setActiveEntryPointId(null);
-    setActiveModuleId(issue.moduleId);
-    setExpandedModuleId(issue.moduleId);
-    setHighlightedFileId(issue.fileId);
-    setHighlightedNodeId(issue.nodeId);
-    setActiveIssueId(issue.id);
-    setInspectorHistory([]);
-    setSelectedNodeId(issue.nodeId);
-    writeUrlState({ moduleId: issue.moduleId, entryId: null });
-  }, []);
+  const handleSelectIssue = useCallback(
+    (issue: IssueItem) => {
+      setActiveEntryPointId(null);
+      setActiveModuleId(issue.moduleId);
+      setExpandedModuleId(issue.moduleId);
+      setHighlightedFileId(issue.fileId);
+      setHighlightedNodeId(issue.nodeId);
+      setActiveIssueId(issue.id);
+      setInspectorHistory([]);
+      setSelectedNodeId(issue.nodeId);
+      writeUrlState({ moduleId: issue.moduleId, entryId: null, depthCap });
+    },
+    [depthCap],
+  );
+
+  const handleDepthCapChange = useCallback(
+    (nextDepth: number) => {
+      setDepthCap(nextDepth);
+      writeUrlState({ moduleId: activeModuleId, entryId: activeEntryPointId, depthCap: nextDepth });
+    },
+    [activeModuleId, activeEntryPointId],
+  );
 
   if (loadError) {
     return (
@@ -299,7 +332,7 @@ export function App() {
     onInspectorBack: handleInspectorBack,
     onRoleFilterChange: setActiveRoleFilter,
     onViewModeChange: setViewMode,
-    onDepthCapChange: setDepthCap,
+    onDepthCapChange: handleDepthCapChange,
     onAmbientToggle: () => setAmbientEnabled((v) => !v),
     onDatasetPresetChange: () => {},
   };
