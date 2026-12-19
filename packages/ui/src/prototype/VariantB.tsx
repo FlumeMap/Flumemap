@@ -4,7 +4,7 @@ import { GraphCanvas } from "./GraphCanvas.js";
 import { HeaderBar } from "./HeaderBar.js";
 import { NavigatorSidebar, type NavigatorTab } from "./NavigatorPanel.js";
 import type { InsightItem } from "./rail-insights.js";
-import { RightDetailPane } from "./RightDetailPane.js";
+import { RightDetailPane } from "./detail-panel/index.js";
 import type { IssueItem, VariantProps } from "./types.js";
 
 const PALETTE_PAGE_SIZE = 50;

@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildDatasetFromApi } from "./api-dataset.js";
 import { App } from "./App.js";
-import { DetailLedger } from "./prototype/DetailLedger.js";
+import { RightDetailPane } from "./prototype/detail-panel/index.js";
 import { layoutEntryPointFlow } from "./prototype/flow-layout.js";
 import { installJsdomGlobals } from "./test-setup.js";
 
@@ -236,28 +236,25 @@ describe("Large-repo dataset & flow scaling", () => {
 
       const dataset = buildDatasetFromApi(overview, { entries: [], grouped: {} }, {});
 
-      // 1. Test DetailLedger Module Inspector file pagination
+      // 1. Test Module Inspector file pagination through RightDetailPane
       const ledgerContainer = dom.window.document.createElement("div");
       dom.window.document.body.appendChild(ledgerContainer);
       root = createRoot(ledgerContainer);
 
       await act(async () => {
         root!.render(
-          createElement(DetailLedger, {
+          createElement(RightDetailPane, {
             dataset,
             activeEntryPointId: null,
             selectedNodeId: "module:src/big",
             hoveredFileId: null,
             viewMode: "plain",
             canGoBack: false,
-            reviewStatuses: {},
             onBack: () => {},
             onClose: () => {},
             onSelectNode: () => {},
             onSelectFile: () => {},
             onSelectEntryPoint: () => {},
-            onChangeReviewStatus: () => {},
-            onChangeFileRole: () => {},
             onViewModeChange: () => {},
           }),
         );

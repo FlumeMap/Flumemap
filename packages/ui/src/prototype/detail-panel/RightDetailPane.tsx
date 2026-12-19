@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { applyRoleOverrides } from "./detail-panel-helpers.js";
-import type { ReviewStatus } from "./detail-panel-types.js";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import type { PrototypeDataset, ViewMode } from "../types.js";
 import { DetailLedger } from "./DetailLedger.js";
-import type { PrototypeDataset, ViewMode } from "./types.js";
+import { applyRoleOverrides, type ReviewStatus } from "./helpers.js";
 
 const DEFAULT_WIDTH = 400;
 const MIN_WIDTH = 320;
 const MAX_WIDTH = 560;
 
-interface RightDetailPaneProps {
+export interface RightDetailPaneProps {
   dataset: PrototypeDataset;
   selectedNodeId: string | null;
   activeEntryPointId?: string | null;
@@ -84,7 +90,10 @@ export function RightDetailPane({
       setIsResizing(true);
 
       const handlePointerMove = (moveEvent: PointerEvent) => {
-        const nextWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startWidth + (startX - moveEvent.clientX)));
+        const nextWidth = Math.min(
+          MAX_WIDTH,
+          Math.max(MIN_WIDTH, startWidth + (startX - moveEvent.clientX)),
+        );
         setWidth(nextWidth);
       };
 

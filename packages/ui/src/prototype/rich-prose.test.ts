@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, type Graph } from "@traceflow/core/schema";
-import { answerFromDataset, isSubjectiveQualityQuestion } from "./ask-helpers.js";
+import { answerFromDataset, isSubjectiveQualityQuestion } from "./detail-panel/index.js";
 import {
   buildRepoFilePathLookup,
   parseInlineSegments,

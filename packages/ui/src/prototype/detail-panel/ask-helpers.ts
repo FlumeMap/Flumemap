@@ -1,7 +1,7 @@
 import type { FileNode } from "@traceflow/core/schema";
-import { computeFileInOut } from "./arch-layout-helpers.js";
-import { walkFileGraph } from "./graph-walk.js";
-import type { PrototypeDataset } from "./types.js";
+import { computeFileInOut } from "../arch-layout-helpers.js";
+import { walkFileGraph } from "../graph-walk.js";
+import type { PrototypeDataset } from "../types.js";
 
 const SUBJECTIVE_QUALITY_PATTERNS = [
   /\bis (?:this|the|my) code (?:any )?good\b/i,

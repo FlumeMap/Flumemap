@@ -1,7 +1,14 @@
 import { BUILT_IN_FILE_ROLES, type FileNode } from "@traceflow/core/schema";
-import { getFileIdForNode } from "./arch-layout-helpers.js";
-import type { ModuleSummary, PrototypeDataset } from "./types.js";
-import type { ReviewStatus } from "./detail-panel-types.js";
+import { getFileIdForNode } from "../arch-layout-helpers.js";
+import type { ModuleSummary, PrototypeDataset } from "../types.js";
+
+export type ReviewStatus = "unreviewed" | "reviewed" | "flagged";
+
+export const REVIEW_STATUSES: readonly ReviewStatus[] = [
+  "unreviewed",
+  "reviewed",
+  "flagged",
+] as const;
 
 export const EDITABLE_FILE_ROLES: readonly string[] = [
   ...BUILT_IN_FILE_ROLES,

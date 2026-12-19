@@ -9,7 +9,7 @@ import {
   type OverviewResponse,
 } from "./api-dataset.js";
 import { App } from "./App.js";
-import { computeRepoOverviewMetrics } from "./prototype/detail-panel-helpers.js";
+import { computeRepoOverviewMetrics } from "./prototype/detail-panel/index.js";
 import { layoutArchitectureMap, layoutEntryPointFlow } from "./prototype/flow-layout.js";
 import { computeArchFocusContext } from "./prototype/graph-highlight.js";
 import { installJsdomGlobals } from "./test-setup.js";
