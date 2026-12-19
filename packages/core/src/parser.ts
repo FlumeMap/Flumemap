@@ -14,7 +14,6 @@ import {
   extractExpressHandlerRefs,
   extractMountTargetVars,
   extractRouterVarName,
-  getStaticPropertyKeyName,
   isRouterFactoryCall,
   registerObjectPropertyNames,
 } from "./parser-express.js";
@@ -25,6 +24,7 @@ import {
   extractSignature,
   findPrecedingJsdoc,
   getLineCol,
+  getStaticPropertyKeyName,
   unwrapTsExpression,
   type JsdocComment,
   type LanguageParser,

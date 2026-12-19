@@ -3,7 +3,7 @@ import {
   resolveImportBindingTarget,
   resolveMemberHandlerToFunctionId,
   type LinkableFileRecord,
-} from "./express-linker.js";
+} from "./symbol-linker.js";
 import type {
   Edge,
   NodeId,

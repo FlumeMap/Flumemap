@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { LinkableFileRecord } from "./express-linker.js";
+import type { LinkableFileRecord } from "./symbol-linker.js";
 import { normalizeSignatureText } from "./parser-metadata.js";
 import type {
   Edge,

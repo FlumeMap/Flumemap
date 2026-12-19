@@ -189,6 +189,21 @@ export function unwrapTsExpression(node: unknown): unknown {
   return cur;
 }
 
+/** Extract a static Identifier or string Literal property/method key name. */
+export function getStaticPropertyKeyName(key: unknown): string | null {
+  const node = key as { type?: string; name?: string; value?: unknown } | null;
+  if (!node) {
+    return null;
+  }
+  if (node.type === "Identifier" && node.name) {
+    return node.name;
+  }
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return node.value;
+  }
+  return null;
+}
+
 /** Normalize a raw function header slice into a single-line deterministic signature. */
 export function normalizeSignatureText(
   header: string,

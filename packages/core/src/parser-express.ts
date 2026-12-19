@@ -1,5 +1,6 @@
 import {
   getLineCol,
+  getStaticPropertyKeyName,
   unwrapTsExpression,
   type RawExpressHandlerRef,
 } from "./parser-metadata.js";
@@ -230,21 +231,6 @@ export function extractMountTargetVars(args: readonly unknown[]): string[] {
     }
   }
   return targets;
-}
-
-/** Extract a static Identifier or string Literal property/method key name. */
-export function getStaticPropertyKeyName(key: unknown): string | null {
-  const node = key as { type?: string; name?: string; value?: unknown } | null;
-  if (!node) {
-    return null;
-  }
-  if (node.type === "Identifier" && node.name) {
-    return node.name;
-  }
-  if (node.type === "Literal" && typeof node.value === "string") {
-    return node.value;
-  }
-  return null;
 }
 
 /** Return true when an unwrapped initializer is `express()`, `Router()`, or `express.Router()`. */

@@ -1,5 +1,8 @@
-import { getStaticPropertyKeyName } from "./parser-express.js";
-import { unwrapTsExpression, type RawCall } from "./parser-metadata.js";
+import {
+  getStaticPropertyKeyName,
+  unwrapTsExpression,
+  type RawCall,
+} from "./parser-metadata.js";
 
 /** Extract the root identifier name from a `TSTypeReference` annotation. */
 export function extractTypeReferenceName(typeAnn: unknown): string | undefined {

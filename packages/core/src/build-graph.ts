@@ -9,10 +9,8 @@ import {
   resolveModuleId,
 } from "./discover.js";
 import { linkCallEdges } from "./call-linker.js";
-import {
-  linkExpressRoutes,
-  type LinkableFileRecord,
-} from "./express-linker.js";
+import { linkExpressRoutes } from "./express-linker.js";
+import type { LinkableFileRecord } from "./symbol-linker.js";
 import { createImportReasonClassifier } from "./import-reason.js";
 import {
   OxcLanguageParser,
