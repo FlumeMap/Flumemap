@@ -1,14 +1,16 @@
+import { buildGraph } from "@traceflow/core";
 import { runExec } from "./exec.js";
 import { parseRepo } from "./parse.js";
 import { startServer, type RunningServer } from "./server.js";
 
-export type CliCommand = "parse" | "serve" | "exec";
+export type CliCommand = "parse" | "serve" | "exec" | "help";
 
 export interface CliArgs {
   command: CliCommand;
   port: number;
   open: boolean;
   refresh: boolean;
+  dryRun?: boolean;
   code?: string;
   timeoutMs?: number;
   maxOutput?: number;
@@ -56,12 +58,14 @@ function readFlagValue(
   return { value: next, nextIndex: index + 1 };
 }
 
-/** Parse CLI arguments for `traceflow [parse|serve|exec] ...`. */
+/** Parse CLI arguments for `traceflow [parse|serve|exec|help] ...`. */
 export function parseCliArgs(argv: readonly string[]): CliArgs {
   let command: CliCommand | undefined;
   let port = 4310;
   let open = true;
   let refresh = false;
+  let dryRun = false;
+  let help = false;
   let code: string | undefined;
   let timeoutMs = DEFAULT_EXEC_TIMEOUT_MS;
   let maxOutput = DEFAULT_EXEC_MAX_OUTPUT;
@@ -69,10 +73,14 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
-    if (arg === "--no-open") {
+    if (arg === "-h" || arg === "--help") {
+      help = true;
+    } else if (arg === "--no-open") {
       open = false;
     } else if (arg === "--refresh") {
       refresh = true;
+    } else if (arg === "--dry-run") {
+      dryRun = true;
     } else if (arg === "--full") {
       full = true;
     } else if (arg === "--port" || arg.startsWith("--port=")) {
@@ -93,14 +101,34 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       i = res.nextIndex;
     } else if (arg.startsWith("-")) {
       throw new Error(`Unknown flag: ${arg}`);
-    } else if (!command && (arg === "parse" || arg === "serve" || arg === "exec")) {
+    } else if (!command && (arg === "parse" || arg === "serve" || arg === "exec" || arg === "help")) {
       command = arg;
     } else {
       throw new Error(`Unknown command: ${arg}`);
     }
   }
 
-  const resolvedCommand = command ?? "serve";
+  const resolvedCommand = help ? "help" : (command ?? "serve");
+  if (resolvedCommand === "help") {
+    return {
+      command: "help",
+      port,
+      open,
+      refresh,
+    };
+  }
+  if (dryRun && resolvedCommand !== "parse") {
+    throw new Error("--dry-run is only valid with `traceflow parse`");
+  }
+  if (resolvedCommand === "parse") {
+    return {
+      command: "parse",
+      port,
+      open,
+      refresh,
+      dryRun,
+    };
+  }
   if (resolvedCommand === "exec") {
     return {
       command: "exec",
@@ -122,6 +150,56 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   };
 }
 
+function formatHelp(useColor: boolean): string {
+  const rose = (s: string) => (useColor ? `\x1b[38;2;225;29;72m${s}\x1b[0m` : s);
+  const emerald = (s: string) => (useColor ? `\x1b[38;2;16;185;129m${s}\x1b[0m` : s);
+  const bold = (s: string) => (useColor ? `\x1b[1m${s}\x1b[0m` : s);
+  const dim = (s: string) => (useColor ? `\x1b[2m${s}\x1b[0m` : s);
+
+  const logo = [
+    `    ╭─────╮`,
+    `${rose("●──")} │ ${emerald("01")}  │${emerald("──▶")}  ${bold("TraceFlow")}`,
+    `    │ ${rose("10")}  │     ${dim("Local-first codebase flow explorer")}`,
+    `    ╰───╲─╯`,
+  ].join("\n");
+
+  return `${logo}
+
+Usage:
+  traceflow [command] [options]
+
+Commands:
+  serve              Start the local UI server and open the browser (default)
+  parse              Parse the repo and write .traceflow/graph.json + traceflow.d.ts
+  exec               Run a TypeScript query against the graph (\`g\`) in a sandbox
+  help               Show this help message
+
+Options (serve):
+  --port <n>         Port to listen on (default: 4310, 0 for random)
+  --no-open          Do not open the browser automatically
+  --refresh          Re-parse the repo instead of reusing .traceflow/graph.json
+
+Options (parse):
+  --dry-run          Parse in memory and report timing without writing .traceflow/
+
+Options (exec):
+  -e <code>          Inline TypeScript to execute (otherwise reads from stdin)
+  --timeout <ms>     Execution timeout in ms (default: 2000)
+  --max-output <n>   Max output characters before truncation (default: 4000)
+  --full             Disable output truncation
+  --refresh          Re-parse the repo before executing
+
+General:
+  -h, --help         Show this help message
+
+Examples:
+  traceflow
+  traceflow serve --port 4310 --no-open
+  traceflow parse --dry-run
+  traceflow exec -e "g.entries()"
+  echo "g.hubs()" | traceflow exec --full`;
+}
+
 async function readStreamUtf8(stream: NodeJS.ReadableStream): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) {
@@ -130,7 +208,12 @@ async function readStreamUtf8(stream: NodeJS.ReadableStream): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** Execute a TraceFlow CLI command (`parse`, `serve`, or `exec`). */
+function formatDuration(ms: number): string {
+  const rounded = Math.round(ms);
+  return rounded < 1000 ? `${rounded}ms` : `${(rounded / 1000).toFixed(2)}s`;
+}
+
+/** Execute a TraceFlow CLI command (`parse`, `serve`, `exec`, or `help`). */
 export async function runCli(
   argv: readonly string[],
   options: RunCliOptions = {},
@@ -139,11 +222,29 @@ export async function runCli(
   const cwd = options.cwd ?? process.cwd();
   const log = options.log ?? ((msg: string) => console.log(msg));
 
+  if (args.command === "help") {
+    const useColor =
+      options.log === undefined && Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+    log(formatHelp(useColor));
+    return { command: "help" };
+  }
+
   if (args.command === "parse") {
+    const startMs = performance.now();
+    if (args.dryRun) {
+      const graph = await buildGraph(cwd, { useCache: false });
+      const elapsed = formatDuration(performance.now() - startMs);
+      const { filesFound, filesParsed } = graph.metadata;
+      log(
+        `Parsed ${filesParsed ?? 0}/${filesFound ?? 0} files in ${elapsed} (dry-run, nothing written)`,
+      );
+      return { command: "parse" };
+    }
     const result = await parseRepo(cwd);
+    const elapsed = formatDuration(performance.now() - startMs);
     const { filesFound, filesParsed } = result.graph.metadata;
     log(
-      `Parsed ${filesParsed ?? 0}/${filesFound ?? 0} files -> .traceflow/graph.json & .traceflow/traceflow.d.ts`,
+      `Parsed ${filesParsed ?? 0}/${filesFound ?? 0} files in ${elapsed} -> .traceflow/graph.json & .traceflow/traceflow.d.ts`,
     );
     return { command: "parse" };
   }

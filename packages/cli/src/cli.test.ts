@@ -50,9 +50,26 @@ describe("parseCliArgs", () => {
     });
   });
 
-  it("rejects invalid port values and unknown commands", () => {
+  it("parses parse command with --dry-run and help flags/command", () => {
+    expect(parseCliArgs(["parse"])).toMatchObject({ command: "parse", dryRun: false });
+    expect(parseCliArgs(["parse", "--dry-run"])).toMatchObject({ command: "parse", dryRun: true });
+    expect(parseCliArgs(["-h"]).command).toBe("help");
+    expect(parseCliArgs(["--help"]).command).toBe("help");
+    expect(parseCliArgs(["help"]).command).toBe("help");
+    expect(parseCliArgs(["exec", "--help"]).command).toBe("help");
+    expect(parseCliArgs(["exec", "-e", "--help"])).toMatchObject({
+      command: "exec",
+      code: "--help",
+    });
+  });
+
+  it("rejects invalid port values, unknown commands, and misplaced --dry-run", () => {
     expect(() => parseCliArgs(["--port", "abc"])).toThrow(/port/i);
     expect(() => parseCliArgs(["unknown-cmd"])).toThrow(/unknown command/i);
+    expect(() => parseCliArgs(["--dry-run"])).toThrow(/--dry-run/);
+    expect(() => parseCliArgs(["serve", "--dry-run"])).toThrow(/--dry-run/);
+    expect(() => parseCliArgs(["exec", "--dry-run"])).toThrow(/--dry-run/);
+    expect(parseCliArgs(["--dry-run", "--help"]).command).toBe("help");
   });
 
   it("parses exec command with -e, --timeout, --max-output, and --full", () => {
@@ -96,6 +113,42 @@ describe("runCli", () => {
     expect(existsSync(join(cwd, ".traceflow", "graph.json"))).toBe(true);
     expect(existsSync(join(cwd, ".traceflow", "traceflow.d.ts"))).toBe(true);
     expect(lines.join("\n")).toContain(".traceflow/graph.json");
+    expect(lines.join("\n")).toMatch(/in (?:\d+ms|\d+\.\d{2}s) ->/);
+  });
+
+  it("runs `parse --dry-run` with timing and writes nothing to disk", async () => {
+    const cwd = createFixtureRepo();
+    const lines: string[] = [];
+
+    const result = await runCli(["parse", "--dry-run"], {
+      cwd,
+      log: (msg) => lines.push(msg),
+    });
+
+    expect(result.command).toBe("parse");
+    expect(result.server).toBeUndefined();
+    expect(existsSync(join(cwd, ".traceflow"))).toBe(false);
+    expect(lines.join("\n")).toMatch(
+      /Parsed 1\/1 files in (?:\d+ms|\d+\.\d{2}s) \(dry-run, nothing written\)/,
+    );
+  });
+
+  it("runs `--help` without starting a server or writing files", async () => {
+    const cwd = createFixtureRepo();
+    const lines: string[] = [];
+
+    const result = await runCli(["--help"], {
+      cwd,
+      log: (msg) => lines.push(msg),
+    });
+
+    expect(result.command).toBe("help");
+    expect(result.server).toBeUndefined();
+    expect(existsSync(join(cwd, ".traceflow"))).toBe(false);
+    const output = lines.join("\n");
+    expect(output).toContain("TraceFlow");
+    expect(output).toContain("Usage:");
+    expect(output).toContain("--dry-run");
   });
 
   it("runs default `serve` with --port 0 --no-open and prints the bound port", async () => {
@@ -110,7 +163,7 @@ describe("runCli", () => {
     try {
       expect(result.server).toBeDefined();
       expect(result.server!.port).toBeGreaterThan(0);
-      expect(lines.join("\n")).toContain(`http://127.0.0.1:${result.server!.port}`);
+      expect(lines.join("\n")).toContain(`http://localhost:${result.server!.port}`);
 
       const overviewRes = await fetch(`${result.server!.url}/api/overview`);
       expect(overviewRes.status).toBe(200);

@@ -328,7 +328,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   const server = createServer((req, res) => handleRequest(req, res, graph, uiDistDir, options.cwd));
 
   const port = await listenWithFallback(server, options.port ?? DEFAULT_PORT);
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://localhost:${port}`;
 
   if (options.open !== false) {
     openBrowser(url);
