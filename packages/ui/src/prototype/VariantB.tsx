@@ -7,6 +7,8 @@ import type { InsightItem } from "./rail-insights.js";
 import { RightDetailPane } from "./RightDetailPane.js";
 import type { IssueItem, VariantProps } from "./types.js";
 
+const PALETTE_PAGE_SIZE = 50;
+
 /**
  * Variant B — Locked 3-Column Shell
  * Full-width HeaderBar above docked left NavigatorSidebar, center GraphCanvas,
@@ -45,6 +47,7 @@ export function VariantB(props: VariantProps) {
   const [search, setSearch] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const [paletteIssueLimit, setPaletteIssueLimit] = useState(PALETTE_PAGE_SIZE);
   const [hoveredFromPane, setHoveredFromPane] = useState<{
     nodeId: string | null;
     fileId: string | null;
@@ -130,6 +133,12 @@ export function VariantB(props: VariantProps) {
   const paletteIssues = dataset.issues.filter(
     (i) => !q || i.title.toLowerCase().includes(q) || i.detail.toLowerCase().includes(q),
   );
+  const visiblePaletteIssues = paletteIssues.slice(0, paletteIssueLimit);
+  const remainingPaletteIssues = paletteIssues.length - visiblePaletteIssues.length;
+
+  useEffect(() => {
+    setPaletteIssueLimit(PALETTE_PAGE_SIZE);
+  }, [paletteQuery, paletteOpen]);
 
   const navigatorProps = {
     open: navigatorOpen,
@@ -273,9 +282,9 @@ export function VariantB(props: VariantProps) {
               </div>
               <div>
                 <div className="mb-1 px-2 font-mono text-[11px] text-zinc-400">
-                  Issues
+                  Issues ({paletteIssues.length})
                 </div>
-                {paletteIssues.map((issue) => (
+                {visiblePaletteIssues.map((issue) => (
                   <button
                     key={issue.id}
                     type="button"
@@ -291,6 +300,15 @@ export function VariantB(props: VariantProps) {
                     </span>
                   </button>
                 ))}
+                {remainingPaletteIssues > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPaletteIssueLimit((prev) => prev + PALETTE_PAGE_SIZE)}
+                    className="mt-1 w-full rounded-lg border border-white/10 px-3 py-2 text-center font-mono text-[11px] text-zinc-300 transition-colors hover:bg-white/5"
+                  >
+                    Show {Math.min(PALETTE_PAGE_SIZE, remainingPaletteIssues)} more ({remainingPaletteIssues} remaining)
+                  </button>
+                )}
               </div>
             </div>
           </div>

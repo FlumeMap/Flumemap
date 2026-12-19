@@ -15,6 +15,7 @@ interface CachedExplanation { summary: string; model: string }
 interface AskMessage { id: string; role: "user" | "assistant"; text: string; fileIds?: string[] }
 
 const explanationCache = new Map<string, CachedExplanation>();
+const MODULE_FILES_PAGE_SIZE = 50;
 const REVIEW_LABELS: Record<ReviewStatus, string> = { unreviewed: "Unreviewed", reviewed: "Reviewed", flagged: "Flagged" };
 const REVIEW_DOT: Record<ReviewStatus, string> = { unreviewed: "bg-zinc-600", reviewed: "bg-emerald-400", flagged: "bg-amber-400" };
 
@@ -158,12 +159,13 @@ export function DetailLedger({
   const [copiedFocus, setCopiedFocus] = useState(false);
   const [askInput, setAskInput] = useState("");
   const [messages, setMessages] = useState<AskMessage[]>([]);
+  const [moduleFileLimit, setModuleFileLimit] = useState(MODULE_FILES_PAGE_SIZE);
   const [, setCacheTick] = useState(0);
 
   const selectedNode = selectedNodeId ? dataset.allNodesById[selectedNodeId] : undefined;
   const moduleSummary = selectedNode?.kind === "module" ? dataset.modules.find((m) => m.node.id === selectedNode.id) : undefined;
 
-  useEffect(() => { setIsExplaining(false); }, [selectedNodeId]);
+  useEffect(() => { setIsExplaining(false); setModuleFileLimit(MODULE_FILES_PAGE_SIZE); }, [selectedNodeId]);
 
   const repoMetrics = useMemo(() => computeRepoOverviewMetrics(dataset, reviewStatuses), [dataset, reviewStatuses]);
   const starterQuestions = useMemo(() => {
@@ -256,9 +258,14 @@ export function DetailLedger({
               </div>
             ))}
             <SectionHeading title="Files" meta={moduleSummary.files.length} />
-            {moduleSummary.files.map((file) => (
+            {moduleSummary.files.slice(0, moduleFileLimit).map((file) => (
               <LedgerFileRow key={file.id} label={file.id.replace(/^file:/, "")} role={file.role} reviewStatus={reviewStatuses[file.id] ?? "unreviewed"} badge={file.role} {...fileRowProps(file.id)} />
             ))}
+            {moduleSummary.files.length > moduleFileLimit && (
+              <button type="button" onClick={() => setModuleFileLimit((prev) => prev + MODULE_FILES_PAGE_SIZE)} className="w-full border-b border-white/[0.06] px-4 py-2 text-center font-mono text-xs text-zinc-400 transition-colors hover:bg-white/[0.04] hover:text-zinc-200">
+                Show {Math.min(MODULE_FILES_PAGE_SIZE, moduleSummary.files.length - moduleFileLimit)} more ({moduleSummary.files.length - moduleFileLimit} remaining)
+              </button>
+            )}
             {moduleSummary.entryPoints.length > 0 && (
               <>
                 <SectionHeading title="Entry points" meta={moduleSummary.entryPoints.length} />

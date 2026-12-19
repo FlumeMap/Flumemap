@@ -138,6 +138,24 @@ describe("startServer", () => {
     expect(unknownEntryRes.status).toBe(404);
   });
 
+  it("caches /api/overview and /api/entries responses per loaded graph instance", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+
+    const [overview1, overview2] = await Promise.all([
+      fetch(`${server.url}/api/overview`).then((r) => r.text()),
+      fetch(`${server.url}/api/overview`).then((r) => r.text()),
+    ]);
+    expect(overview1).toBe(overview2);
+
+    const [entries1, entries2] = await Promise.all([
+      fetch(`${server.url}/api/entries`).then((r) => r.text()),
+      fetch(`${server.url}/api/entries`).then((r) => r.text()),
+    ]);
+    expect(entries1).toBe(entries2);
+  });
+
   it("reuses existing .traceflow/graph.json unless refresh is true", async () => {
     const repoDir = createExpressFixture();
     const first = await startServer({ cwd: repoDir, port: 0, open: false });

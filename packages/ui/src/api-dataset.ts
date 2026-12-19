@@ -259,11 +259,47 @@ export function buildDatasetFromApi(
     }))
     .sort((a, b) => compareAscii(a.fromModule, b.fromModule) || compareAscii(a.toModule, b.toModule));
 
+  // Pre-index files, entry points, and issues by moduleId for O(1) lookup per module.
+  const filesByModule = new Map<string, FileNode[]>();
+  for (const f of allFileNodes) {
+    if (!f.parentId) continue;
+    let list = filesByModule.get(f.parentId);
+    if (!list) {
+      list = [];
+      filesByModule.set(f.parentId, list);
+    }
+    list.push(f);
+  }
+
+  const entriesByModule = new Map<string, PrototypeDataset["entryPoints"]>();
+  for (const ep of entryPoints) {
+    let list = entriesByModule.get(ep.moduleId);
+    if (!list) {
+      list = [];
+      entriesByModule.set(ep.moduleId, list);
+    }
+    list.push(ep);
+  }
+
+  const issueCountsByModule = new Map<string, { unresolved: number; cycle: number }>();
+  for (const issue of issues) {
+    let counts = issueCountsByModule.get(issue.moduleId);
+    if (!counts) {
+      counts = { unresolved: 0, cycle: 0 };
+      issueCountsByModule.set(issue.moduleId, counts);
+    }
+    if (issue.kind === "unresolved") {
+      counts.unresolved++;
+    } else if (issue.kind === "cycle") {
+      counts.cycle++;
+    }
+  }
+
   // Build ModuleSummary[]
   const importHubMap = new Map(overview.hubs.imports.map((h) => [h.nodeId, h]));
   const modules: ModuleSummary[] = moduleNodes.map((modNode) => {
-    const modFiles = allFileNodes.filter((f) => f.parentId === modNode.id);
-    const modEntries = entryPoints.filter((ep) => ep.moduleId === modNode.id);
+    const modFiles = filesByModule.get(modNode.id) ?? [];
+    const modEntries = entriesByModule.get(modNode.id) ?? [];
     const roleCounts: Record<string, number> = {};
     for (const f of modFiles) {
       roleCounts[f.role] = (roleCounts[f.role] ?? 0) + 1;
@@ -283,7 +319,7 @@ export function buildDatasetFromApi(
       .filter((h): h is NonNullable<typeof h> => h !== null)
       .sort((a, b) => b.edgeCount - a.edgeCount || compareAscii(a.fileId, b.fileId));
 
-    const modIssues = issues.filter((i) => i.moduleId === modNode.id);
+    const issueCounts = issueCountsByModule.get(modNode.id);
     const label = modNode.id.replace(/^module:/, "") || "root";
 
     return {
@@ -294,8 +330,8 @@ export function buildDatasetFromApi(
       entryPoints: modEntries,
       roleCounts,
       hubs,
-      unresolvedCount: modIssues.filter((i) => i.kind === "unresolved").length,
-      cycleCount: modIssues.filter((i) => i.kind === "cycle").length,
+      unresolvedCount: issueCounts?.unresolved ?? 0,
+      cycleCount: issueCounts?.cycle ?? 0,
     };
   });
 
