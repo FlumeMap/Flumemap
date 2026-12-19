@@ -1,4 +1,8 @@
-import type { ParsedFileFragment, RawFunction } from "./parser.js";
+import type {
+  ParsedFileFragment,
+  RawExpressHandlerRef,
+  RawFunction,
+} from "./parser.js";
 import {
   compareAscii,
   type Edge,
@@ -180,6 +184,117 @@ export function resolveIdentifierToFunctionId(
   return { isExternal: false };
 }
 
+function resolveMemberHandlerToFunctionId(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  record: LinkableFileRecord,
+  objectName: string,
+  memberName: string,
+  className?: string,
+): { fnId?: `fn:${string}`; isExternal: boolean } {
+  if (objectName === "this" && className) {
+    const sym = `${className}.${memberName}`;
+    if (record.fnBySymbol.has(sym)) {
+      return { fnId: `fn:${record.relPath}#${sym}`, isExternal: false };
+    }
+    return { isExternal: false };
+  }
+
+  const localObjSym = `${objectName}.${memberName}`;
+  if (record.fnBySymbol.has(localObjSym)) {
+    return { fnId: `fn:${record.relPath}#${localObjSym}`, isExternal: false };
+  }
+
+  const localClassName = record.fragment.instanceClasses?.[objectName];
+  if (localClassName) {
+    const sym = `${localClassName}.${memberName}`;
+    if (record.fnBySymbol.has(sym)) {
+      return { fnId: `fn:${record.relPath}#${sym}`, isExternal: false };
+    }
+  }
+
+  const binding = record.bindingsByLocal.get(objectName);
+  if (!binding) {
+    return { isExternal: false };
+  }
+  const resolved = resolveImportBindingTarget(
+    fileRecords,
+    record,
+    objectName,
+    binding.importedName === "*" ? memberName : undefined,
+  );
+  if (resolved.isExternal) {
+    return { isExternal: true };
+  }
+  if (!resolved.targetRecord || !resolved.targetLocalName) {
+    return { isExternal: false };
+  }
+  if (
+    binding.importedName === "*" &&
+    resolved.targetRecord.fnBySymbol.has(resolved.targetLocalName)
+  ) {
+    return {
+      fnId: `fn:${resolved.targetRecord.relPath}#${resolved.targetLocalName}`,
+      isExternal: false,
+    };
+  }
+  const targetObjSym = `${resolved.targetLocalName}.${memberName}`;
+  if (resolved.targetRecord.fnBySymbol.has(targetObjSym)) {
+    return {
+      fnId: `fn:${resolved.targetRecord.relPath}#${targetObjSym}`,
+      isExternal: false,
+    };
+  }
+  const targetClassName =
+    resolved.targetRecord.fragment.instanceClasses?.[resolved.targetLocalName];
+  if (targetClassName) {
+    const sym = `${targetClassName}.${memberName}`;
+    if (resolved.targetRecord.fnBySymbol.has(sym)) {
+      return {
+        fnId: `fn:${resolved.targetRecord.relPath}#${sym}`,
+        isExternal: false,
+      };
+    }
+  }
+  return { isExternal: false };
+}
+
+function resolveHandlerRef(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  record: LinkableFileRecord,
+  handler: RawExpressHandlerRef,
+): Array<{ fnId?: `fn:${string}`; isExternal: boolean }> {
+  if (handler.kind === "inline_fn") {
+    if (record.fnBySymbol.has(handler.name)) {
+      return [{ fnId: `fn:${record.relPath}#${handler.name}`, isExternal: false }];
+    }
+    return [{ isExternal: false }];
+  }
+  if (handler.kind === "identifier") {
+    return [resolveIdentifierToFunctionId(fileRecords, record, handler.name)];
+  }
+  if (handler.kind === "member") {
+    return [
+      resolveMemberHandlerToFunctionId(
+        fileRecords,
+        record,
+        handler.objectName,
+        handler.memberName,
+        handler.className,
+      ),
+    ];
+  }
+  if (handler.kind === "call") {
+    const resolvedArgs = handler.args
+      .flatMap((arg) => resolveHandlerRef(fileRecords, record, arg))
+      .filter((res) => res.fnId !== undefined);
+    if (resolvedArgs.length > 0) {
+      return resolvedArgs;
+    }
+    return resolveHandlerRef(fileRecords, record, handler.callee);
+  }
+  return [{ isExternal: false }];
+}
+
 function joinRoutePaths(prefix: string, routePath: string): string {
   const cleanPrefix = prefix === "/" ? "" : prefix.replace(/\/+$/, "");
   const cleanRoute = routePath === "/" ? "" : routePath.replace(/^\/+/, "");
@@ -314,39 +429,28 @@ export function linkExpressRoutes(
             label,
           });
         }
-        route.handlers.forEach((handler, order) => {
-          let fnId: `fn:${string}` | undefined;
-          let isExternal = false;
-          if (handler.kind === "inline_fn") {
-            if (record.fnBySymbol.has(handler.name)) {
-              fnId = `fn:${record.relPath}#${handler.name}`;
+        let order = 0;
+        for (const handler of route.handlers) {
+          const resolvedList = resolveHandlerRef(fileRecords, record, handler);
+          for (const resolved of resolvedList) {
+            if (resolved.fnId) {
+              addEdge({
+                kind: "handles",
+                from: entryPointId,
+                to: resolved.fnId,
+                order: order++,
+              });
+            } else {
+              unresolved.push({
+                kind: "route",
+                from: record.fileId,
+                codeSnippet: route.codeSnippet,
+                reason: resolved.isExternal ? "external" : "unresolvable",
+                line: route.line,
+              });
             }
-          } else if (handler.kind === "identifier") {
-            const resolved = resolveIdentifierToFunctionId(
-              fileRecords,
-              record,
-              handler.name,
-            );
-            fnId = resolved.fnId;
-            isExternal = resolved.isExternal;
           }
-          if (fnId) {
-            addEdge({
-              kind: "handles",
-              from: entryPointId,
-              to: fnId,
-              order,
-            });
-          } else {
-            unresolved.push({
-              kind: "route",
-              from: record.fileId,
-              codeSnippet: route.codeSnippet,
-              reason: isExternal ? "external" : "unresolvable",
-              line: route.line,
-            });
-          }
-        });
+        }
       }
     }
   }

@@ -42,10 +42,21 @@ export interface RawCall {
   codeSnippet: string;
 }
 
-export interface RawExpressHandlerRef {
-  kind: "identifier" | "inline_fn" | "unknown";
-  name: string;
-}
+export type RawExpressHandlerRef =
+  | { kind: "identifier"; name: string }
+  | { kind: "inline_fn"; name: string }
+  | {
+      kind: "member";
+      objectName: string;
+      memberName: string;
+      className?: string;
+    }
+  | {
+      kind: "call";
+      callee: RawExpressHandlerRef;
+      args: RawExpressHandlerRef[];
+    }
+  | { kind: "unknown"; name: string };
 
 export interface RawExpressRoute {
   routerVar: string;
@@ -74,6 +85,7 @@ export interface ParsedFileFragment {
   expressRoutes: RawExpressRoute[];
   expressMounts: RawExpressMount[];
   hasRouteSignals: boolean;
+  instanceClasses?: Record<string, string>;
 }
 
 /** Adapter boundary for language-specific source parsing. */

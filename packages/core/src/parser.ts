@@ -1,6 +1,16 @@
 import { createHash } from "node:crypto";
 import { parseSync, Visitor } from "oxc-parser";
 import {
+  EXPRESS_HTTP_METHODS,
+  extractChainedRouteCall,
+  extractExpressHandlerRefs,
+  extractMountTargetVars,
+  extractRouterVarName,
+  getStaticPropertyKeyName,
+  isRouterFactoryCall,
+  registerObjectPropertyNames,
+} from "./parser-express.js";
+import {
   buildLineStarts,
   extractLineSnippet,
   extractSignature,
@@ -35,18 +45,6 @@ export type {
   RawImportBinding,
   RawReexport,
 };
-
-const HTTP_METHODS = new Set([
-  "get",
-  "post",
-  "put",
-  "patch",
-  "delete",
-  "options",
-  "head",
-  "all",
-  "use",
-]);
 
 function sha256Hex(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -172,6 +170,8 @@ export class OxcLanguageParser implements LanguageParser {
     const expressRoutes: RawExpressRoute[] = [];
     const expressMounts: RawExpressMount[] = [];
     const expressVars = new Set<string>();
+    const handledExpressCalls = new WeakSet<object>();
+    const instanceClasses: Record<string, string> = {};
     const usedSymbols = new Set<string>();
     const classStack: string[] = [];
     const fnStack: Array<{ symbol: string; className?: string }> = [];
@@ -236,38 +236,13 @@ export class OxcLanguageParser implements LanguageParser {
       fnStack.push({ symbol, ...(className ? { className } : {}) });
     };
 
-    const extractHandlerRefs = (
-      args: readonly unknown[],
-    ): RawExpressHandlerRef[] => {
-      const refs: RawExpressHandlerRef[] = [];
-      for (const rawArg of args) {
-        const arg = unwrapTsExpression(rawArg) as {
-          type?: string;
-          name?: string;
-          id?: { name?: string };
-          start?: number;
-        } | null;
-        if (!arg) {
-          continue;
-        }
-        if (arg.type === "Identifier" && arg.name) {
-          refs.push({ kind: "identifier", name: arg.name });
-        } else if (
-          (arg.type === "ArrowFunctionExpression" ||
-            arg.type === "FunctionExpression") &&
-          typeof arg.start === "number"
-        ) {
-          const { line, col } = getLineCol(lineStarts, arg.start);
-          const base = arg.id?.name ?? `anonymous@L${line}:C${col}`;
-          const symbol = reserveSymbol(base, arg.start);
-          preassignedInlineSymbols.set(arg, symbol);
-          refs.push({ kind: "inline_fn", name: symbol });
-        } else if (typeof arg.start === "number") {
-          refs.push({ kind: "unknown", name: "<expression>" });
-        }
-      }
-      return refs;
-    };
+    const extractHandlerRefs = (args: readonly unknown[]): RawExpressHandlerRef[] =>
+      extractExpressHandlerRefs(args, {
+        lineStarts,
+        reserveSymbol,
+        preassignedInlineSymbols,
+        getCurrentClassName: () => classStack[classStack.length - 1],
+      });
 
     let hasRouteSignals = false;
     const visitor = new Visitor({
@@ -291,6 +266,17 @@ export class OxcLanguageParser implements LanguageParser {
       ExportDefaultDeclaration(node) {
         if (node.declaration) {
           outerStartMap.set(node.declaration, node.start);
+          const unwrapped = unwrapTsExpression(node.declaration) as {
+            type?: string;
+            callee?: { type?: string; name?: string };
+          } | null;
+          if (
+            unwrapped?.type === "NewExpression" &&
+            unwrapped.callee?.type === "Identifier" &&
+            unwrapped.callee.name
+          ) {
+            instanceClasses.default = unwrapped.callee.name;
+          }
         }
       },
       VariableDeclaration(node) {
@@ -306,25 +292,41 @@ export class OxcLanguageParser implements LanguageParser {
         if (node.id.type === "Identifier" && node.init) {
           const unwrapped = unwrapTsExpression(node.init) as {
             type?: string;
-            callee?: {
-              type?: string;
-              name?: string;
-              property?: { type?: string; name?: string };
-            };
+            callee?: { type?: string; name?: string };
           } | null;
           if (unwrapped) {
             assignedFnNames.set(unwrapped, node.id.name);
             if (
-              unwrapped.type === "CallExpression" &&
-              ((unwrapped.callee?.type === "Identifier" &&
-                (unwrapped.callee.name === "express" ||
-                  unwrapped.callee.name === "Router")) ||
-                (unwrapped.callee?.type === "MemberExpression" &&
-                  unwrapped.callee.property?.type === "Identifier" &&
-                  unwrapped.callee.property.name === "Router"))
+              unwrapped.type === "NewExpression" &&
+              unwrapped.callee?.type === "Identifier" &&
+              unwrapped.callee.name
             ) {
+              instanceClasses[node.id.name] = unwrapped.callee.name;
+            }
+            registerObjectPropertyNames(
+              unwrapped,
+              node.id.name,
+              assignedFnNames,
+              outerStartMap,
+            );
+            if (isRouterFactoryCall(unwrapped)) {
               expressVars.add(node.id.name);
             }
+          }
+        }
+      },
+      PropertyDefinition(node) {
+        const className = classStack[classStack.length - 1];
+        const keyName = getStaticPropertyKeyName(node.key);
+        if (!className || !keyName || !node.value) {
+          return;
+        }
+        const unwrapped = unwrapTsExpression(node.value);
+        if (unwrapped && typeof unwrapped === "object") {
+          assignedFnNames.set(unwrapped, `${className}.${keyName}`);
+          outerStartMap.set(unwrapped, node.start);
+          if (isRouterFactoryCall(unwrapped)) {
+            expressVars.add(`this.${keyName}`);
           }
         }
       },
@@ -333,12 +335,7 @@ export class OxcLanguageParser implements LanguageParser {
           return;
         }
         const className = classStack[classStack.length - 1];
-        const keyName =
-          node.key.type === "Identifier"
-            ? node.key.name
-            : node.key.type === "Literal" && typeof node.key.value === "string"
-              ? node.key.value
-              : null;
+        const keyName = getStaticPropertyKeyName(node.key);
         if (!className || !keyName || !node.value) {
           return;
         }
@@ -369,7 +366,11 @@ export class OxcLanguageParser implements LanguageParser {
         if (methodFnNodes.has(node)) {
           return;
         }
-        registerFunction(node, assignedFnNames.get(node) ?? node.id?.name);
+        registerFunction(
+          node,
+          assignedFnNames.get(node) ?? node.id?.name,
+          classStack[classStack.length - 1],
+        );
       },
       "FunctionExpression:exit"(node) {
         if (methodFnNodes.has(node)) {
@@ -388,18 +389,44 @@ export class OxcLanguageParser implements LanguageParser {
         fnStack.pop();
       },
       CallExpression(node) {
+        if (handledExpressCalls.has(node)) {
+          return;
+        }
         const { line } = getLineCol(lineStarts, node.start);
         const codeSnippet = extractLineSnippet(source, node.start, node.end);
 
-        if (
+        const chainedRoute = extractChainedRouteCall(node, EXPRESS_HTTP_METHODS);
+        if (chainedRoute) {
+          hasRouteSignals = true;
+          expressVars.add(chainedRoute.routerVar);
+          handledExpressCalls.add(chainedRoute.routeCallNode);
+          expressRoutes.push({
+            routerVar: chainedRoute.routerVar,
+            method: chainedRoute.method,
+            path: chainedRoute.path,
+            handlers: extractHandlerRefs(node.arguments),
+            line,
+            codeSnippet,
+          });
+          return;
+        }
+
+        const routerVar =
           node.callee.type === "MemberExpression" &&
           !node.callee.computed &&
-          node.callee.object.type === "Identifier" &&
           node.callee.property.type === "Identifier" &&
-          HTTP_METHODS.has(node.callee.property.name) &&
-          node.arguments.length >= 2
+          EXPRESS_HTTP_METHODS.has(node.callee.property.name)
+            ? extractRouterVarName(node.callee.object)
+            : null;
+        if (
+          routerVar &&
+          node.callee.type === "MemberExpression" &&
+          node.callee.property.type === "Identifier" &&
+          (node.arguments.length >= 2 ||
+            (node.callee.property.name === "use" &&
+              node.arguments.length === 1 &&
+              expressVars.has(routerVar)))
         ) {
-          const routerVar = node.callee.object.name;
           const methodName = node.callee.property.name;
           const firstArg = node.arguments[0];
           const isLiteralSlashPath =
@@ -412,23 +439,19 @@ export class OxcLanguageParser implements LanguageParser {
             expressVars.add(routerVar);
             const pathValue = isLiteralSlashPath
               ? (firstArg as { value: string }).value
-              : null;
+              : methodName === "use" && node.arguments.length === 1
+                ? "/"
+                : null;
 
             if (methodName === "use") {
-              const targetRouterVars: string[] = [];
-              for (const rawArg of node.arguments.slice(1)) {
-                const arg = unwrapTsExpression(rawArg) as {
-                  type?: string;
-                  name?: string;
-                } | null;
-                if (arg?.type === "Identifier" && arg.name) {
-                  targetRouterVars.push(arg.name);
-                }
-              }
+              const targetArgs =
+                node.arguments.length === 1 && !isLiteralSlashPath
+                  ? node.arguments
+                  : node.arguments.slice(1);
               expressMounts.push({
                 parentRouterVar: routerVar,
                 prefix: pathValue,
-                targetRouterVars,
+                targetRouterVars: extractMountTargetVars(targetArgs),
                 line,
                 codeSnippet,
               });
@@ -511,6 +534,7 @@ export class OxcLanguageParser implements LanguageParser {
       expressRoutes,
       expressMounts,
       hasRouteSignals,
+      ...(Object.keys(instanceClasses).length > 0 ? { instanceClasses } : {}),
     };
   }
 }
