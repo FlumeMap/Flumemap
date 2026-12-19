@@ -13,6 +13,46 @@ function formatFrameworkLabel(framework?: string): string {
   return `TypeScript / ${framework.charAt(0).toUpperCase()}${framework.slice(1)}`;
 }
 
+export interface ImportResolutionSummary {
+  resolvedImports: number;
+  totalImports: number;
+  externalImports: number;
+  unresolvableImports: number;
+  internalTotal: number;
+  internalPct: number;
+  hasInternalWarning: boolean;
+}
+
+/**
+ * Separates resolved internal imports from external package/built-in imports
+ * so the header only warns when internal imports actually failed to resolve.
+ */
+export function computeImportResolutionSummary(
+  dataset: PrototypeDataset,
+): ImportResolutionSummary {
+  const { resolvedImports, totalImports } = dataset.graph.metadata.resolutionStats;
+  const unresolved = dataset.graph.unresolved ?? [];
+  let externalImports = 0;
+  let unresolvableImports = 0;
+  for (const ref of unresolved) {
+    if (ref.kind !== "import") continue;
+    if (ref.reason === "external") externalImports += 1;
+    else if (ref.reason === "unresolvable") unresolvableImports += 1;
+  }
+  const internalTotal = Math.max(resolvedImports, totalImports - externalImports);
+  const internalPct = Math.round((resolvedImports / Math.max(1, internalTotal)) * 100);
+  const hasInternalWarning = resolvedImports < internalTotal || unresolvableImports > 0;
+  return {
+    resolvedImports,
+    totalImports,
+    externalImports,
+    unresolvableImports,
+    internalTotal,
+    internalPct,
+    hasInternalWarning,
+  };
+}
+
 export interface HeaderBarProps {
   dataset: PrototypeDataset;
   activeEntryPointId: string | null;
@@ -40,9 +80,15 @@ export function HeaderBar({
   onAmbientToggle,
 }: HeaderBarProps) {
   const frameworkLabel = formatFrameworkLabel(dataset.graph.metadata.framework);
-  const { resolvedImports, totalImports } = dataset.graph.metadata.resolutionStats;
-  const resolvedPct = Math.round((resolvedImports / Math.max(1, totalImports)) * 100);
-  const isPartialGraph = resolvedPct < 95;
+  const {
+    resolvedImports,
+    totalImports,
+    externalImports,
+    unresolvableImports,
+    internalTotal,
+    internalPct,
+    hasInternalWarning,
+  } = computeImportResolutionSummary(dataset);
   const filesSkipped = dataset.graph.metadata.filesSkipped ?? [];
   const skippedFilesTitle =
     filesSkipped.length > 0
@@ -134,29 +180,34 @@ export function HeaderBar({
           </span>
         )}
 
-        {resolvedImports < totalImports && (
+        {(resolvedImports < totalImports || hasInternalWarning) && (
           <button
             type="button"
             onClick={onOpenNavigatorInsights}
             className={`hidden h-7 items-center gap-1.5 rounded border px-2 font-mono text-xs tabular-nums transition-colors duration-150 active:scale-[0.98] lg:inline-flex ${
-              isPartialGraph
+              hasInternalWarning
                 ? "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:border-amber-400/60 hover:bg-amber-500/15"
                 : "border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/[0.16] hover:text-zinc-100"
             }`}
             title={
-              isPartialGraph
-                ? `Partial graph: ${resolvedImports}/${totalImports} imports resolved (${resolvedPct}%). Inspect unresolved refs.`
-                : "Inspect unresolved imports and cycle insights"
+              hasInternalWarning
+                ? `Partial graph: ${resolvedImports}/${internalTotal} internal imports resolved (${internalPct}%)${unresolvableImports > 0 ? `, ${unresolvableImports} unresolvable` : ""}. Inspect unresolved refs.`
+                : `${resolvedImports}/${internalTotal} internal imports resolved (${internalPct}%)${externalImports > 0 ? ` · ${externalImports} external` : ""}. Inspect insights.`
             }
           >
-            {isPartialGraph ? (
+            {hasInternalWarning ? (
               <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
             ) : (
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
             )}
             <span>
-              {resolvedImports}/{totalImports} ({resolvedPct}%)
+              {resolvedImports}/{internalTotal} internal ({internalPct}%)
             </span>
+            {externalImports > 0 && (
+              <span className={hasInternalWarning ? "text-amber-300/75" : "text-zinc-500"}>
+                · {externalImports} ext
+              </span>
+            )}
           </button>
         )}
 

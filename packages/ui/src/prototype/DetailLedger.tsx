@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { AlertTriangle, ArrowDownRight, ArrowLeft, ArrowUpRight, Check, Copy, FileCode2, FolderGit2, GitFork, Loader2, Send, Sparkles, Terminal, X } from "lucide-react";
-import type { FileNode, FunctionNode, UnresolvedReference } from "@traceflow/core/schema";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Check, Copy, FileCode2, FolderGit2, GitFork, Loader2, Send, Sparkles, Terminal, X } from "lucide-react";
+import type { FileNode, FunctionNode } from "@traceflow/core/schema";
 import { getFileIdForNode } from "./arch-layout-helpers.js";
 import { answerFromDataset } from "./ask-helpers.js";
 import { ROLE_DOT_COLORS } from "./CustomNodes.js";
 import { computeBlastRadius } from "./flow-layout.js";
 import { getFileExtensionLabel, getFileLocEstimate, getModuleImportStats, getShortContentHash, walkFileGraph, type WalkDirection } from "./graph-walk.js";
 import { RichProse } from "./RichProse.js";
+import { UnresolvedSection } from "./UnresolvedSection.js";
 import type { PrototypeDataset } from "./types.js";
 import { EDITABLE_FILE_ROLES, computeRepoOverviewMetrics, formatFrameworkLabel } from "./detail-panel-helpers.js";
 import { REVIEW_STATUSES, type DetailLedgerProps, type ReviewStatus } from "./detail-panel-types.js";
@@ -126,24 +127,6 @@ function ExplanationBlock({ contentHash, cached, isExplaining, emptyHint, datase
       </div>
       {cached ? <RichProse text={cached.summary} dataset={dataset} onSelectNode={onSelectNode} /> : <p className="text-xs text-zinc-500">{emptyHint}</p>}
     </div>
-  );
-}
-
-function UnresolvedSection({ items }: { items: UnresolvedReference[] }) {
-  if (items.length === 0) return null;
-  return (
-    <>
-      <SectionHeading title="Unresolved references" meta={items.length} />
-      {items.map((ref, idx) => (
-        <div key={idx} className="border-b border-white/[0.06] px-4 py-2 text-xs">
-          <div className="flex items-center justify-between font-mono text-[0.6875rem] text-rose-300">
-            <span className="flex items-center gap-1"><AlertTriangle className="h-3 w-3" /> {ref.kind} · {ref.reason}</span>
-            {ref.line && <span className="tabular-nums">line {ref.line}</span>}
-          </div>
-          <code className="mt-1 block truncate font-mono text-xs text-zinc-400">{ref.codeSnippet}</code>
-        </div>
-      ))}
-    </>
   );
 }
 

@@ -147,18 +147,23 @@ describe("rail-insights", () => {
     // All zero-import files in mockGraph are routes/middleware (framework entries), so none flagged
     expect(insights.zeroImportFiles).toEqual([]);
 
-    // TraceFlow's static-analysis unresolved signals (dynamic, unresolvable, external) are merged
-    expect(insights.unresolvedRefs.map((u) => [u.kind, u.fileId, u.nodeId])).toEqual([
-      [
-        "dynamic",
-        "file:src/lib/pluginLoader.ts",
-        "fn:src/lib/pluginLoader.ts#loadPaymentAdapter",
-      ],
+    // TraceFlow's static-analysis unresolved signals are split into 3 tiers;
+    // external boundaries are excluded from totalCount.
+    expect(insights.unresolvableRefs.map((u) => [u.kind, u.fileId, u.nodeId])).toEqual([
       [
         "unresolvable",
         "file:src/middleware/rateLimit.ts",
         "fn:src/middleware/rateLimit.ts#checkRateLimit",
       ],
+    ]);
+    expect(insights.dynamicRefs.map((u) => [u.kind, u.fileId, u.nodeId])).toEqual([
+      [
+        "dynamic",
+        "file:src/lib/pluginLoader.ts",
+        "fn:src/lib/pluginLoader.ts#loadPaymentAdapter",
+      ],
+    ]);
+    expect(insights.externalRefs.map((u) => [u.kind, u.fileId, u.nodeId])).toEqual([
       [
         "external",
         "file:src/services/billing/stripeClient.ts",
@@ -170,7 +175,8 @@ describe("rail-insights", () => {
         insights.zeroImportFiles.length +
         insights.heavilyDependedOn.length +
         insights.unusuallyLargeFiles.length +
-        insights.unresolvedRefs.length,
+        insights.unresolvableRefs.length +
+        insights.dynamicRefs.length,
     );
   });
 
@@ -242,9 +248,11 @@ describe("rail-insights", () => {
 
     const insights = computeGraphInsights(dataset);
     expect(insights.cycles).toHaveLength(1);
-    expect(insights.unresolvedRefs).toHaveLength(1);
-    expect(insights.unresolvedRefs[0]?.kind).toBe("dynamic");
-    expect(insights.unresolvedRefs[0]?.metric).toBe("dynamic");
+    expect(insights.dynamicRefs).toHaveLength(1);
+    expect(insights.dynamicRefs[0]?.kind).toBe("dynamic");
+    expect(insights.dynamicRefs[0]?.metric).toBe("dynamic");
+    expect(insights.unresolvableRefs).toHaveLength(0);
+    expect(insights.externalRefs).toHaveLength(0);
   });
 
   it("excludes page/route/layout/middleware, entry-linked files, and test files from zero-import signals", () => {

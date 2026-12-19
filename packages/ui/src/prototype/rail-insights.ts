@@ -24,15 +24,11 @@ export interface GraphInsights {
   zeroImportFiles: InsightItem[];
   heavilyDependedOn: InsightItem[];
   unusuallyLargeFiles: InsightItem[];
-  unresolvedRefs: InsightItem[];
+  unresolvableRefs: InsightItem[];
+  dynamicRefs: InsightItem[];
+  externalRefs: InsightItem[];
   totalCount: number;
 }
-
-const UNRESOLVED_ORDER: Partial<Record<InsightSignalKind, number>> = {
-  dynamic: 0,
-  unresolvable: 1,
-  external: 2,
-};
 
 const ENTRY_CONVENTION_RE =
   /(?:^|\/)(?:page|route|layout|middleware)(?:\.[^/]+)?$|(?:^|\/)(?:routes|middleware)\//i;
@@ -326,8 +322,11 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
       metric: `${loc}L`,
     }));
 
-  // 5. TraceFlow static-analysis signals (dynamic, unresolvable, external)
-  const unresolvedRefs: InsightItem[] = [];
+  // 5. TraceFlow static-analysis signals separated into 3 tiers;
+  // external boundaries are excluded from the warning/insight totalCount.
+  const unresolvableRefs: InsightItem[] = [];
+  const dynamicRefs: InsightItem[] = [];
+  const externalRefs: InsightItem[] = [];
   const seenUnresolvedKeys = new Set<string>();
 
   for (const issue of dataset.issues) {
@@ -336,34 +335,39 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
     const dedupeKey = `${reason}:${issue.nodeId}:${issue.ref.line ?? 0}`;
     if (seenUnresolvedKeys.has(dedupeKey)) continue;
     seenUnresolvedKeys.add(dedupeKey);
-    unresolvedRefs.push({
+    const item: InsightItem = {
       id: `insight:${reason}:${issue.id}`,
       kind: reason,
       fileId: issue.fileId,
       nodeId: issue.nodeId,
       label: shortPath(issue.fileId),
       metric: reason,
-    });
+    };
+    if (reason === "unresolvable") unresolvableRefs.push(item);
+    else if (reason === "dynamic") dynamicRefs.push(item);
+    else externalRefs.push(item);
   }
 
-  unresolvedRefs.sort((a, b) => {
-    const orderDiff =
-      (UNRESOLVED_ORDER[a.kind] ?? 99) - (UNRESOLVED_ORDER[b.kind] ?? 99);
-    if (orderDiff !== 0) return orderDiff;
-    return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
-  });
+  const byLabelAsc = (a: InsightItem, b: InsightItem) =>
+    a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+  unresolvableRefs.sort(byLabelAsc);
+  dynamicRefs.sort(byLabelAsc);
+  externalRefs.sort(byLabelAsc);
 
   return {
     cycles,
     zeroImportFiles,
     heavilyDependedOn,
     unusuallyLargeFiles,
-    unresolvedRefs,
+    unresolvableRefs,
+    dynamicRefs,
+    externalRefs,
     totalCount:
       cycles.length +
       zeroImportFiles.length +
       heavilyDependedOn.length +
       unusuallyLargeFiles.length +
-      unresolvedRefs.length,
+      unresolvableRefs.length +
+      dynamicRefs.length,
   };
 }

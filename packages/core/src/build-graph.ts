@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { extname, join, resolve, sep } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { ResolverFactory } from "oxc-resolver";
 import { readCache, writeCache, type CacheEntry } from "./cache.js";
 import {
@@ -13,6 +13,7 @@ import {
   linkExpressRoutes,
   type LinkableFileRecord,
 } from "./express-linker.js";
+import { createImportReasonClassifier } from "./import-reason.js";
 import {
   OxcLanguageParser,
   type LanguageParser,
@@ -28,9 +29,7 @@ import {
   type FunctionNode,
   type Graph,
   type ModuleNode,
-  type NodeId,
   type SkippedFile,
-  type UnresolvedReason,
   type UnresolvedReference,
 } from "./schema.js";
 
@@ -127,30 +126,6 @@ const BUILTIN_PROTOTYPE_METHODS = new Set([
   "unshift",
   "valueOf",
 ]);
-
-function classifyUnresolvedImportReason(
-  specifier: string,
-  resolvedPath: string | undefined,
-  isBuiltin: boolean,
-): UnresolvedReason {
-  if (
-    isBuiltin ||
-    (resolvedPath && resolvedPath.includes(`${sep}node_modules${sep}`)) ||
-    (!specifier.startsWith("./") &&
-      !specifier.startsWith("../") &&
-      !specifier.startsWith("/"))
-  ) {
-    if (
-      !isBuiltin &&
-      !resolvedPath &&
-      (specifier.startsWith("@/") || specifier.startsWith("~/"))
-    ) {
-      return "unresolvable";
-    }
-    return "external";
-  }
-  return "unresolvable";
-}
 
 /** Build a validated v1 TraceFlow Graph for a repository (Modules, Files, Functions, Entry Points, Edges). */
 export async function buildGraph(
@@ -305,6 +280,7 @@ export async function buildGraph(
 
   let totalImports = 0;
   let resolvedImports = 0;
+  const classifyUnresolvedImportReason = createImportReasonClassifier(rootAbs);
 
   for (const record of fileRecords.values()) {
     const { absPath, fileId, fragment, resolvedImportTargets } = record;
@@ -332,6 +308,7 @@ export async function buildGraph(
         addEdge({ kind: "imports", from: fileId, to: `file:${targetRel}` });
       } else {
         const reason = classifyUnresolvedImportReason(
+          absPath,
           imp.specifier,
           res.path,
           Boolean(res.builtin),

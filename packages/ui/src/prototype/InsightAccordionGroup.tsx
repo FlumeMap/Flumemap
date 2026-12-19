@@ -22,14 +22,16 @@ export function InsightAccordionGroup({
   items,
   selectedNodeId,
   onSelectInsight,
+  defaultExpanded = true,
 }: {
   title: string;
   icon: ReactNode;
   items: InsightItem[];
   selectedNodeId: string | null;
   onSelectInsight: (item: InsightItem) => void;
+  defaultExpanded?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [visibleLimit, setVisibleLimit] = useState(INSIGHT_PAGE_SIZE);
   const visibleItems = items.slice(0, visibleLimit);
   const remaining = Math.max(0, items.length - visibleItems.length);

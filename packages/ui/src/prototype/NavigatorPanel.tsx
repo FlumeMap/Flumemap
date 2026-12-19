@@ -6,9 +6,11 @@ import {
   FolderGit2,
   FolderTree,
   GitFork,
+  Info,
   Layers,
   List,
   Maximize2,
+  Package,
   PanelLeftClose,
   Search,
   X,
@@ -242,7 +244,9 @@ export function NavigatorSidebar({
     { title: "Heavily depended-on", icon: <Layers className="h-3 w-3 text-emerald-400" />, items: insights.heavilyDependedOn },
     { title: "Import cycles", icon: <GitFork className="h-3 w-3 text-amber-400" />, items: insights.cycles },
     { title: "Unusually large files", icon: <Maximize2 className="h-3 w-3 text-sky-400" />, items: insights.unusuallyLargeFiles },
-    { title: "Unresolved & external", icon: <AlertTriangle className="h-3 w-3 text-rose-400" />, items: insights.unresolvedRefs },
+    { title: "Unresolvable refs", icon: <AlertTriangle className="h-3 w-3 text-rose-400" />, items: insights.unresolvableRefs },
+    { title: "Dynamic calls", icon: <Info className="h-3 w-3 text-amber-400" />, items: insights.dynamicRefs },
+    { title: "External boundaries", icon: <Package className="h-3 w-3 text-zinc-400" />, items: insights.externalRefs, defaultExpanded: false },
   ];
 
   return (

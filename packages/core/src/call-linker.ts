@@ -1,5 +1,6 @@
 import {
   resolveIdentifierToFunctionId,
+  resolveImportBindingTarget,
   resolveMemberHandlerToFunctionId,
   type LinkableFileRecord,
 } from "./express-linker.js";
@@ -31,6 +32,53 @@ export function linkCallEdges(
       (fragment.typeImportBindings ?? []).map((b) => [b.localName, b]),
     );
 
+    const isExternalBinding = (
+      currentRecord: LinkableFileRecord,
+      name: string,
+      visited: Set<string>,
+    ): boolean => {
+      const visitKey = `${currentRecord.relPath}#${name}`;
+      if (visited.has(visitKey)) {
+        return false;
+      }
+      visited.add(visitKey);
+
+      const binding = currentRecord.bindingsByLocal.get(name);
+      if (binding) {
+        const targetInfo = currentRecord.resolvedImportTargets.get(
+          binding.specifier,
+        );
+        if (targetInfo?.isExternal) {
+          return true;
+        }
+        if (targetInfo?.targetRel) {
+          const resolved = resolveImportBindingTarget(
+            fileRecords,
+            currentRecord,
+            name,
+          );
+          if (resolved.isExternal) {
+            return true;
+          }
+          if (resolved.targetRecord && resolved.targetLocalName) {
+            return isExternalBinding(
+              resolved.targetRecord,
+              resolved.targetLocalName,
+              visited,
+            );
+          }
+        }
+        return false;
+      }
+
+      const originRoot = currentRecord.fragment.bindingOrigins?.[name];
+      if (originRoot && originRoot !== name) {
+        return isExternalBinding(currentRecord, originRoot, visited);
+      }
+
+      return false;
+    };
+
     const isExternalRootOrType = (
       rootName?: string,
       typeName?: string,
@@ -39,8 +87,7 @@ export function linkCallEdges(
         if (jsGlobals.has(rootName)) {
           return true;
         }
-        const binding = bindingsByLocal.get(rootName);
-        if (binding && resolvedImportTargets.get(binding.specifier)?.isExternal) {
+        if (isExternalBinding(record, rootName, new Set())) {
           return true;
         }
       }
@@ -142,6 +189,7 @@ export function linkCallEdges(
         }
         if (
           resolved.isExternal ||
+          isExternalBinding(record, call.objectName, new Set()) ||
           isExternalRootOrType(undefined, call.objectTypeName)
         ) {
           reason = "external";

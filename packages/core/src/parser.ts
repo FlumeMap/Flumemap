@@ -5,6 +5,7 @@ import {
   collectConstructorPropTypes,
   collectDestructuredBindings,
   collectParamTypes,
+  extractRootReceiverIdentifier,
   extractTypeReferenceName,
 } from "./parser-calls.js";
 import {
@@ -82,6 +83,7 @@ export class OxcLanguageParser implements LanguageParser {
     const expressVars = new Set<string>();
     const handledExpressCalls = new WeakSet<object>();
     const instanceClasses: Record<string, string> = {};
+    const bindingOrigins: Record<string, string> = {};
     const destructuredBindings: Record<
       string,
       { objectName: string; memberName: string }
@@ -212,6 +214,12 @@ export class OxcLanguageParser implements LanguageParser {
             unwrapped.callee.name
           ) {
             instanceClasses.default = unwrapped.callee.name;
+            bindingOrigins.default = unwrapped.callee.name;
+          } else if (unwrapped?.type === "CallExpression") {
+            const origin = extractRootReceiverIdentifier(unwrapped.callee);
+            if (origin) {
+              bindingOrigins.default = origin;
+            }
           } else if (
             unwrapped?.type === "FunctionDeclaration" ||
             unwrapped?.type === "FunctionExpression" ||
@@ -257,6 +265,15 @@ export class OxcLanguageParser implements LanguageParser {
               unwrapped.callee.name
             ) {
               instanceClasses[node.id.name] = unwrapped.callee.name;
+            }
+            if (
+              unwrapped.type === "CallExpression" ||
+              unwrapped.type === "NewExpression"
+            ) {
+              const origin = extractRootReceiverIdentifier(unwrapped.callee);
+              if (origin) {
+                bindingOrigins[node.id.name] = origin;
+              }
             }
             registerObjectPropertyNames(
               unwrapped,
@@ -493,6 +510,7 @@ export class OxcLanguageParser implements LanguageParser {
       expressMounts,
       hasRouteSignals,
       ...(Object.keys(instanceClasses).length > 0 ? { instanceClasses } : {}),
+      ...(Object.keys(bindingOrigins).length > 0 ? { bindingOrigins } : {}),
       ...(Object.keys(destructuredBindings).length > 0
         ? { destructuredBindings }
         : {}),

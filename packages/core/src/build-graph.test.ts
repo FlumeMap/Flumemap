@@ -691,4 +691,78 @@ describe("buildGraph", () => {
       },
     ]);
   });
+
+  it("classifies bare imports using package.json dependencies (including subpaths, nested dirs, and tsconfig aliases)", async () => {
+    const repo = createTempRepo({
+      "package.json": JSON.stringify({
+        dependencies: {
+          zod: "^4.0.0",
+        },
+        devDependencies: {
+          "@scope/pkg": "^1.0.0",
+        },
+      }),
+      "packages/api/package.json": JSON.stringify({
+        peerDependencies: {
+          express: "^5.0.0",
+        },
+        optionalDependencies: {
+          pino: "^9.0.0",
+        },
+      }),
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: {
+            "#app/*": ["src/*"],
+          },
+        },
+      }),
+      "packages/api/src/index.ts": [
+        'import { z } from "zod";',
+        'import { v4 } from "zod/v4";',
+        'import { sub } from "@scope/pkg/sub";',
+        'import express from "express";',
+        'import pino from "pino";',
+        'import { nope } from "nonexistent-pkg";',
+        'import { aliasMiss } from "#app/missing";',
+        "export { z, v4, sub, express, pino, nope, aliasMiss };",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const unresolvedImports = (graph.unresolved ?? [])
+      .filter((u) => u.kind === "import")
+      .map((u) => ({ line: u.line, reason: u.reason }));
+
+    expect(unresolvedImports).toEqual([
+      { line: 1, reason: "external" },
+      { line: 2, reason: "external" },
+      { line: 3, reason: "external" },
+      { line: 4, reason: "external" },
+      { line: 5, reason: "external" },
+      { line: 6, reason: "unresolvable" },
+      { line: 7, reason: "unresolvable" },
+    ]);
+  });
+
+  it("falls back to external for bare imports when no package.json exists up to repoRoot", async () => {
+    const repo = createTempRepo({
+      "scripts/run.ts": [
+        'import { something } from "some-pkg";',
+        'import { sub } from "@scope/pkg/sub";',
+        "export { something, sub };",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const unresolvedImports = (graph.unresolved ?? [])
+      .filter((u) => u.kind === "import")
+      .map((u) => ({ line: u.line, reason: u.reason }));
+
+    expect(unresolvedImports).toEqual([
+      { line: 1, reason: "external" },
+      { line: 2, reason: "external" },
+    ]);
+  });
 });

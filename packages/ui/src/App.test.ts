@@ -232,7 +232,7 @@ describe("App live /api/* integration", () => {
     await flushUi();
     expect(dom.window.location.search).not.toContain("entry=");
 
-    // 5. Open Insights/Issues accordion (with 205 items -> paginated to 50 + Show more).
+    // 5. Open Insights/Issues accordion (1 unresolvable ref counted in badge; 204 external boundaries collapsed by default).
     const insightsTab = Array.from(sidebar.querySelectorAll("button")).find((btn) =>
       btn.textContent?.includes("Insights"),
     );
@@ -242,6 +242,17 @@ describe("App live /api/* integration", () => {
     });
     await flushUi();
 
+    expect(insightsTab!.textContent).toContain("1");
+    expect(sidebar.textContent).not.toContain("Show 50 more");
+    const externalGroupBtn = Array.from(sidebar.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("External boundaries"),
+    );
+    expect(externalGroupBtn).toBeTruthy();
+    expect(externalGroupBtn!.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => {
+      externalGroupBtn!.click();
+    });
+    await flushUi();
     expect(sidebar.textContent).toContain("Show 50 more");
 
     // 6. Click an unresolved issue in the accordion -> selects its FunctionNode in DetailLedger.

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ParsedFileFragment } from "./parser.js";
 
-const CACHE_VERSION = 2 as const;
+const CACHE_VERSION = 3 as const;
 
 export interface CacheEntry {
   hash: string;

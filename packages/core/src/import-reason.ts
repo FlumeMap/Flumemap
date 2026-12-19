@@ -1,0 +1,176 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
+import type { UnresolvedReason } from "./schema.js";
+
+const DEP_FIELDS = [
+  "dependencies",
+  "devDependencies",
+  "peerDependencies",
+  "optionalDependencies",
+] as const;
+
+function extractPackageName(specifier: string): string {
+  if (specifier.startsWith("@")) {
+    const parts = specifier.split("/");
+    return parts.length >= 2 && parts[1] ? `${parts[0]}/${parts[1]}` : specifier;
+  }
+  const slashIdx = specifier.indexOf("/");
+  return slashIdx === -1 ? specifier : specifier.slice(0, slashIdx);
+}
+
+function matchesTsconfigPathAlias(
+  specifier: string,
+  patterns: readonly string[],
+): boolean {
+  for (const pattern of patterns) {
+    const starIdx = pattern.indexOf("*");
+    if (starIdx === -1) {
+      if (specifier === pattern) {
+        return true;
+      }
+      continue;
+    }
+    const prefix = pattern.slice(0, starIdx);
+    const suffix = pattern.slice(starIdx + 1);
+    if (specifier.startsWith(prefix) && specifier.endsWith(suffix)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Create a cached classifier for unresolved import specifiers that checks
+ * `package.json` dependency fields and `tsconfig.json` path aliases up to `rootAbs`.
+ */
+export function createImportReasonClassifier(rootAbs: string) {
+  const pkgDepsCache = new Map<string, Set<string> | null>();
+  const tsconfigPathsCache = new Map<string, string[]>();
+
+  const readPkgDeps = (dir: string): Set<string> | null => {
+    const cached = pkgDepsCache.get(dir);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const pkgPath = join(dir, "package.json");
+    if (!existsSync(pkgPath)) {
+      pkgDepsCache.set(dir, null);
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(readFileSync(pkgPath, "utf8")) as unknown;
+      if (typeof parsed !== "object" || parsed === null) {
+        pkgDepsCache.set(dir, null);
+        return null;
+      }
+      const record = parsed as Record<string, unknown>;
+      const deps = new Set<string>();
+      for (const field of DEP_FIELDS) {
+        const section = record[field];
+        if (typeof section === "object" && section !== null) {
+          for (const key of Object.keys(section)) {
+            deps.add(key);
+          }
+        }
+      }
+      pkgDepsCache.set(dir, deps);
+      return deps;
+    } catch {
+      pkgDepsCache.set(dir, null);
+      return null;
+    }
+  };
+
+  const readTsconfigPaths = (dir: string): string[] => {
+    const cached = tsconfigPathsCache.get(dir);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const tsconfigPath = join(dir, "tsconfig.json");
+    if (!existsSync(tsconfigPath)) {
+      tsconfigPathsCache.set(dir, []);
+      return [];
+    }
+    try {
+      const raw = readFileSync(tsconfigPath, "utf8");
+      const parsed = JSON.parse(raw) as unknown;
+      if (typeof parsed !== "object" || parsed === null) {
+        tsconfigPathsCache.set(dir, []);
+        return [];
+      }
+      const compilerOptions = (parsed as { compilerOptions?: unknown })
+        .compilerOptions;
+      if (typeof compilerOptions !== "object" || compilerOptions === null) {
+        tsconfigPathsCache.set(dir, []);
+        return [];
+      }
+      const paths = (compilerOptions as { paths?: unknown }).paths;
+      if (typeof paths !== "object" || paths === null) {
+        tsconfigPathsCache.set(dir, []);
+        return [];
+      }
+      const keys = Object.keys(paths);
+      tsconfigPathsCache.set(dir, keys);
+      return keys;
+    } catch {
+      tsconfigPathsCache.set(dir, []);
+      return [];
+    }
+  };
+
+  return (
+    importingAbsPath: string,
+    specifier: string,
+    resolvedPath: string | undefined,
+    isBuiltin: boolean,
+  ): UnresolvedReason => {
+    if (
+      isBuiltin ||
+      (resolvedPath && resolvedPath.includes(`${sep}node_modules${sep}`))
+    ) {
+      return "external";
+    }
+    if (
+      specifier.startsWith("./") ||
+      specifier.startsWith("../") ||
+      specifier.startsWith("/") ||
+      specifier.startsWith("@/") ||
+      specifier.startsWith("~/")
+    ) {
+      return "unresolvable";
+    }
+
+    const pkgName = extractPackageName(specifier);
+    let foundAnyPkg = false;
+    let declaredInPkg = false;
+    let dir = dirname(importingAbsPath);
+
+    while (true) {
+      const tsconfigPatterns = readTsconfigPaths(dir);
+      if (matchesTsconfigPathAlias(specifier, tsconfigPatterns)) {
+        return "unresolvable";
+      }
+      const deps = readPkgDeps(dir);
+      if (deps !== null) {
+        foundAnyPkg = true;
+        if (deps.has(pkgName)) {
+          declaredInPkg = true;
+        }
+      }
+      if (dir === rootAbs) {
+        break;
+      }
+      const parent = dirname(dir);
+      if (parent === dir) {
+        break;
+      }
+      dir = parent;
+    }
+
+    // Fall back to external for standalone script folders without any package.json.
+    if (!foundAnyPkg) {
+      return "external";
+    }
+    return declaredInPkg ? "external" : "unresolvable";
+  };
+}

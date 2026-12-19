@@ -295,4 +295,52 @@ describe("JS/TS singleton call & external-chain resolution", () => {
       },
     ]);
   });
+
+  it("propagates external classification to local and cross-file bindings initialized from external factories or constructors", async () => {
+    const repo = createTempRepo({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: {
+            "@/*": ["src/*"],
+          },
+        },
+      }),
+      "src/server.ts": [
+        'import express from "express";',
+        'import pino from "pino";',
+        "export const app = express();",
+        "export const logger = pino({ name: 'api' });",
+        "export const router = express.Router();",
+      ].join("\n"),
+      "src/index.ts": [
+        'import { OpenAPIRegistry } from "@asteasolutions/zod-to-openapi";',
+        'import { app, logger, router } from "@/server";',
+        "const registry = new OpenAPIRegistry();",
+        "export function start() {",
+        "  app.listen(3000);",
+        '  logger.info("started");',
+        '  router.route("/health");',
+        "  registry.registerPath({ method: 'get', path: '/health', responses: {} });",
+        "}",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const unresolvedCalls = (graph.unresolved ?? [])
+      .filter((u) => u.kind === "call" && u.from === "fn:src/index.ts#start")
+      .map((u) => ({ line: u.line, codeSnippet: u.codeSnippet, reason: u.reason }));
+
+    expect(unresolvedCalls).toEqual([
+      { line: 5, codeSnippet: "app.listen(3000)", reason: "external" },
+      { line: 6, codeSnippet: 'logger.info("started")', reason: "external" },
+      { line: 7, codeSnippet: 'router.route("/health")', reason: "external" },
+      {
+        line: 8,
+        codeSnippet:
+          "registry.registerPath({ method: 'get', path: '/health', responses: {} })",
+        reason: "external",
+      },
+    ]);
+  });
 });

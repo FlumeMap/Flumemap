@@ -97,6 +97,8 @@ export interface ParsedFileFragment {
   expressMounts: RawExpressMount[];
   hasRouteSignals: boolean;
   instanceClasses?: Record<string, string>;
+  /** Local variable names initialized by a factory call or `new` expression, mapped to the root callee identifier. */
+  bindingOrigins?: Record<string, string>;
   destructuredBindings?: Record<
     string,
     { objectName: string; memberName: string }
