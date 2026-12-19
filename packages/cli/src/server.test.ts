@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -169,5 +170,56 @@ describe("startServer", () => {
     } finally {
       await new Promise<void>((resolve) => blocker.close(() => resolve()));
     }
+  });
+
+  it("returns 404 for missing static asset extensions, JSON 500 on malformed /api/* errors, and closes keep-alive connections cleanly", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+
+    for (const missingAsset of ["/assets/missing.js", "/styles/missing.css", "/logo.svg"]) {
+      const res = await fetch(`${server.url}${missingAsset}`);
+      expect(res.status).toBe(404);
+    }
+
+    // Malformed absolute-form /api/* request triggers URL parse error -> JSON 500.
+    const raw500 = await new Promise<string>((resolve, reject) => {
+      const socket = connect(server.port, "127.0.0.1", () => {
+        socket.write(
+          "GET http://[invalid]/api/overview HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        );
+      });
+      let data = "";
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk) => {
+        data += chunk;
+      });
+      socket.on("end", () => resolve(data));
+      socket.on("error", reject);
+    });
+    expect(raw500).toContain("HTTP/1.1 500");
+    expect(raw500).toContain("application/json");
+    const [, body500 = ""] = raw500.split("\r\n\r\n");
+    expect(() => JSON.parse(body500) as { error: string }).not.toThrow();
+
+    // Open an idle HTTP/1.1 keep-alive socket and verify server.close() resolves promptly.
+    const keepAliveSocket = connect(server.port, "127.0.0.1");
+    await new Promise<void>((resolve, reject) => {
+      keepAliveSocket.once("connect", () => {
+        keepAliveSocket.write(
+          "GET /api/entries HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n",
+        );
+      });
+      keepAliveSocket.once("data", () => resolve());
+      keepAliveSocket.once("error", reject);
+    });
+
+    const closePromise = server.close();
+    const race = await Promise.race([
+      closePromise.then(() => "closed"),
+      new Promise<string>((resolve) => setTimeout(() => resolve("timeout"), 500)),
+    ]);
+    keepAliveSocket.destroy();
+    expect(race).toBe("closed");
   });
 });

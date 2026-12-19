@@ -13,6 +13,7 @@ export const TRACEFLOW_DTS = `interface GraphNode {
   parentId?: string;
   role?: string;
   label?: string;
+  hash?: string;
   startLine?: number;
   endLine?: number;
   signature?: string;
@@ -104,7 +105,15 @@ export async function loadOrParseGraph(
     const res = await parseRepo(cwd);
     return { graph: res.graph, dtsPath: res.dtsPath };
   }
-  const graph = parseGraph(JSON.parse(readFileSync(graphPath, "utf8")));
+  let graph: Graph;
+  try {
+    graph = parseGraph(JSON.parse(readFileSync(graphPath, "utf8")));
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Failed to load ${graphPath}: ${reason}. Re-run with --refresh to rebuild it.`,
+    );
+  }
   if (!existsSync(dtsPath)) {
     writeTraceflowDts(traceflowDir);
   }

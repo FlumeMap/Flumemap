@@ -274,4 +274,64 @@ console.log("block-2-a\\n" + "x".repeat(120));`,
     expect(timeoutRes.status).not.toBe(0);
     expect(timeoutRes.stderr.toLowerCase()).toContain("timed out");
   }, 15000);
+
+  it("auto-prints bare trailing expressions without breaking explicit console.log", async () => {
+    const cwd = createFixtureRepo();
+
+    const exprRes = await runExec({
+      cwd,
+      code: `g.find("add", { kind: "function" }).map((n) => n.id)`,
+    });
+    expect(exprRes.output).toContain("fn:src/math.ts#add");
+
+    const emptyEntriesRes = await runExec({
+      cwd,
+      code: `g.entries()`,
+    });
+    expect(emptyEntriesRes.output).toBe("[]");
+
+    const logRes = await runExec({
+      cwd,
+      code: `console.log("explicit")`,
+    });
+    expect(logRes.output).toBe("explicit");
+
+    const declRes = await runExec({
+      cwd,
+      code: `const x = g.find("add").length;`,
+    });
+    expect(declRes.output).toBe("");
+  });
+
+  it("preserves a bounded prefix plus truncation hint when the first output item exceeds maxOutput", async () => {
+    const cwd = createFixtureRepo();
+    const res = await runExec({
+      cwd,
+      code: `console.log("PREFIX:" + "A".repeat(400));`,
+      maxOutput: 180,
+    });
+
+    expect(res.truncated).toBe(true);
+    expect(res.output.length).toBeLessThanOrEqual(180);
+    expect(res.output).toContain("PREFIX:AAAA");
+    expect(res.output).toContain("pass --full");
+  });
+
+  it("prefers bundled TRACEFLOW_DTS (including GraphNode.hash) over stale .traceflow/traceflow.d.ts", async () => {
+    const cwd = createFixtureRepo();
+    await runExec({ cwd, code: `g.entries()` });
+
+    // Overwrite on-disk traceflow.d.ts with a stale/incomplete declaration.
+    writeFileSync(
+      join(cwd, ".traceflow", "traceflow.d.ts"),
+      `interface GraphNode { id: string; }\ndeclare const g: { find(p: string): GraphNode[] };\n`,
+      "utf8",
+    );
+
+    const res = await runExec({
+      cwd,
+      code: `g.find("add", { kind: "function" }).map((n) => typeof n.hash)`,
+    });
+    expect(res.output).toContain("string");
+  });
 });

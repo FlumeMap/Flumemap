@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { format } from "node:util";
 import vm from "node:vm";
 import {
@@ -47,7 +46,10 @@ const SANDBOX_CONSOLE_DTS = `declare const console: {
 `;
 
 /** Type-check `code` against `dtsContent` using an in-memory virtual `ts.CompilerHost`, then transpile to JS. */
-function typecheckAndTranspile(code: string, dtsContent: string): string {
+function typecheckAndTranspile(
+  code: string,
+  dtsContent: string,
+): { jsCode: string; hasTrailingExpr: boolean } {
   const project = new Project({
     useInMemoryFileSystem: true,
     compilerOptions: {
@@ -59,7 +61,7 @@ function typecheckAndTranspile(code: string, dtsContent: string): string {
   });
   project.createSourceFile("sandbox.d.ts", SANDBOX_CONSOLE_DTS);
   project.createSourceFile("traceflow.d.ts", dtsContent);
-  project.createSourceFile("query.ts", code);
+  const queryFile = project.createSourceFile("query.ts", code);
 
   const diagnostics = project.getPreEmitDiagnostics();
   if (diagnostics.length > 0) {
@@ -74,12 +76,16 @@ function typecheckAndTranspile(code: string, dtsContent: string): string {
     throw new Error(`Type-check failed:\n${formatted.trimEnd()}`);
   }
 
+  const statements = queryFile.compilerNode.statements;
+  const lastStmt = statements.at(-1);
+  const hasTrailingExpr = lastStmt !== undefined && ts.isExpressionStatement(lastStmt);
+
   const transpiled = ts.transpileModule(code, {
     compilerOptions: {
       target: ts.ScriptTarget.ES2022,
     },
   });
-  return transpiled.outputText;
+  return { jsCode: transpiled.outputText, hasTrailingExpr };
 }
 
 function pushAdj(adj: Map<string, string[]>, key: string, target: string): void {
@@ -287,6 +293,15 @@ function formatTruncatedOutput(
       const omittedChars = joined.length - usedChars - (kept.length > 0 ? 1 : 0);
       const finalHint = omissionHint(omittedItems, omittedChars);
       if (kept.length === 0) {
+        const prefixBudget = maxOutput - finalHint.length - 1;
+        if (prefixBudget > 0) {
+          const prefix = item.slice(0, prefixBudget);
+          const boundedHint = omissionHint(omittedItems, joined.length - prefix.length);
+          return {
+            output: `${prefix}\n${boundedHint}`.slice(0, maxOutput),
+            truncated: true,
+          };
+        }
         return {
           output: finalHint.slice(0, maxOutput),
           truncated: true,
@@ -308,10 +323,9 @@ export async function runExec(options: RunExecOptions): Promise<RunExecResult> {
   const maxOutput = options.maxOutput ?? 4000;
   const full = options.full ?? false;
 
-  const { graph, dtsPath } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
-  const dtsContent = readFileSync(dtsPath, "utf8") || TRACEFLOW_DTS;
+  const { graph } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
 
-  const jsCode = typecheckAndTranspile(options.code, dtsContent);
+  const { jsCode, hasTrailingExpr } = typecheckAndTranspile(options.code, TRACEFLOW_DTS);
 
   const outputItems: string[] = [];
   const sandbox = Object.assign(Object.create(null) as Record<string, unknown>, {
@@ -327,7 +341,10 @@ export async function runExec(options: RunExecOptions): Promise<RunExecResult> {
     codeGeneration: { strings: false, wasm: false },
   });
   const script = new vm.Script(jsCode, { filename: "traceflow-exec.js" });
-  script.runInContext(context, { timeout: timeoutMs });
+  const evalResult: unknown = script.runInContext(context, { timeout: timeoutMs });
+  if (hasTrailingExpr && evalResult !== undefined) {
+    outputItems.push(format(evalResult));
+  }
 
   return formatTruncatedOutput(outputItems, maxOutput, full);
 }

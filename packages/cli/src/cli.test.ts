@@ -96,6 +96,19 @@ describe("parseCliArgs", () => {
       maxOutput: 1000,
       full: true,
     });
+    expect(parseCliArgs(["exec", "-e=g.entries()"])).toMatchObject({
+      command: "exec",
+      code: "g.entries()",
+    });
+  });
+
+  it("rejects command-specific flags on incompatible commands", () => {
+    expect(() => parseCliArgs(["parse", "--port", "3000"])).toThrow(/--port/);
+    expect(() => parseCliArgs(["exec", "--no-open"])).toThrow(/--no-open/);
+    expect(() => parseCliArgs(["serve", "-e", "g.entries()"])).toThrow(/-e/);
+    expect(() => parseCliArgs(["parse", "--timeout", "500"])).toThrow(/--timeout/);
+    expect(() => parseCliArgs(["--max-output=100"])).toThrow(/--max-output/);
+    expect(() => parseCliArgs(["parse", "--full"])).toThrow(/--full/);
   });
 });
 
