@@ -16,7 +16,7 @@ function collectSourceFiles(dir, out = []) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
       collectSourceFiles(full, out);
-    } else if (/\.(ts|tsx|js|mjs|cjs)$/.test(entry.name)) {
+    } else if (/\.(ts|tsx|js|mjs|cjs|css)$/.test(entry.name)) {
       out.push(full);
     }
   }
@@ -43,8 +43,10 @@ function checkPackage(pkgDir) {
     return [];
   }
 
+  const viteConfig = join(pkgDir, "vite.config.ts");
   const files = [
     ...collectSourceFiles(join(pkgDir, "src")),
+    ...(existsSync(viteConfig) ? [viteConfig] : []),
     ...(pkgDir === ROOT ? collectSourceFiles(join(ROOT, "scripts")) : []),
   ];
   const combinedSource = files.map((f) => readFileSync(f, "utf8")).join("\n");
