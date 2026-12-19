@@ -123,4 +123,99 @@ describe("findEdgesNearPoint", () => {
     const miss = findEdgesNearPoint(50, 120, [e1], 18);
     expect(miss.edges).toEqual([]);
   });
+
+  it("pulls a shared-file reciprocal edge in the same module pair immediately after its closest anchor", () => {
+    const e1Meta: Edge = {
+      id: "1",
+      source: "module:src",
+      target: "module:api-docs",
+      data: {
+        sourceFile: "src/healthCheckRouter.ts",
+        targetFile: "api-docs/openAPIResponseBuilders.ts",
+      },
+    };
+    const e2Meta: Edge = {
+      id: "2",
+      source: "module:src",
+      target: "module:api-docs",
+      data: {
+        sourceFile: "src/server.ts",
+        targetFile: "api-docs/openAPIRouter.ts",
+      },
+    };
+    const e3Meta: Edge = {
+      id: "3",
+      source: "module:api-docs",
+      target: "module:src",
+      data: {
+        sourceFile: "api-docs/openAPIDocumentGenerator.ts",
+        targetFile: "src/healthCheckRouter.ts",
+      },
+    };
+    // Pointer at y=120: 1 is 20px away, 2 is 25px away, 3 is 35px away
+    mockQuerySelectorAll([
+      makeHorizontalPathEl("1", 100),
+      makeHorizontalPathEl("2", 145),
+      makeHorizontalPathEl("3", 155),
+    ]);
+    const res = findEdgesNearPoint(100, 120, [e1Meta, e2Meta, e3Meta]);
+    expect(res.isAmbiguous).toBe(true);
+    expect(res.edges.map((e) => e.id)).toEqual(["1", "3", "2"]);
+  });
+
+  it("does not pull shared-file edges across different module pairs", () => {
+    const e1Meta: Edge = {
+      id: "1",
+      source: "module:src",
+      target: "module:api-docs",
+      data: { sourceFile: "src/shared.ts", targetFile: "api-docs/a.ts" },
+    };
+    const e2Meta: Edge = {
+      id: "2",
+      source: "module:src",
+      target: "module:api-docs",
+      data: { sourceFile: "src/other.ts", targetFile: "api-docs/b.ts" },
+    };
+    const e3Meta: Edge = {
+      id: "3",
+      source: "module:auth",
+      target: "module:src",
+      data: { sourceFile: "auth/login.ts", targetFile: "src/shared.ts" },
+    };
+    mockQuerySelectorAll([
+      makeHorizontalPathEl("1", 100),
+      makeHorizontalPathEl("2", 145),
+      makeHorizontalPathEl("3", 155),
+    ]);
+    const res = findEdgesNearPoint(100, 120, [e1Meta, e2Meta, e3Meta]);
+    expect(res.edges.map((e) => e.id)).toEqual(["1", "2", "3"]);
+  });
+
+  it("groups related edges using sourceFiles and targetFiles arrays", () => {
+    const e1Meta: Edge = {
+      id: "1",
+      source: "module:src",
+      target: "module:api-docs",
+      data: { sourceFiles: ["src/a.ts", "src/b.ts"], targetFiles: ["api-docs/x.ts"] },
+    };
+    const e2Meta: Edge = {
+      id: "2",
+      source: "module:src",
+      target: "module:api-docs",
+      data: { sourceFiles: ["src/c.ts"], targetFiles: ["api-docs/y.ts"] },
+    };
+    const e3Meta: Edge = {
+      id: "3",
+      source: "module:api-docs",
+      target: "module:src",
+      data: { sourceFiles: ["api-docs/z.ts"], targetFiles: ["src/b.ts"] },
+    };
+    mockQuerySelectorAll([
+      makeHorizontalPathEl("1", 100),
+      makeHorizontalPathEl("2", 145),
+      makeHorizontalPathEl("3", 155),
+    ]);
+    const res = findEdgesNearPoint(100, 120, [e1Meta, e2Meta, e3Meta]);
+    expect(res.edges.map((e) => e.id)).toEqual(["1", "3", "2"]);
+  });
 });

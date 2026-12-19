@@ -98,6 +98,84 @@ function minScreenDistanceToPath(
   return Math.sqrt(bestDistSq);
 }
 
+function addNonEmptyStrings(target: Set<string>, value: unknown): void {
+  if (typeof value === "string") {
+    if (value.length > 0) target.add(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item === "string" && item.length > 0) {
+        target.add(item);
+      }
+    }
+  }
+}
+
+function getEdgeFileSet(edge: Edge): Set<string> {
+  const files = new Set<string>();
+  const data = edge.data;
+  if (!data || typeof data !== "object") return files;
+
+  for (const field of [data.sourceFile, data.targetFile, data.sourceFiles, data.targetFiles]) {
+    addNonEmptyStrings(files, field);
+  }
+  return files;
+}
+
+function sameUnorderedModulePair(a: Edge, b: Edge): boolean {
+  return (
+    (a.source === b.source && a.target === b.target) ||
+    (a.source === b.target && a.target === b.source)
+  );
+}
+
+function hasSharedFile(a: Set<string>, b: Set<string>): boolean {
+  if (a.size === 0 || b.size === 0) return false;
+  for (const file of a) {
+    if (b.has(file)) return true;
+  }
+  return false;
+}
+
+/**
+ * Reorders distance-sorted ambiguous hits using anchor-first grouping:
+ * keeps the closest edge first as an anchor, pulls any later hits in the
+ * same unordered `{source, target}` module pair that share a file with it,
+ * then continues with the next unused closest edge.
+ */
+function groupRelatedEdges(edges: Edge[]): Edge[] {
+  if (edges.length <= 2) return edges;
+
+  const fileSets = edges.map(getEdgeFileSet);
+  const used = new Set<number>();
+  const ordered: Edge[] = [];
+
+  for (let i = 0; i < edges.length; i++) {
+    if (used.has(i)) continue;
+    const anchor = edges[i]!;
+    const anchorFiles = fileSets[i]!;
+    ordered.push(anchor);
+    used.add(i);
+
+    if (anchorFiles.size === 0) continue;
+
+    for (let j = i + 1; j < edges.length; j++) {
+      if (used.has(j)) continue;
+      const candidate = edges[j]!;
+      if (
+        sameUnorderedModulePair(anchor, candidate) &&
+        hasSharedFile(anchorFiles, fileSets[j]!)
+      ) {
+        ordered.push(candidate);
+        used.add(j);
+      }
+    }
+  }
+
+  return ordered;
+}
+
 /**
  * Finds visible React Flow edges within `radiusPx` of `(clientX, clientY)` in screen pixels,
  * and determines whether the hit is unambiguous (1 edge, or 2+ edges where the closest is a
@@ -161,5 +239,5 @@ export function findEdgesNearPoint(
     return { edges: [hits[0]!.edge], isAmbiguous: false };
   }
 
-  return { edges: hits.map((hit) => hit.edge), isAmbiguous: true };
+  return { edges: groupRelatedEdges(hits.map((hit) => hit.edge)), isAmbiguous: true };
 }
