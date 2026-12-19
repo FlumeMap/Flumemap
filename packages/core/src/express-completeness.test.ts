@@ -241,6 +241,7 @@ describe("Express route, mount & handler completeness", () => {
       "entry:http:GET /users/:userId/posts",
       "entry:http:GET /users/:userId/posts/:postId",
       "entry:http:POST /users",
+      "entry:http:USE /",
     ]);
 
     const handlesEdges = graph.edges.filter((e) => e.kind === "handles");
@@ -273,6 +274,12 @@ describe("Express route, mount & handler completeness", () => {
         kind: "handles",
         from: "entry:http:POST /users",
         to: "fn:src/routes/api.ts#createUser",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:USE /",
+        to: "fn:src/app.ts#errorHandler",
         order: 0,
       },
     ]);
@@ -378,6 +385,44 @@ describe("Express route, mount & handler completeness", () => {
         kind: "calls",
         from: "fn:src/api/user/userController.ts#UserController.getUsers",
         to: "fn:src/api/user/userService.ts#findAllUsers",
+      },
+    ]);
+  });
+
+  it("emits USE / Entry Point and handles edge for 1-arg app.use(errorHandler) middleware mount", async () => {
+    const repo = createTempRepo({
+      "src/server.ts": [
+        'import express from "express";',
+        'import { errorHandler } from "./middleware/errorHandler.js";',
+        "const app = express();",
+        "app.use(errorHandler);",
+        "app.use(errorHandler);",
+        "export { app };",
+      ].join("\n"),
+      "src/middleware/errorHandler.ts": [
+        "export function errorHandler() {}",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    expect(
+      graph.nodes.filter((n) => n.kind === "entry_point"),
+    ).toEqual([
+      {
+        id: "entry:http:USE /",
+        kind: "entry_point",
+        parentId: "file:src/server.ts",
+        label: "USE /",
+      },
+    ]);
+
+    expect(graph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:http:USE /",
+        to: "fn:src/middleware/errorHandler.ts#errorHandler",
+        order: 0,
       },
     ]);
   });

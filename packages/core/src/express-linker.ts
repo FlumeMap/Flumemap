@@ -184,6 +184,25 @@ export function resolveIdentifierToFunctionId(
   return { isExternal: false };
 }
 
+function lookupMemberSymbol(
+  record: LinkableFileRecord,
+  ownerName: string,
+  memberName: string,
+): `fn:${string}` | undefined {
+  const objSym = `${ownerName}.${memberName}`;
+  if (record.fnBySymbol.has(objSym)) {
+    return `fn:${record.relPath}#${objSym}`;
+  }
+  const className = record.fragment.instanceClasses?.[ownerName];
+  if (className) {
+    const sym = `${className}.${memberName}`;
+    if (record.fnBySymbol.has(sym)) {
+      return `fn:${record.relPath}#${sym}`;
+    }
+  }
+  return undefined;
+}
+
 function resolveMemberHandlerToFunctionId(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
   record: LinkableFileRecord,
@@ -199,17 +218,9 @@ function resolveMemberHandlerToFunctionId(
     return { isExternal: false };
   }
 
-  const localObjSym = `${objectName}.${memberName}`;
-  if (record.fnBySymbol.has(localObjSym)) {
-    return { fnId: `fn:${record.relPath}#${localObjSym}`, isExternal: false };
-  }
-
-  const localClassName = record.fragment.instanceClasses?.[objectName];
-  if (localClassName) {
-    const sym = `${localClassName}.${memberName}`;
-    if (record.fnBySymbol.has(sym)) {
-      return { fnId: `fn:${record.relPath}#${sym}`, isExternal: false };
-    }
+  const localFnId = lookupMemberSymbol(record, objectName, memberName);
+  if (localFnId) {
+    return { fnId: localFnId, isExternal: false };
   }
 
   const binding = record.bindingsByLocal.get(objectName);
@@ -237,23 +248,13 @@ function resolveMemberHandlerToFunctionId(
       isExternal: false,
     };
   }
-  const targetObjSym = `${resolved.targetLocalName}.${memberName}`;
-  if (resolved.targetRecord.fnBySymbol.has(targetObjSym)) {
-    return {
-      fnId: `fn:${resolved.targetRecord.relPath}#${targetObjSym}`,
-      isExternal: false,
-    };
-  }
-  const targetClassName =
-    resolved.targetRecord.fragment.instanceClasses?.[resolved.targetLocalName];
-  if (targetClassName) {
-    const sym = `${targetClassName}.${memberName}`;
-    if (resolved.targetRecord.fnBySymbol.has(sym)) {
-      return {
-        fnId: `fn:${resolved.targetRecord.relPath}#${sym}`,
-        isExternal: false,
-      };
-    }
+  const targetFnId = lookupMemberSymbol(
+    resolved.targetRecord,
+    resolved.targetLocalName,
+    memberName,
+  );
+  if (targetFnId) {
+    return { fnId: targetFnId, isExternal: false };
   }
   return { isExternal: false };
 }
@@ -311,6 +312,21 @@ function routerKey(relPath: string, routerVar: string): string {
   return `${relPath}::${routerVar}`;
 }
 
+function resolveMountTargetKey(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  record: LinkableFileRecord,
+  targetVar: string,
+): string | undefined {
+  if (record.bindingsByLocal.has(targetVar)) {
+    const resolved = resolveImportBindingTarget(fileRecords, record, targetVar);
+    if (resolved.targetRecord && resolved.targetLocalName) {
+      return routerKey(resolved.targetRecord.relPath, resolved.targetLocalName);
+    }
+    return undefined;
+  }
+  return routerKey(record.relPath, targetVar);
+}
+
 /** Stitch Express `app.use` mounts across files and emit Entry Points, ordered `handles` Edges, and `route` Unresolved References. */
 export function linkExpressRoutes(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
@@ -318,6 +334,7 @@ export function linkExpressRoutes(
   addEdge: (edge: Edge) => void,
   unresolved: UnresolvedReference[],
 ): void {
+  const routerRoutes = new Set<string>();
   const routerMounts = new Map<
     string,
     Array<{ targetRouterKey: string; prefix: string }>
@@ -327,7 +344,9 @@ export function linkExpressRoutes(
 
   for (const record of fileRecords.values()) {
     for (const route of record.fragment.expressRoutes) {
-      allRouterKeys.add(routerKey(record.relPath, route.routerVar));
+      const key = routerKey(record.relPath, route.routerVar);
+      routerRoutes.add(key);
+      allRouterKeys.add(key);
     }
     for (const mount of record.fragment.expressMounts) {
       const parentKey = routerKey(record.relPath, mount.parentRouterVar);
@@ -343,23 +362,7 @@ export function linkExpressRoutes(
         continue;
       }
       for (const targetVar of mount.targetRouterVars) {
-        let targetKey: string | undefined;
-        if (record.bindingsByLocal.has(targetVar)) {
-          const resolved = resolveImportBindingTarget(
-            fileRecords,
-            record,
-            targetVar,
-          );
-          if (resolved.targetRecord && resolved.targetLocalName) {
-            targetKey = routerKey(
-              resolved.targetRecord.relPath,
-              resolved.targetLocalName,
-            );
-          }
-        } else {
-          targetKey = routerKey(record.relPath, targetVar);
-        }
-
+        const targetKey = resolveMountTargetKey(fileRecords, record, targetVar);
         if (targetKey && targetKey !== parentKey) {
           allRouterKeys.add(targetKey);
           mountedTargets.add(targetKey);
@@ -397,6 +400,68 @@ export function linkExpressRoutes(
       const nextPrefix = joinRoutePaths(current.prefix, child.prefix);
       if (addRouterPrefix(child.targetRouterKey, nextPrefix)) {
         bfsQueue.push({ key: child.targetRouterKey, prefix: nextPrefix });
+      }
+    }
+  }
+
+  // Emit USE EntryPoints for middleware functions mounted via app.use(...) when target is not a sub-router.
+  const useHandlesOrder = new Map<string, number>();
+  const seenUseTargets = new Map<string, Set<string>>();
+  for (const record of fileRecords.values()) {
+    for (const mount of record.fragment.expressMounts) {
+      if (mount.prefix === null) {
+        continue;
+      }
+      const parentKey = routerKey(record.relPath, mount.parentRouterVar);
+      const parentPrefixes = [...(prefixesByRouter.get(parentKey) ?? [""])].sort(
+        compareAscii,
+      );
+      for (const targetVar of mount.targetRouterVars) {
+        const targetKey = resolveMountTargetKey(fileRecords, record, targetVar);
+        const isSubRouter =
+          targetKey !== undefined &&
+          (routerRoutes.has(targetKey) ||
+            (routerMounts.get(targetKey)?.length ?? 0) > 0);
+        if (isSubRouter) {
+          continue;
+        }
+        const resolved = resolveIdentifierToFunctionId(
+          fileRecords,
+          record,
+          targetVar,
+        );
+        if (!resolved.fnId) {
+          continue;
+        }
+        for (const parentPrefix of parentPrefixes) {
+          const fullPath = joinRoutePaths(parentPrefix, mount.prefix);
+          const label = `USE ${fullPath}`;
+          const entryPointId: `entry:${string}` = `entry:http:${label}`;
+          if (!entryPointNodes.has(entryPointId)) {
+            entryPointNodes.set(entryPointId, {
+              id: entryPointId,
+              kind: "entry_point",
+              parentId: record.fileId,
+              label,
+            });
+          }
+          let seen = seenUseTargets.get(entryPointId);
+          if (!seen) {
+            seen = new Set();
+            seenUseTargets.set(entryPointId, seen);
+          }
+          if (!seen.has(resolved.fnId)) {
+            seen.add(resolved.fnId);
+            const order = useHandlesOrder.get(entryPointId) ?? 0;
+            useHandlesOrder.set(entryPointId, order + 1);
+            addEdge({
+              kind: "handles",
+              from: entryPointId,
+              to: resolved.fnId,
+              order,
+            });
+          }
+        }
       }
     }
   }

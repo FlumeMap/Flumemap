@@ -119,18 +119,6 @@ export function extractExpressHandlerRefs(
       refs.push(...extractExpressHandlerRefs(arg.elements ?? [], ctx));
       continue;
     }
-    if (arg.type === "CallExpression") {
-      const callee = unwrapTsExpression(arg.callee) as AstLike | null;
-      if (
-        callee?.type === "MemberExpression" &&
-        !callee.computed &&
-        callee.property?.type === "Identifier" &&
-        callee.property.name === "bind"
-      ) {
-        refs.push(...extractExpressHandlerRefs([callee.object], ctx));
-        continue;
-      }
-    }
     const ref = extractSingleExpressHandlerRef(arg, ctx);
     if (ref) {
       refs.push(ref);
