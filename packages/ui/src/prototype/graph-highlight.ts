@@ -28,9 +28,19 @@ export function computeArchFocusContext(
   };
 
   const connectedModules = new Set<string>();
-  const selectedFileId = selectedNodeId
-    ? getFileIdForNode(dataset.allNodesById, selectedNodeId)
-    : null;
+  const resolveFileId = (nodeId: string | null): string | null => {
+    if (!nodeId) return null;
+    const fromLookup = getFileIdForNode(dataset.allNodesById, nodeId);
+    if (fromLookup) return fromLookup;
+    // Before a Flow is fetched on Overview, fn: nodes may not exist in allNodesById yet.
+    if (nodeId.startsWith("fn:")) {
+      const hashIdx = nodeId.indexOf("#");
+      const fileId = `file:${hashIdx >= 0 ? nodeId.slice(3, hashIdx) : nodeId.slice(3)}`;
+      return dataset.allNodesById[fileId]?.kind === "file" ? fileId : null;
+    }
+    return null;
+  };
+  const selectedFileId = resolveFileId(selectedNodeId);
 
   if (selectedFileId) {
     const ownerMod = getModuleId(selectedFileId);

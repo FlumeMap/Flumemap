@@ -413,7 +413,21 @@ describe("App live /api/* integration", () => {
       "module:src/services",
     ]);
 
-    // Selecting a FunctionNode on the Architecture Map should resolve to its owning file.
+    // Selecting a FunctionNode on the Architecture Map resolves to its owning file
+    // even before any Flow loads that fn: node into allNodesById.
+    const fnFocusUnloaded = computeArchFocusContext(
+      dataset,
+      null,
+      "fn:src/services/login.ts#unloadedFn",
+      null,
+    );
+    expect(fnFocusUnloaded.hasSelection).toBe(true);
+    expect(fnFocusUnloaded.selectedFileId).toBe("file:src/services/login.ts");
+    expect([...fnFocusUnloaded.connectedModules].sort()).toEqual([
+      "module:src/routes",
+      "module:src/services",
+    ]);
+
     dataset.allNodesById["fn:src/services/login.ts#login"] = {
       id: "fn:src/services/login.ts#login",
       kind: "function",
