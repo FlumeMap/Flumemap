@@ -28,8 +28,9 @@ export function computeArchFocusContext(
   };
 
   const connectedModules = new Set<string>();
-  const selectedFileId =
-    selectedNodeId && selectedNodeId.startsWith("file:") ? selectedNodeId : null;
+  const selectedFileId = selectedNodeId
+    ? getFileIdForNode(dataset.allNodesById, selectedNodeId)
+    : null;
 
   if (selectedFileId) {
     const ownerMod = getModuleId(selectedFileId);

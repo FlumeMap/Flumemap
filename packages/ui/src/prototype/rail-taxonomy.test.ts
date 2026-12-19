@@ -250,9 +250,72 @@ describe("rail-insights", () => {
     expect(insights.cycles).toHaveLength(1);
     expect(insights.dynamicRefs).toHaveLength(1);
     expect(insights.dynamicRefs[0]?.kind).toBe("dynamic");
-    expect(insights.dynamicRefs[0]?.metric).toBe("dynamic");
+    expect(insights.dynamicRefs[0]?.metric).toBe("1");
     expect(insights.unresolvableRefs).toHaveLength(0);
     expect(insights.externalRefs).toHaveLength(0);
+  });
+
+  it("groups multiple unresolved references per file across all 3 tiers and sorts highest count first", () => {
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        framework: "express",
+        resolutionStats: { totalImports: 2, resolvedImports: 2 },
+      },
+      nodes: [
+        { id: "file:src/a.ts", kind: "file", role: "service" },
+        { id: "file:src/b.ts", kind: "file", role: "service" },
+      ],
+      edges: [],
+    };
+    const dataset = makeSyntheticDataset(graph);
+    const makeRef = (
+      id: string,
+      fileId: string,
+      reason: "unresolvable" | "dynamic" | "external",
+      line: number,
+    ) => ({
+      id,
+      kind: "unresolved" as const,
+      severity: "error" as const,
+      moduleId: "module:src",
+      fileId,
+      nodeId: fileId,
+      title: id,
+      detail: id,
+      ref: { kind: "call" as const, from: fileId, codeSnippet: `${id}()`, reason, line },
+    });
+    dataset.issues = [
+      makeRef("e1", "file:src/a.ts", "external", 1),
+      makeRef("e2", "file:src/b.ts", "external", 2),
+      makeRef("e3", "file:src/b.ts", "external", 3),
+      makeRef("e4", "file:src/b.ts", "external", 4),
+      makeRef("d1", "file:src/a.ts", "dynamic", 5),
+      makeRef("d2", "file:src/a.ts", "dynamic", 6),
+      makeRef("u1", "file:src/a.ts", "unresolvable", 7),
+      makeRef("u2", "file:src/a.ts", "unresolvable", 8),
+    ];
+
+    const insights = computeGraphInsights(dataset);
+    expect(insights.externalRefs.map((x) => [x.fileId, x.metric])).toEqual([
+      ["file:src/b.ts", "3"],
+      ["file:src/a.ts", "1"],
+    ]);
+    expect(insights.dynamicRefs.map((x) => [x.fileId, x.metric])).toEqual([
+      ["file:src/a.ts", "2"],
+    ]);
+    expect(insights.unresolvableRefs.map((x) => [x.fileId, x.metric])).toEqual([
+      ["file:src/a.ts", "2"],
+    ]);
+    expect(insights.totalCount).toBe(
+      insights.cycles.length +
+        insights.zeroImportFiles.length +
+        insights.heavilyDependedOn.length +
+        insights.unusuallyLargeFiles.length +
+        insights.unresolvableRefs.length +
+        insights.dynamicRefs.length,
+    );
   });
 
   it("excludes page/route/layout/middleware, entry-linked files, and test files from zero-import signals", () => {

@@ -413,6 +413,25 @@ describe("App live /api/* integration", () => {
       "module:src/services",
     ]);
 
+    // Selecting a FunctionNode on the Architecture Map should resolve to its owning file.
+    dataset.allNodesById["fn:src/services/login.ts#login"] = {
+      id: "fn:src/services/login.ts#login",
+      kind: "function",
+      parentId: "file:src/services/login.ts",
+    };
+    const fnFocus = computeArchFocusContext(
+      dataset,
+      null,
+      "fn:src/services/login.ts#login",
+      null,
+    );
+    expect(fnFocus.hasSelection).toBe(true);
+    expect(fnFocus.selectedFileId).toBe("file:src/services/login.ts");
+    expect([...fnFocus.connectedModules].sort()).toEqual([
+      "module:src/routes",
+      "module:src/services",
+    ]);
+
     const metrics = computeRepoOverviewMetrics(dataset, {});
     expect(metrics.internalImports).toBe(2);
     expect(metrics.totalImports).toBe(12);

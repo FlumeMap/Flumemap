@@ -322,11 +322,14 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
       metric: `${loc}L`,
     }));
 
-  // 5. TraceFlow static-analysis signals separated into 3 tiers;
+  // 5. TraceFlow static-analysis signals separated into 3 tiers and grouped per file;
   // external boundaries are excluded from the warning/insight totalCount.
-  const unresolvableRefs: InsightItem[] = [];
-  const dynamicRefs: InsightItem[] = [];
-  const externalRefs: InsightItem[] = [];
+  type GroupedBucket = Map<string, { fileId: string; nodeId: string; count: number }>;
+  const buckets: Record<"unresolvable" | "dynamic" | "external", GroupedBucket> = {
+    unresolvable: new Map(),
+    dynamic: new Map(),
+    external: new Map(),
+  };
   const seenUnresolvedKeys = new Set<string>();
 
   for (const issue of dataset.issues) {
@@ -335,24 +338,42 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
     const dedupeKey = `${reason}:${issue.nodeId}:${issue.ref.line ?? 0}`;
     if (seenUnresolvedKeys.has(dedupeKey)) continue;
     seenUnresolvedKeys.add(dedupeKey);
-    const item: InsightItem = {
-      id: `insight:${reason}:${issue.id}`,
-      kind: reason,
-      fileId: issue.fileId,
-      nodeId: issue.nodeId,
-      label: shortPath(issue.fileId),
-      metric: reason,
-    };
-    if (reason === "unresolvable") unresolvableRefs.push(item);
-    else if (reason === "dynamic") dynamicRefs.push(item);
-    else externalRefs.push(item);
+
+    const bucket = buckets[reason];
+    const existing = bucket.get(issue.fileId);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      bucket.set(issue.fileId, {
+        fileId: issue.fileId,
+        nodeId: issue.nodeId,
+        count: 1,
+      });
+    }
   }
 
-  const byLabelAsc = (a: InsightItem, b: InsightItem) =>
-    a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
-  unresolvableRefs.sort(byLabelAsc);
-  dynamicRefs.sort(byLabelAsc);
-  externalRefs.sort(byLabelAsc);
+  const toGroupedItems = (
+    reason: "unresolvable" | "dynamic" | "external",
+  ): InsightItem[] =>
+    [...buckets[reason].values()]
+      .sort((a, b) => {
+        if (b.count !== a.count) return b.count - a.count;
+        const aLabel = shortPath(a.fileId);
+        const bLabel = shortPath(b.fileId);
+        return aLabel < bLabel ? -1 : aLabel > bLabel ? 1 : 0;
+      })
+      .map(({ fileId, nodeId, count }) => ({
+        id: `insight:${reason}:${fileId}`,
+        kind: reason,
+        fileId,
+        nodeId,
+        label: shortPath(fileId),
+        metric: `${count}`,
+      }));
+
+  const unresolvableRefs = toGroupedItems("unresolvable");
+  const dynamicRefs = toGroupedItems("dynamic");
+  const externalRefs = toGroupedItems("external");
 
   return {
     cycles,
