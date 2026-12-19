@@ -249,6 +249,7 @@ export class OxcLanguageParser implements LanguageParser {
           } | null;
           if (unwrapped) {
             assignedFnNames.set(unwrapped, node.id.name);
+            // Restrict to module-level singletons so function-local `new Class()` stays `dynamic` for ts-morph-fallback.test.ts.
             if (
               fnStack.length === 0 &&
               unwrapped.type === "NewExpression" &&

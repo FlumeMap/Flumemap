@@ -84,6 +84,7 @@ export interface RawExpressMount {
   codeSnippet: string;
 }
 
+/** Cached per-file parse output; bump `CACHE_VERSION` in `./cache.ts` when changing this shape. */
 export interface ParsedFileFragment {
   imports: RawImport[];
   importBindings: RawImportBinding[];
