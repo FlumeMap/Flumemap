@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/final-horizontal-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/final-horizontal.svg" />
+  <img alt="TraceFlow" src="docs/assets/final-horizontal.svg" width="320" />
+</picture>
+
 # TraceFlow *(working title)*
 
 > **Zero-setup, local-first codebase intelligence & plain-English visual flow explorer—built to pair live with Antigravity CLI.**

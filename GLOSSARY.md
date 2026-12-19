@@ -36,3 +36,23 @@ _Avoid_: Link, arrow
 A recorded call site, import, or Entry Point route in a File or Function whose target cannot be deterministically linked to a Node, such as dynamic dispatch or a non-literal route path.
 _Avoid_: Missing edge, silent drop, dead link
 
+**Architecture Map**:
+The Module-level overview of a codebase showing Modules, Module-to-Module Edges, File Role counts, Hubs, and resolution coverage before drilling into a specific Flow.
+_Avoid_: System diagram, full graph
+
+**Hub**:
+A File or Function with high inbound or outbound Edge connectivity that acts as a central coordination point in the codebase.
+_Avoid_: Hotspot, god file
+
+**Blast Radius**:
+The full set of upstream callers and downstream dependencies reachable from a given Node, representing what is affected by a change.
+_Avoid_: Impact zone, ripple set
+
+**Framework Adapter**:
+A deterministic component that detects a specific application framework's routing or wiring conventions and translates them into Entry Points and Edges.
+_Avoid_: Plugin, extractor
+
+**Barrel File**:
+An index File that re-exports symbols from other Files so consumers can import from a single Module boundary.
+_Avoid_: Re-export hub, aggregator file
+
