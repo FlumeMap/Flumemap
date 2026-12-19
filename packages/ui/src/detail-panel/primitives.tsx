@@ -1,5 +1,5 @@
 import { ArrowLeft, Loader2, Sparkles, X } from "lucide-react";
-import { ROLE_DOT_COLORS } from "../CustomNodes.js";
+import { roleDotClass } from "../rail-taxonomy.js";
 import { RichProse } from "../RichProse.js";
 import type { PrototypeDataset } from "../types.js";
 import { REVIEW_STATUSES, type ReviewStatus } from "./helpers.js";
@@ -144,7 +144,7 @@ export function LedgerFileRow({
         <span className="flex min-w-0 items-center gap-2">
           {role && (
             <span
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${ROLE_DOT_COLORS[role] ?? "bg-zinc-500"}`}
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${roleDotClass(role)}`}
             />
           )}
           <span className="truncate font-mono text-xs text-zinc-200">{label}</span>

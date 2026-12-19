@@ -5,9 +5,9 @@ import {
   type FlowResponse,
   type OverviewResponse,
 } from "./api-dataset.js";
-import { applyFolderFolding } from "./prototype/folder-folding.js";
-import type { IssueItem, VariantProps, ViewMode } from "./prototype/types.js";
-import { VariantB } from "./prototype/VariantB.js";
+import { applyFolderFolding } from "./folder-folding.js";
+import type { IssueItem, VariantProps, ViewMode } from "./types.js";
+import { WorkspaceShell } from "./WorkspaceShell.js";
 
 const DEFAULT_DEPTH_CAP = 8;
 
@@ -339,7 +339,7 @@ export function App() {
 
   return (
     <>
-      <VariantB {...sharedProps} />
+      <WorkspaceShell {...sharedProps} />
       {flowLoading && (
         <div className="pointer-events-none fixed bottom-3 right-3 z-50 rounded border border-white/[0.1] bg-[#0b0d11]/90 px-2.5 py-1 font-mono text-[0.6875rem] text-zinc-300">
           Loading flow…

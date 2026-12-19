@@ -7,7 +7,7 @@ import {
 } from "./arch-layout-helpers.js";
 import { layoutArchitectureMap } from "./flow-layout.js";
 import { computeArchFocusContext, styleEdgesForFocus } from "./graph-highlight.js";
-import { buildPrototypeDataset } from "./mock-data.js";
+import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 
 function makeEdge(
   id: string,

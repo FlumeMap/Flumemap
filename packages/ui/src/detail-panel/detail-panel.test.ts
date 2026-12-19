@@ -3,7 +3,7 @@ import type { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installJsdomGlobals } from "../../test-setup.js";
+import { installJsdomGlobals } from "../test-setup.js";
 import type { PrototypeDataset } from "../types.js";
 import {
   applyRoleOverrides,

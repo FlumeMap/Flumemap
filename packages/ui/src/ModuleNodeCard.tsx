@@ -9,9 +9,9 @@ import {
   FolderGit2,
   RefreshCw,
 } from "lucide-react";
-import { HiddenHandle, ROLE_DOT_COLORS } from "./CustomNodes.js";
+import { HiddenHandle } from "./CustomNodes.js";
 import type { ExpandedScrollWindow } from "./graph-highlight.js";
-import { matchesRailFilter } from "./rail-taxonomy.js";
+import { matchesRailFilter, roleDotClass } from "./rail-taxonomy.js";
 import type { ModuleSummary } from "./types.js";
 
 const VISIBLE_ROWS = 10;
@@ -82,7 +82,7 @@ export function ModuleNodeCard({ data }: NodeProps) {
     return ROLE_ORDER.flatMap((role) => {
       const count = counts.get(role) ?? 0;
       return count > 0
-        ? [{ role, pct: (count / total) * 100, color: ROLE_DOT_COLORS[role] ?? "bg-zinc-400" }]
+        ? [{ role, pct: (count / total) * 100, color: roleDotClass(role) }]
         : [];
     });
   }, [module.files]);
@@ -296,7 +296,7 @@ export function ModuleNodeCard({ data }: NodeProps) {
 
         {displayedFiles.map((file) => {
           const fileName = file.id.replace("file:", "").split("/").pop() ?? file.id;
-          const dot = ROLE_DOT_COLORS[file.role] ?? "bg-zinc-400";
+          const dot = roleDotClass(file.role);
           const fileIo = fileInOut[file.id] ?? { inCount: 0, outCount: 0 };
           const dimmed = activeRoleFilter !== null && !matchesRailFilter(file, activeRoleFilter);
           const fileSelected = selectedNodeId === file.id;

@@ -6,7 +6,7 @@ import type {
   Graph,
 } from "@traceflow/core/schema";
 import { buildDatasetFromGraph, buildPrototypeDataset } from "./mock-data.js";
-import type { FunctionMeta, PrototypeDataset } from "./types.js";
+import type { FunctionMeta, PrototypeDataset } from "../types.js";
 
 interface DirSpec {
   dir: string;

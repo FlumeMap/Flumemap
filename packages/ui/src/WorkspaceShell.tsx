@@ -10,11 +10,11 @@ import type { IssueItem, VariantProps } from "./types.js";
 const PALETTE_PAGE_SIZE = 50;
 
 /**
- * Variant B — Locked 3-Column Shell
+ * Locked 3-Column Workspace Shell
  * Full-width HeaderBar above docked left NavigatorSidebar, center GraphCanvas,
  * and docked right RightDetailPane.
  */
-export function VariantB(props: VariantProps) {
+export function WorkspaceShell(props: VariantProps) {
   const {
     dataset,
     activeModuleId,

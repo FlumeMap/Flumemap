@@ -6,8 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildDatasetFromApi } from "./api-dataset.js";
 import { App } from "./App.js";
-import { RightDetailPane } from "./prototype/detail-panel/index.js";
-import { layoutEntryPointFlow } from "./prototype/flow-layout.js";
+import { RightDetailPane } from "./detail-panel/index.js";
+import { layoutEntryPointFlow } from "./flow-layout.js";
 import { installJsdomGlobals } from "./test-setup.js";
 
 describe("Large-repo dataset & flow scaling", () => {

@@ -1,12 +1,12 @@
 import type { Graph } from "@traceflow/core/schema";
-import { getFileIdForNode, getModuleIdForNode } from "./graph-queries.js";
+import { getFileIdForNode, getModuleIdForNode } from "../graph-queries.js";
 import { mockGraph } from "./mock-graph.js";
 import type {
   FunctionMeta,
   IssueItem,
   ModuleSummary,
   PrototypeDataset,
-} from "./types.js";
+} from "../types.js";
 
 const functionMeta: Record<string, FunctionMeta> = {
   "fn:src/routes/auth.ts#postLogin": {

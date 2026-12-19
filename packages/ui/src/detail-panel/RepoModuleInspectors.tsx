@@ -1,5 +1,5 @@
 import { FolderGit2 } from "lucide-react";
-import { ROLE_DOT_COLORS } from "../CustomNodes.js";
+import { roleDotClass } from "../rail-taxonomy.js";
 import { getModuleImportStats, getShortContentHash } from "../graph-walk.js";
 import type { ModuleSummary, PrototypeDataset } from "../types.js";
 import {
@@ -168,7 +168,7 @@ export function ModuleInspector({
           {roleEntries.map(([role, count]) => (
             <div key={role} className="flex h-8 items-center justify-between border-b border-white/[0.06] px-4 text-xs">
               <span className="flex items-center gap-2 text-zinc-300">
-                <span className={`h-1.5 w-1.5 rounded-full ${ROLE_DOT_COLORS[role] ?? "bg-zinc-500"}`} />
+                <span className={`h-1.5 w-1.5 rounded-full ${roleDotClass(role)}`} />
                 {role}
               </span>
               <span className="font-mono text-xs tabular-nums text-zinc-400">{count}</span>

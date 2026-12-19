@@ -17,7 +17,7 @@ import type {
   IssueItem,
   ModuleSummary,
   PrototypeDataset,
-} from "./prototype/types.js";
+} from "./types.js";
 
 export type { EntriesResponse, FlowResponse, OverviewResponse };
 

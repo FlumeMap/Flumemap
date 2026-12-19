@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, type Graph } from "@traceflow/core/schema";
-import { buildPrototypeDataset } from "./mock-data.js";
+import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 import { computeGraphInsights } from "./rail-insights.js";
 import {
   computeRailCategories,

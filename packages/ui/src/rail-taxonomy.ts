@@ -55,6 +55,15 @@ const ROLE_BADGE_COLORS: Record<string, string> = {
   config: "bg-rose-500/15 text-rose-300 border-rose-500/30",
 };
 
+const ROLE_DOT_COLORS: Record<string, string> = Object.fromEntries(
+  FRAMEWORK_ROLE_TAXONOMY.map((c) => [c.id, c.dotClass]),
+);
+
+/** Returns the Tailwind dot background class for a File Role. */
+export function roleDotClass(role: string): string {
+  return ROLE_DOT_COLORS[role] ?? "bg-zinc-500";
+}
+
 export function roleBadgeClass(role: string): string {
   return (
     ROLE_BADGE_COLORS[role] ?? "bg-zinc-700/40 text-zinc-300 border-zinc-600/50"

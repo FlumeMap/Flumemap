@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FileNode } from "@traceflow/core/schema";
-import { buildLargePrototypeDataset } from "./mock-data-large.js";
-import { buildPrototypeDataset } from "./mock-data.js";
+import { buildLargePrototypeDataset } from "./__fixtures__/mock-data-large.js";
+import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 import {
   applyFolderFolding,
   assignShortestUniqueLabels,

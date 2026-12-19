@@ -14,14 +14,6 @@ import type { FunctionMeta, ViewMode } from "./types.js";
 
 export { ModuleNodeCard } from "./ModuleNodeCard.js";
 
-export const ROLE_DOT_COLORS: Record<string, string> = {
-  api_endpoint: "bg-emerald-400",
-  service: "bg-sky-400",
-  repository: "bg-amber-400",
-  utility: "bg-zinc-400",
-  config: "bg-rose-400",
-};
-
 export function HiddenHandle({ className = "", ...props }: ComponentProps<typeof Handle>) {
   return (
     <Handle
