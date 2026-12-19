@@ -62,13 +62,17 @@ function readFlagValue(
 export function parseCliArgs(argv: readonly string[]): CliArgs {
   let command: CliCommand | undefined;
   let port = 4310;
+  let hasPort = false;
   let open = true;
+  let hasNoOpen = false;
   let refresh = false;
   let dryRun = false;
   let help = false;
   let code: string | undefined;
   let timeoutMs = DEFAULT_EXEC_TIMEOUT_MS;
+  let hasTimeout = false;
   let maxOutput = DEFAULT_EXEC_MAX_OUTPUT;
+  let hasMaxOutput = false;
   let full = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -77,6 +81,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       help = true;
     } else if (arg === "--no-open") {
       open = false;
+      hasNoOpen = true;
     } else if (arg === "--refresh") {
       refresh = true;
     } else if (arg === "--dry-run") {
@@ -86,18 +91,21 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     } else if (arg === "--port" || arg.startsWith("--port=")) {
       const res = readFlagValue(argv, i, "--port");
       port = parseIntFlag("--port", res.value, 0, 65535);
+      hasPort = true;
       i = res.nextIndex;
-    } else if (arg === "-e") {
+    } else if (arg === "-e" || arg.startsWith("-e=")) {
       const res = readFlagValue(argv, i, "-e");
       code = res.value;
       i = res.nextIndex;
     } else if (arg === "--timeout" || arg.startsWith("--timeout=")) {
       const res = readFlagValue(argv, i, "--timeout");
       timeoutMs = parseIntFlag("--timeout", res.value, 1, Number.MAX_SAFE_INTEGER);
+      hasTimeout = true;
       i = res.nextIndex;
     } else if (arg === "--max-output" || arg.startsWith("--max-output=")) {
       const res = readFlagValue(argv, i, "--max-output");
       maxOutput = parseIntFlag("--max-output", res.value, 1, Number.MAX_SAFE_INTEGER);
+      hasMaxOutput = true;
       i = res.nextIndex;
     } else if (arg.startsWith("-")) {
       throw new Error(`Unknown flag: ${arg}`);
@@ -119,6 +127,24 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
   if (dryRun && resolvedCommand !== "parse") {
     throw new Error("--dry-run is only valid with `traceflow parse`");
+  }
+  if (hasPort && resolvedCommand !== "serve") {
+    throw new Error("--port is only valid with `traceflow serve`");
+  }
+  if (hasNoOpen && resolvedCommand !== "serve") {
+    throw new Error("--no-open is only valid with `traceflow serve`");
+  }
+  if (code !== undefined && resolvedCommand !== "exec") {
+    throw new Error("-e is only valid with `traceflow exec`");
+  }
+  if (hasTimeout && resolvedCommand !== "exec") {
+    throw new Error("--timeout is only valid with `traceflow exec`");
+  }
+  if (hasMaxOutput && resolvedCommand !== "exec") {
+    throw new Error("--max-output is only valid with `traceflow exec`");
+  }
+  if (full && resolvedCommand !== "exec") {
+    throw new Error("--full is only valid with `traceflow exec`");
   }
   if (resolvedCommand === "parse") {
     return {
