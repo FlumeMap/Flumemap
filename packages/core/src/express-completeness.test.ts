@@ -498,4 +498,109 @@ describe("Express route, mount & handler completeness", () => {
     );
     expect(uploadFileNode).toMatchObject({ kind: "file", role: "unknown" });
   });
+
+  it("links exported and file-local wrapped Express handlers (e.g. asyncHandler) as ordered handles edges", async () => {
+    const repo = createTempRepo({
+      "src/util.ts": [
+        "export function asyncHandler(fn: unknown) {",
+        "  return fn;",
+        "}",
+      ].join("\n"),
+      "src/handlers.ts": [
+        'import { asyncHandler } from "./util.js";',
+        "export const respond = asyncHandler(async (_req: unknown, _res: unknown) => {",
+        "  return 'ok';",
+        "});",
+      ].join("\n"),
+      "src/routes.ts": [
+        'import { Router } from "express";',
+        'import { asyncHandler } from "./util.js";',
+        'import { respond } from "./handlers.js";',
+        "const readHandler = asyncHandler(async (_req: unknown, _res: unknown) => {",
+        "  return 'data';",
+        "});",
+        "const router = Router();",
+        'router.get("/items", readHandler, respond);',
+        "export { router };",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    expect(graph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:http:GET /items",
+        to: "fn:src/handlers.ts#respond",
+        order: 1,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:GET /items",
+        to: "fn:src/routes.ts#readHandler",
+        order: 0,
+      },
+    ]);
+  });
+
+  it("emits a SEARCH HTTP Entry Point with ordered handles edges for router.search()", async () => {
+    const repo = createTempRepo({
+      "src/routes.ts": [
+        'import { Router } from "express";',
+        "function auth() {}",
+        "function searchUsers() {}",
+        "const router = Router();",
+        'router.search("/users", auth, searchUsers);',
+        "export { router };",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    expect(
+      graph.nodes.filter((n) => n.kind === "entry_point").map((n) => n.id),
+    ).toEqual(["entry:http:SEARCH /users"]);
+
+    expect(graph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:http:SEARCH /users",
+        to: "fn:src/routes.ts#auth",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:SEARCH /users",
+        to: "fn:src/routes.ts#searchUsers",
+        order: 1,
+      },
+    ]);
+  });
+
+  it("distinguishes multiple unresolved handlers on the same route line", async () => {
+    const repo = createTempRepo({
+      "src/routes.ts": [
+        'import { Router } from "express";',
+        "const router = Router();",
+        'router.get("/items", missingAuth, missingController.list);',
+        "export { router };",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const routeUnresolved = (graph.unresolved ?? []).filter(
+      (u) => u.kind === "route",
+    );
+
+    expect(routeUnresolved).toHaveLength(2);
+    expect(routeUnresolved[0]?.line).toBe(3);
+    expect(routeUnresolved[1]?.line).toBe(3);
+    expect(routeUnresolved[0]?.codeSnippet).toContain("[missingAuth]");
+    expect(routeUnresolved[1]?.codeSnippet).toContain(
+      "[missingController.list]",
+    );
+    expect(routeUnresolved[0]?.codeSnippet).not.toBe(
+      routeUnresolved[1]?.codeSnippet,
+    );
+  });
 });

@@ -49,6 +49,21 @@ function resolveHandlerRef(
   return [{ isExternal: false }];
 }
 
+function formatHandlerRef(handler: RawExpressHandlerRef): string {
+  switch (handler.kind) {
+    case "identifier":
+    case "inline_fn":
+    case "unknown":
+      return handler.name;
+    case "member":
+      return `${handler.objectName}.${handler.memberName}`;
+    case "call": {
+      const args = handler.args.map(formatHandlerRef).join(", ");
+      return `${formatHandlerRef(handler.callee)}(${args})`;
+    }
+  }
+}
+
 function joinRoutePaths(prefix: string, routePath: string): string {
   const cleanPrefix = prefix === "/" ? "" : prefix.replace(/\/+$/, "");
   const cleanRoute = routePath === "/" ? "" : routePath.replace(/^\/+/, "");
@@ -262,7 +277,7 @@ export function linkExpressRoutes(
               unresolved.push({
                 kind: "route",
                 from: record.fileId,
-                codeSnippet: route.codeSnippet,
+                codeSnippet: `${route.codeSnippet} [${formatHandlerRef(handler)}]`,
                 reason: resolved.isExternal ? "external" : "unresolvable",
                 line: route.line,
               });
