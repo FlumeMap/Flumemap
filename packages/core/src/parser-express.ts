@@ -13,6 +13,7 @@ export const EXPRESS_HTTP_METHODS = new Set([
   "delete",
   "options",
   "head",
+  "search",
   "all",
   "use",
 ]);
@@ -281,5 +282,38 @@ export function registerObjectPropertyNames(
         outerStartMap.set(propVal, prop.start);
       }
     }
+  }
+}
+
+/** Propagate a variable name to the sole inline function argument of a wrapper call (e.g. `asyncHandler(async () => ...)`). */
+export function registerWrappedHandlerName(
+  unwrapped: unknown,
+  name: string,
+  assignedFnNames: WeakMap<object, string>,
+): void {
+  const node = unwrapped as AstLike | null;
+  if (node?.type !== "CallExpression" || !node.arguments) {
+    return;
+  }
+  const fnArgs: object[] = [];
+  const callArgs: object[] = [];
+  for (const rawArg of node.arguments) {
+    const arg = unwrapTsExpression(rawArg) as AstLike | null;
+    if (!arg || typeof arg !== "object") {
+      continue;
+    }
+    if (
+      arg.type === "ArrowFunctionExpression" ||
+      arg.type === "FunctionExpression"
+    ) {
+      fnArgs.push(arg);
+    } else if (arg.type === "CallExpression") {
+      callArgs.push(arg);
+    }
+  }
+  if (fnArgs.length === 1 && callArgs.length === 0) {
+    assignedFnNames.set(fnArgs[0]!, name);
+  } else if (fnArgs.length === 0 && callArgs.length === 1) {
+    registerWrappedHandlerName(callArgs[0], name, assignedFnNames);
   }
 }
