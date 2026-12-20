@@ -108,11 +108,6 @@
   animation: tf-dash-flow 1.1s linear infinite;
 }
 
-/* Keep viewport on its own compositor layer so pan/zoom avoids mid-gesture layer churn */
-.react-flow__viewport {
-  will-change: transform;
-}
-
 /* Pause SVG dash repaints during active zoom/pan/drag to protect frame budget */
 [data-moving="true"] .tf-edge-animated {
   animation-play-state: paused;

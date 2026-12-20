@@ -68,6 +68,8 @@ const EDGE_TYPES: EdgeTypes = {
   traceflowEdge: TraceFlowEdge,
 };
 
+function getMiniMapNodeColor(n: RFNode): string { return n.type === "entryPointNode" || n.type === "moduleNode" ? "#34d399" : n.type === "fileContainerNode" ? "#52525b" : "#27272a"; }
+
 export interface GraphCanvasProps {
   dataset: PrototypeDataset;
   activeModuleId: string | null;
@@ -506,7 +508,6 @@ function GraphCanvasInner({
         onMoveEnd={handleMoveEnd}
         onNodeDragStart={handleMoveStart}
         onNodeDragStop={handleMoveEnd}
-        onlyRenderVisibleElements
         nodesDraggable
         nodesConnectable={false}
         elevateEdgesOnSelect={false}
@@ -523,7 +524,7 @@ function GraphCanvasInner({
         <MiniMap
           pannable
           zoomable
-          nodeColor={(n) => (n.type === "entryPointNode" || n.type === "moduleNode" ? "#34d399" : n.type === "fileContainerNode" ? "#52525b" : "#27272a")}
+          nodeColor={getMiniMapNodeColor}
         />
       </ReactFlow>
 
