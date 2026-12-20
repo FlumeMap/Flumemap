@@ -85,8 +85,9 @@ export function classifyFileRole(
 
 function isTestFile(relPath: string): boolean {
   return (
-    /(^|\/)__tests__\//.test(relPath) ||
-    /\.(test|spec)\.[^./]+$/i.test(relPath)
+    /(^|\/)(__tests__|__fixtures__|__setup__|__mocks__|tests|test|e2e)\//i.test(
+      relPath,
+    ) || /\.(test|spec)(-[^./]+)?\.[^./]+$/i.test(relPath)
   );
 }
 
