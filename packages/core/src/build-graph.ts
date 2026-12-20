@@ -11,7 +11,10 @@ import {
 import { linkCallEdges } from "./call-linker.js";
 import { linkExpressRoutes } from "./express-linker.js";
 import type { LinkableFileRecord } from "./symbol-linker.js";
-import { createImportReasonClassifier } from "./import-reason.js";
+import {
+  createImportReasonClassifier,
+  isUnparsedAssetSpecifier,
+} from "./import-reason.js";
 import { createWorkspaceResolver } from "./workspace-resolver.js";
 import {
   OxcLanguageParser,
@@ -163,6 +166,12 @@ export async function buildGraph(
     },
   });
 
+  const typesResolver = new ResolverFactory({
+    conditionNames: ["types", "import", "require", "default"],
+    mainFields: ["types", "typings", "module", "main"],
+    extensions: [".d.ts", ".d.mts", ".d.cts", ".ts", ".js"],
+  });
+
   const useCache = options.useCache !== false;
   const cachePath = join(rootAbs, ".traceflow", "cache.json");
   const prevCache = useCache ? readCache(cachePath) : {};
@@ -309,11 +318,21 @@ export async function buildGraph(
         });
         addEdge({ kind: "imports", from: fileId, to: `file:${targetRel}` });
       } else {
+        if (isUnparsedAssetSpecifier(imp.specifier, parserByExt)) {
+          totalImports--;
+          continue;
+        }
+        const resolvedPath =
+          res.path ??
+          (imp.isTypeOnly
+            ? typesResolver.resolveFileSync(absPath, imp.specifier).path
+            : undefined);
         const reason = classifyUnresolvedImportReason(
           absPath,
           imp.specifier,
-          res.path,
+          resolvedPath,
           Boolean(res.builtin),
+          Boolean(imp.isTypeOnly),
         );
         resolvedImportTargets.set(imp.specifier, {
           isExternal: reason === "external",
