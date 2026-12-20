@@ -180,5 +180,25 @@ describe("Phase 3 in-place expansion and scroll-windowed edge re-anchoring", () 
     expect(restyled.find((e) => e.id === "e-above-out-right")?.sourceHandle).toBe(
       `${fileAbove}:source:right`,
     );
+
+    // Repeating with identical focus inputs reuses the exact edge array and objects.
+    const unchanged = styleEdgesForFocus({
+      edges: restyled,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: fileAbove,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+      expandedModuleId: modA.node.id,
+      expandedScrollWindow: {
+        moduleId: modA.node.id,
+        aboveFileIds: new Set(),
+        visibleFileIds: new Set([fileAbove, fileVisible]),
+        belowFileIds: new Set([fileBelow]),
+      },
+    });
+    expect(unchanged).toBe(restyled);
   });
 });

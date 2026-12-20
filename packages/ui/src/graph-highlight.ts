@@ -121,6 +121,82 @@ export function applyScrollWindowHandles(
   };
 }
 
+function edgeVisualEqual(
+  a: TraceFlowEdgeVisualState | undefined,
+  b: TraceFlowEdgeVisualState,
+): boolean {
+  if (!a) return false;
+  return (
+    a.isInbound === b.isInbound &&
+    a.isOutbound === b.isOutbound &&
+    a.isCycle === b.isCycle &&
+    a.isHandles === b.isHandles &&
+    a.isHovered === b.isHovered &&
+    a.isSelected === b.isSelected &&
+    a.isDimmed === b.isDimmed &&
+    a.isActive === b.isActive
+  );
+}
+
+function reuseEdgeIfUnchanged(
+  original: RFEdge,
+  base: RFEdge,
+  opts: {
+    hidden?: boolean;
+    zIndex: number;
+    animated: boolean;
+    className: string | undefined;
+    label: string | undefined;
+    isFlowEdge: boolean;
+    visual: TraceFlowEdgeVisualState;
+    stroke: string;
+    strokeWidth: number;
+    opacity: number;
+  },
+): RFEdge {
+  const prevData = original.data as
+    | { label?: string; isFlowEdge?: boolean; visual?: TraceFlowEdgeVisualState }
+    | undefined;
+  const prevStyle = original.style;
+  if (
+    base === original &&
+    original.type === "traceflowEdge" &&
+    (opts.hidden === undefined || original.hidden === opts.hidden) &&
+    original.zIndex === opts.zIndex &&
+    original.animated === opts.animated &&
+    original.className === opts.className &&
+    prevData?.label === opts.label &&
+    prevData?.isFlowEdge === opts.isFlowEdge &&
+    edgeVisualEqual(prevData?.visual, opts.visual) &&
+    prevStyle?.stroke === opts.stroke &&
+    prevStyle?.strokeWidth === opts.strokeWidth &&
+    prevStyle?.opacity === opts.opacity
+  ) {
+    return original;
+  }
+
+  return {
+    ...base,
+    type: "traceflowEdge",
+    ...(opts.hidden !== undefined ? { hidden: opts.hidden } : {}),
+    zIndex: opts.zIndex,
+    animated: opts.animated,
+    className: opts.className,
+    data: {
+      ...base.data,
+      label: opts.label,
+      isFlowEdge: opts.isFlowEdge,
+      visual: opts.visual,
+    },
+    style: {
+      ...original.style,
+      stroke: opts.stroke,
+      strokeWidth: opts.strokeWidth,
+      opacity: opts.opacity,
+    },
+  };
+}
+
 export function styleEdgesForFocus(params: {
   edges: RFEdge[];
   dataset: PrototypeDataset;
@@ -186,7 +262,8 @@ export function styleEdgesForFocus(params: {
   const hasContextMenu = contextMenuEdgeIds !== null && contextMenuEdgeIds.size >= 2;
   const anyEdgeFocus = hoveredEdgeId !== null || selectedEdgeId !== null || hasContextMenu;
 
-  return edges.map((e) => {
+  let changed = false;
+  const next = edges.map((e) => {
     const edgeData = e.data as ArchEdgeData | undefined;
     const isCycle = Boolean(edgeData?.isCycle);
     const isHandles = e.label === "handles";
@@ -255,31 +332,25 @@ export function styleEdgesForFocus(params: {
         isActive,
       };
 
-      return {
-        ...anchored,
-        type: "traceflowEdge",
+      const nextEdge = reuseEdgeIfUnchanged(e, anchored, {
         hidden: false,
         zIndex: isHovered || isSelected ? 40 : isActive ? 25 : 0,
         animated: isActive,
         className: isActive ? "tf-edge-animated" : undefined,
-        data: {
-          ...anchored.data,
-          label: labelText,
-          isFlowEdge: false,
-          visual,
-        },
-        style: {
-          ...e.style,
-          stroke:
-            isInbound || isSelected || isHovered
-              ? "#34d399"
-              : isOutbound || isCycle
-                ? "#f59e0b"
-                : "#3f3f46",
-          strokeWidth: isActive ? 2 : 1.5,
-          opacity: isDimmed ? 0.25 : 1,
-        },
-      };
+        label: labelText,
+        isFlowEdge: false,
+        visual,
+        stroke:
+          isInbound || isSelected || isHovered
+            ? "#34d399"
+            : isOutbound || isCycle
+              ? "#f59e0b"
+              : "#3f3f46",
+        strokeWidth: isActive ? 2 : 1.5,
+        opacity: isDimmed ? 0.25 : 1,
+      });
+      if (nextEdge !== e) changed = true;
+      return nextEdge;
     }
 
     const flowOut = (id: string | null) =>
@@ -313,30 +384,25 @@ export function styleEdgesForFocus(params: {
       isActive,
     };
 
-    return {
-      ...e,
-      type: "traceflowEdge",
+    const nextEdge = reuseEdgeIfUnchanged(e, e, {
       zIndex: isHovered || isSelected ? 40 : isActive ? 25 : 0,
       animated: isActive,
       className: isActive ? "tf-edge-animated" : undefined,
-      data: {
-        ...e.data,
-        label: labelText,
-        isFlowEdge: true,
-        visual,
-      },
-      style: {
-        ...e.style,
-        stroke: isCycle
-          ? "#f59e0b"
-          : isFlowHoverIn || touchesSelected || isSelected || isHovered
-            ? "#34d399"
-            : isFlowHoverOut
-              ? "#f59e0b"
-              : "#3f3f46",
-        strokeWidth: isActive ? 2 : 1.5,
-        opacity: isDimmed ? 0.25 : 1,
-      },
-    };
+      label: labelText,
+      isFlowEdge: true,
+      visual,
+      stroke: isCycle
+        ? "#f59e0b"
+        : isFlowHoverIn || touchesSelected || isSelected || isHovered
+          ? "#34d399"
+          : isFlowHoverOut
+            ? "#f59e0b"
+            : "#3f3f46",
+      strokeWidth: isActive ? 2 : 1.5,
+      opacity: isDimmed ? 0.25 : 1,
+    });
+    if (nextEdge !== e) changed = true;
+    return nextEdge;
   });
+  return changed ? next : edges;
 }

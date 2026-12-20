@@ -46,7 +46,7 @@ import {
   styleEdgesForFocus,
   type ExpandedScrollWindow,
 } from "./graph-highlight.js";
-import { matchesRailFilter } from "./rail-taxonomy.js";
+import { updateNodesForFocus } from "./node-focus.js";
 import type { IssueItem, PrototypeDataset, ViewMode } from "./types.js";
 
 function setsEqual(a: Set<string>, b: Set<string>): boolean {
@@ -186,6 +186,13 @@ function GraphCanvasInner({
     setFileCollapseOverrides({});
   }, [activeEntryPointId]);
 
+  const handleSelectNodeStable = useCallback((id: string) => {
+    onSelectNodeRef.current(id);
+  }, []);
+  const handleCollapseStable = useCallback(() => {
+    onPaneClickRef.current?.();
+  }, []);
+
   const handleToggleCollapse = useCallback((fileId: string) => {
     setFileCollapseOverrides((prev) => {
       const currentlyCollapsed =
@@ -220,9 +227,9 @@ function GraphCanvasInner({
                   zIndex: n.id === expandedModuleId ? 20 : 10,
                   data: {
                     ...n.data,
-                    onSelectFile: (fileId: string) => onSelectNodeRef.current(fileId),
+                    onSelectFile: handleSelectNodeStable,
                     onHoverFile: setHoveredFileId,
-                    onCollapse: () => onPaneClickRef.current?.(),
+                    onCollapse: handleCollapseStable,
                     onScrollWindowChange: handleScrollWindowChange,
                   },
                 }
@@ -249,7 +256,7 @@ function GraphCanvasInner({
                   data: {
                     ...n.data,
                     onToggleCollapse: handleToggleCollapse,
-                    onSelectFunction: (fnId: string) => onSelectNodeRef.current(fnId),
+                    onSelectFunction: handleSelectNodeStable,
                   },
                 }
               : n,
@@ -299,6 +306,7 @@ function GraphCanvasInner({
   }, [
     dataset, activeEntryPointId, expandedModuleId, viewMode, depthCap,
     fileCollapseOverrides, handleToggleCollapse, handleScrollWindowChange,
+    handleSelectNodeStable, handleCollapseStable,
     resetEdgeInteraction, fitView, getViewport, getNodesBounds,
   ]);
 
@@ -323,74 +331,31 @@ function GraphCanvasInner({
       resolveEdgeFocusContext(edgesRef.current, hoveredEdgeId, selectedEdgeId, contextMenu);
 
     setNodes((prev) =>
-      prev.map((n) => {
-        if (n.type === "moduleNode") {
-          const dimmedByEdge = edgeEndpoints !== null && !edgeEndpoints.has(n.id);
-          return {
-            ...n,
-            zIndex: n.id === expandedModuleId ? 20 : 10,
-            data: {
-              ...n.data,
-              isSelected: activeModuleId === n.id || selectedNodeId === n.id,
-              isHovered: effectiveHoveredNodeId === n.id && effectiveHoveredFileId === null,
-              isDimmed:
-                dimmedByEdge ||
-                (archFocus.hasModuleDimming && !archFocus.connectedModules.has(n.id)),
-              // Pass the resolved file id so fn: selections still highlight and scroll their file row.
-              selectedNodeId: archFocus.selectedFileId ?? selectedNodeId,
-              hoveredFileId: effectiveHoveredFileId,
-              edgeHighlightFileIds,
-              activeRoleFilter,
-              onSelectFile: (fileId: string) => onSelectNodeRef.current(fileId),
-              onHoverFile: setHoveredFileId,
-              onCollapse: () => onPaneClickRef.current?.(),
-              onScrollWindowChange: handleScrollWindowChange,
-            },
-          };
-        }
-        if (n.type === "entryPointNode") {
-          return {
-            ...n,
-            data: {
-              ...n.data,
-              isSelected: selectedNodeId === n.id,
-            },
-          };
-        }
-        if (n.type === "fileContainerNode") {
-          const fileNode = dataset.allNodesById[n.id];
-          const isRoleDimmed =
-            activeRoleFilter !== null &&
-            fileNode?.kind === "file" &&
-            !matchesRailFilter(fileNode, activeRoleFilter);
-          return {
-            ...n,
-            data: {
-              ...n.data,
-              isSelected: selectedNodeId === n.id,
-              isDimmed: isRoleDimmed || (edgeEndpoints !== null && !edgeEndpoints.has(n.id)),
-              selectedNodeId,
-              highlightedNodeId,
-            },
-          };
-        }
-        if (n.type === "functionNode") {
-          return {
-            ...n,
-            data: {
-              ...n.data,
-              isSelected: selectedNodeId === n.id,
-              isHighlighted: highlightedNodeId === n.id,
-            },
-          };
-        }
-        return n;
+      updateNodesForFocus({
+        nodes: prev,
+        dataset,
+        activeModuleId,
+        expandedModuleId,
+        selectedNodeId,
+        highlightedNodeId,
+        hoveredNodeId: effectiveHoveredNodeId,
+        hoveredFileId: effectiveHoveredFileId,
+        activeRoleFilter,
+        archFocus,
+        edgeEndpoints,
+        edgeHighlightFileIds,
+        callbacks: {
+          onSelectFile: handleSelectNodeStable,
+          onHoverFile: setHoveredFileId,
+          onCollapse: handleCollapseStable,
+          onScrollWindowChange: handleScrollWindowChange,
+        },
       }),
     );
 
     setEdges((prev) =>
       styleEdgesForFocus({
-        edges: applyBidirectionalOffsets(prev, true),
+        edges: prev,
         dataset,
         activeEntryPointId,
         archFocus,
@@ -409,7 +374,8 @@ function GraphCanvasInner({
     dataset, activeModuleId, activeEntryPointId, expandedModuleId, expandedScrollWindow,
     selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId,
     hoveredEdgeId, selectedEdgeId, contextMenu,
-    highlightedNodeId, highlightedFileId, activeRoleFilter, handleScrollWindowChange,
+    highlightedNodeId, highlightedFileId, activeRoleFilter,
+    handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable,
   ]);
 
   const handleNodesChange: OnNodesChange<RFNode> = useCallback(

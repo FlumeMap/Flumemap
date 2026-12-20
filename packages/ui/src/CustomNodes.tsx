@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { memo, type ComponentProps } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
   AlertTriangle,
@@ -24,7 +24,7 @@ export function HiddenHandle({ className = "", ...props }: ComponentProps<typeof
   );
 }
 
-export function EntryPointNodeCard({ data }: NodeProps) {
+export const EntryPointNodeCard = memo(function EntryPointNodeCard({ data }: NodeProps) {
   const { entryPoint, isSelected } = data as {
     entryPoint: EntryPointNode;
     isSelected: boolean;
@@ -54,7 +54,7 @@ export function EntryPointNodeCard({ data }: NodeProps) {
       <HiddenHandle type="source" position={Position.Right} />
     </div>
   );
-}
+});
 
 export interface FileFunctionItem {
   fn: FunctionNode;
@@ -65,7 +65,7 @@ export interface FileFunctionItem {
   inCycle: boolean;
 }
 
-export function FileContainerNodeCard({ data }: NodeProps) {
+export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data }: NodeProps) {
   const {
     file,
     functions = [],
@@ -235,9 +235,9 @@ export function FileContainerNodeCard({ data }: NodeProps) {
       )}
     </div>
   );
-}
+});
 
-export function FunctionNodeCard({ data }: NodeProps) {
+export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodeProps) {
   const {
     fn,
     file,
@@ -340,4 +340,4 @@ export function FunctionNodeCard({ data }: NodeProps) {
       <HiddenHandle type="source" position={Position.Right} />
     </div>
   );
-}
+});

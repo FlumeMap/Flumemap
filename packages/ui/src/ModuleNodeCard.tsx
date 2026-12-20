@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from "react";
 import { Position, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
 import {
   AlertTriangle,
@@ -36,7 +36,7 @@ interface ModuleNodeData {
   onScrollWindowChange?: (window: ExpandedScrollWindow) => void;
 }
 
-export function ModuleNodeCard({ data }: NodeProps) {
+export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) {
   const {
     module,
     inCount,
@@ -384,4 +384,4 @@ export function ModuleNodeCard({ data }: NodeProps) {
       <HiddenHandle id={`${module.node.id}:source:right`} type="source" position={Position.Right} />
     </div>
   );
-}
+});
