@@ -89,7 +89,7 @@ export function HeaderBar({
   onOpenPalette,
   onCanvasSettingsChange,
 }: HeaderBarProps) {
-  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, zoomLodEnabled } = canvasSettings;
+  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, zoomLodEnabled, minimapEnabled } = canvasSettings;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -339,7 +339,7 @@ export function HeaderBar({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-3">
+              <div className="flex items-center justify-between gap-2 py-3 border-b border-white/[0.08]">
                 <div className="min-w-0">
                   <div className="font-sans text-xs text-zinc-200">Zoom LOD</div>
                   <div className="font-mono text-[0.625rem] text-zinc-500">
@@ -357,6 +357,22 @@ export function HeaderBar({
                   }`}
                 >
                   {zoomLodEnabled ? "On" : "Off"}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-3">
+                <span className="font-sans text-xs text-zinc-200">MiniMap</span>
+                <button
+                  type="button"
+                  aria-pressed={minimapEnabled}
+                  onClick={() => onCanvasSettingsChange({ minimapEnabled: !minimapEnabled })}
+                  className={`inline-flex h-6 min-w-[44px] shrink-0 items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
+                    minimapEnabled
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
+                  }`}
+                >
+                  {minimapEnabled ? "On" : "Off"}
                 </button>
               </div>
             </div>

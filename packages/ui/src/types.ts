@@ -21,6 +21,7 @@ export interface CanvasSettings {
   edgeAnimationMode: EdgeAnimationMode;
   bundleOverflowEdges: boolean;
   zoomLodEnabled: boolean;
+  minimapEnabled: boolean;
 }
 
 export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
@@ -28,6 +29,7 @@ export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
   edgeAnimationMode: "auto",
   bundleOverflowEdges: true,
   zoomLodEnabled: true,
+  minimapEnabled: true,
 };
 
 export interface VariantProps {

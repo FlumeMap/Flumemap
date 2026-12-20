@@ -521,11 +521,7 @@ function GraphCanvasInner({
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="rgba(255,255,255,0.12)" />
         )}
         <Controls showInteractive={false} position="top-right" />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={getMiniMapNodeColor}
-        />
+        {canvasSettings.minimapEnabled && <MiniMap pannable zoomable nodeColor={getMiniMapNodeColor} />}
       </ReactFlow>
 
       <EdgeSelectionOverlay
