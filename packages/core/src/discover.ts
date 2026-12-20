@@ -33,7 +33,9 @@ export function classifyFileRole(
   const normalized = toPosixPath(relPath);
   if (
     hasRouteSignals ||
-    /(^|\/)(routes?|controllers?|endpoints?|api)\//i.test(normalized) ||
+    /(^|\/)(routes?|controllers?|endpoints?)\//i.test(normalized) ||
+    // Restrict `api/` to framework-conventional directories so a top-level `api/` workspace folder does not mask real roles.
+    /(^|\/)(pages|app|src)\/api\//i.test(normalized) ||
     /\.(route|routes|controller)\.(ts|tsx|js)$/i.test(normalized)
   ) {
     return "api_endpoint";

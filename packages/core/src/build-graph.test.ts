@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildGraph,
+  classifyFileRole,
   OxcLanguageParser,
   resolveModuleId,
   type LanguageParser,
@@ -44,6 +45,29 @@ describe("resolveModuleId", () => {
     expect(resolveModuleId("./index.ts")).toBe("module:.");
     expect(resolveModuleId("src/index.ts")).toBe("module:src");
     expect(resolveModuleId("src/routes/users.ts")).toBe("module:src/routes");
+  });
+});
+
+describe("classifyFileRole", () => {
+  it("falls through to the real role for non-endpoint files inside top-level api/", () => {
+    expect(classifyFileRole("api/src/utils/format.ts", false)).toBe("utility");
+    expect(classifyFileRole("api/src/services/user.ts", false)).toBe("service");
+    expect(classifyFileRole("api/src/models/user.ts", false)).toBe("model");
+    expect(classifyFileRole("api/src/config/env.ts", false)).toBe("config");
+    expect(classifyFileRole("api/src/setup.ts", false)).toBe("unknown");
+    expect(classifyFileRole("api/src/constants.ts", false)).toBe("unknown");
+  });
+
+  it("classifies framework-conventional api paths, route dirs, and route-signal files as api_endpoint", () => {
+    expect(classifyFileRole("pages/api/users.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("apps/web/pages/api/auth.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("app/api/health/route.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("src/api/client.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("web/src/api/users.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("api/src/routes/users.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("api/src/controllers/users.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("api/src/endpoints/users.ts", false)).toBe("api_endpoint");
+    expect(classifyFileRole("api/src/utils/router.ts", true)).toBe("api_endpoint");
   });
 });
 
