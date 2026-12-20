@@ -112,6 +112,7 @@ function GraphCanvasInner({
 }: GraphCanvasProps) {
   const { fitView, getViewport, getNodesBounds } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
+  const isMovingRef = useRef(false);
   const [nodes, setNodes, onNodesChange] = useNodesState<RFNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<RFEdge>([]);
   const [fileCollapseOverrides, setFileCollapseOverrides] = useState<Record<string, boolean>>({});
@@ -430,6 +431,16 @@ function GraphCanvasInner({
     onPaneClick?.();
   }, [onPaneClick, clearSelectedEdge]);
 
+  const handleMoveStart = useCallback(() => {
+    isMovingRef.current = true;
+    if (containerRef.current) containerRef.current.dataset.moving = "true";
+  }, []);
+
+  const handleMoveEnd = useCallback(() => {
+    isMovingRef.current = false;
+    if (containerRef.current) delete containerRef.current.dataset.moving;
+  }, []);
+
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null;
 
   return (
@@ -438,11 +449,11 @@ function GraphCanvasInner({
       onContextMenu={handleCanvasContextMenu}
       className="relative h-full w-full bg-[#090B0F]"
     >
-      <AmbientBackground enabled={ambientEnabled} preset={ambientPreset} latticeConfig={latticeConfig} />
+      <AmbientBackground enabled={ambientEnabled} preset={ambientPreset} latticeConfig={latticeConfig} pausedRef={isMovingRef} />
 
       {/* Top-Left Node Count on Entry Point Flow */}
       {activeEntryPointId && flowMeta && (
-        <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 rounded border border-white/[0.08] bg-[#0b0d11]/95 px-2.5 py-1 font-mono text-[0.6875rem] tabular-nums text-zinc-300 backdrop-blur">
+        <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 rounded border border-white/[0.08] bg-[#0b0d11]/95 px-2.5 py-1 font-mono text-[0.6875rem] tabular-nums text-zinc-300">
           <span>{flowMeta.reachableCount} nodes</span>
           {flowMeta.autoCollapsed && (
             <span className="text-sky-300">· files auto-collapsed (150+)</span>
@@ -466,6 +477,9 @@ function GraphCanvasInner({
         onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
         onNodeMouseLeave={() => setHoveredNodeId(null)}
         onPaneClick={handlePaneClick}
+        onMoveStart={handleMoveStart}
+        onMoveEnd={handleMoveEnd}
+        onlyRenderVisibleElements
         nodesDraggable
         nodesConnectable={false}
         elevateEdgesOnSelect={false}

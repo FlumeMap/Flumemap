@@ -71,7 +71,6 @@
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   border-radius: 8px !important;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25) !important;
-  backdrop-filter: blur(8px);
 }
 
 .react-flow__controls-button {
@@ -107,6 +106,11 @@
   stroke-dasharray: 4 6;
   stroke-linecap: round;
   animation: tf-dash-flow 1.1s linear infinite;
+}
+
+/* Pause SVG dash repaints during active zoom/pan to protect frame budget */
+[data-moving="true"] .tf-edge-animated {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {

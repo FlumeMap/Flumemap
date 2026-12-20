@@ -441,13 +441,14 @@ interface AmbientBackgroundProps {
   enabled: boolean;
   preset?: AmbientPresetId;
   latticeConfig?: SignalLatticeConfig;
+  pausedRef?: { readonly current: boolean };
 }
 
 /**
  * Low-opacity algorithmic-art canvas rendered behind React Flow.
  * Respects prefers-reduced-motion and caps frame rate at ~22fps to protect graph FPS.
  */
-export function AmbientBackground({ enabled, preset = "signal-lattice", latticeConfig }: AmbientBackgroundProps) {
+export function AmbientBackground({ enabled, preset = "signal-lattice", latticeConfig, pausedRef }: AmbientBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -510,7 +511,7 @@ export function AmbientBackground({ enabled, preset = "signal-lattice", latticeC
     resize();
 
     const loop = (time: number) => {
-      if (!prefersReduced && time - lastDraw < FRAME_INTERVAL_MS) {
+      if (pausedRef?.current || (!prefersReduced && time - lastDraw < FRAME_INTERVAL_MS)) {
         animId = requestAnimationFrame(loop);
         return;
       }
