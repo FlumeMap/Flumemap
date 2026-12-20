@@ -15,7 +15,6 @@ const UNPARSED_ASSET_EXTENSIONS = new Set([
   ".styl",
   ".pcss",
   // Data / config / text
-  ".json",
   ".yaml",
   ".yml",
   ".toml",
@@ -236,7 +235,7 @@ export function createImportReasonClassifier(rootAbs: string) {
     let foundAnyPkg = false;
     let declaredInPkg = false;
     let declaredAsWorkspace = false;
-    let hasNodeModulesTypes = false;
+    let hasNodeModulesTypesPkg = false;
     let dir = dirname(importingAbsPath);
 
     while (true) {
@@ -261,12 +260,9 @@ export function createImportReasonClassifier(rootAbs: string) {
           }
         }
       }
-      if (typesPkgName && !hasNodeModulesTypes) {
-        if (
-          existsSync(join(dir, "node_modules", pkgName)) ||
-          existsSync(join(dir, "node_modules", typesPkgName))
-        ) {
-          hasNodeModulesTypes = true;
+      if (typesPkgName && !hasNodeModulesTypesPkg) {
+        if (existsSync(join(dir, "node_modules", typesPkgName))) {
+          hasNodeModulesTypesPkg = true;
         }
       }
       if (dir === rootAbs) {
@@ -286,6 +282,8 @@ export function createImportReasonClassifier(rootAbs: string) {
     if (declaredAsWorkspace) {
       return "unresolvable";
     }
-    return declaredInPkg || hasNodeModulesTypes ? "external" : "unresolvable";
+    return declaredInPkg || hasNodeModulesTypesPkg
+      ? "external"
+      : "unresolvable";
   };
 }
