@@ -222,4 +222,54 @@ describe("buildGraph workspace resolution", () => {
       { line: 3, reason: "external" },
     ]);
   });
+
+  it("falls back from dist/<subpath> to package-root <subpath> when no src/ directory exists", async () => {
+    const repo = createTempRepo({
+      "package.json": JSON.stringify({
+        name: "monorepo-root",
+        private: true,
+        workspaces: ["packages/*"],
+      }),
+      "packages/utils/package.json": JSON.stringify({
+        name: "@scope/utils",
+        main: "dist/shared/index.js",
+        exports: {
+          ".": "./dist/shared/index.js",
+          "./node": "./dist/node/index.js",
+        },
+      }),
+      "packages/utils/shared/index.ts": "export function toArray<T>(v: T): T[] { return [v]; }\n",
+      "packages/utils/node/index.ts": "export function readFlag(): boolean { return true; }\n",
+      "packages/api/package.json": JSON.stringify({
+        name: "@scope/api",
+        dependencies: {
+          "@scope/utils": "workspace:*",
+        },
+      }),
+      "packages/api/src/index.ts": [
+        'import { toArray } from "@scope/utils";',
+        'import { readFlag } from "@scope/utils/node";',
+        "export { toArray, readFlag };",
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    const importEdges = graph.edges.filter((e) => e.kind === "imports");
+    expect(importEdges).toEqual([
+      {
+        kind: "imports",
+        from: "file:packages/api/src/index.ts",
+        to: "file:packages/utils/node/index.ts",
+      },
+      {
+        kind: "imports",
+        from: "file:packages/api/src/index.ts",
+        to: "file:packages/utils/shared/index.ts",
+      },
+    ]);
+
+    expect(graph.metadata.resolutionStats.totalImports).toBe(2);
+    expect(graph.metadata.resolutionStats.resolvedImports).toBe(2);
+  });
 });

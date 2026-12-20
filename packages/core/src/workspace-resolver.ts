@@ -263,7 +263,11 @@ function resolveWithDistFallback(
   }
   const outputMatch = OUTPUT_TO_SRC_RE.exec(relTarget);
   if (outputMatch && outputMatch[1]) {
-    return matchSourceCandidate(pkgDir, `src/${outputMatch[1]}`, absToRel);
+    // Try `src/<rest>` first for standard layouts, then `<rest>` for packages without a `src/` folder.
+    return (
+      matchSourceCandidate(pkgDir, `src/${outputMatch[1]}`, absToRel) ??
+      matchSourceCandidate(pkgDir, outputMatch[1], absToRel)
+    );
   }
   return undefined;
 }
@@ -271,7 +275,7 @@ function resolveWithDistFallback(
 /**
  * Scan workspace `package.json` manifests inside `rootAbs` (skipping `node_modules`/`.git`
  * and build output directories) and create a resolver that maps internal package and subpath
- * imports to discovered source Files, falling back from `dist/` to `src/`.
+ * imports to discovered source Files, falling back from `dist/` to `src/` and package root.
  */
 export function createWorkspaceResolver(rootAbs: string): WorkspaceResolver {
   const packages = discoverWorkspacePackages(rootAbs);
