@@ -1,6 +1,90 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { dirname, extname, join, sep } from "node:path";
 import type { UnresolvedReason } from "./schema.js";
+
+const UNPARSED_ASSET_EXTENSIONS = new Set([
+  // Single-file components
+  ".vue",
+  ".svelte",
+  ".astro",
+  // Stylesheets
+  ".css",
+  ".scss",
+  ".sass",
+  ".less",
+  ".styl",
+  ".pcss",
+  // Data / config / text
+  ".json",
+  ".yaml",
+  ".yml",
+  ".toml",
+  ".xml",
+  ".csv",
+  ".graphql",
+  ".gql",
+  ".sql",
+  ".md",
+  ".mdx",
+  ".txt",
+  ".wasm",
+  // Images / media / fonts
+  ".svg",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".avif",
+  ".ico",
+  ".bmp",
+  ".tiff",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".otf",
+  ".eot",
+  ".mp4",
+  ".webm",
+  ".mp3",
+  ".wav",
+  ".ogg",
+  ".pdf",
+]);
+
+function stripQueryAndHash(specifier: string): string {
+  const qIdx = specifier.indexOf("?");
+  const hIdx = specifier.indexOf("#");
+  let end = specifier.length;
+  if (qIdx !== -1 && qIdx < end) {
+    end = qIdx;
+  }
+  if (hIdx !== -1 && hIdx < end) {
+    end = hIdx;
+  }
+  return specifier.slice(0, end);
+}
+
+/** Return true when `specifier` targets a known non-JS/TS asset or SFC extension with no registered parser. */
+export function isUnparsedAssetSpecifier(
+  specifier: string,
+  parsedExtensions: ReadonlyMap<string, unknown>,
+): boolean {
+  const clean = stripQueryAndHash(specifier);
+  const ext = extname(clean).toLowerCase();
+  return (
+    ext.length > 0 &&
+    !parsedExtensions.has(ext) &&
+    UNPARSED_ASSET_EXTENSIONS.has(ext)
+  );
+}
+
+function toTypesPackageName(pkgName: string): string {
+  if (pkgName.startsWith("@")) {
+    return `@types/${pkgName.slice(1).replace("/", "__")}`;
+  }
+  return `@types/${pkgName}`;
+}
 
 const DEP_FIELDS = [
   "dependencies",
@@ -129,6 +213,7 @@ export function createImportReasonClassifier(rootAbs: string) {
     specifier: string,
     resolvedPath: string | undefined,
     isBuiltin: boolean,
+    isTypeOnly = false,
   ): UnresolvedReason => {
     if (
       isBuiltin ||
@@ -147,9 +232,11 @@ export function createImportReasonClassifier(rootAbs: string) {
     }
 
     const pkgName = extractPackageName(specifier);
+    const typesPkgName = isTypeOnly ? toTypesPackageName(pkgName) : undefined;
     let foundAnyPkg = false;
     let declaredInPkg = false;
     let declaredAsWorkspace = false;
+    let hasNodeModulesTypes = false;
     let dir = dirname(importingAbsPath);
 
     while (true) {
@@ -166,6 +253,20 @@ export function createImportReasonClassifier(rootAbs: string) {
           if (isWorkspaceSpec(spec)) {
             declaredAsWorkspace = true;
           }
+        }
+        if (typesPkgName) {
+          const typesSpec = deps.get(typesPkgName);
+          if (typesSpec !== undefined && !isWorkspaceSpec(typesSpec)) {
+            declaredInPkg = true;
+          }
+        }
+      }
+      if (typesPkgName && !hasNodeModulesTypes) {
+        if (
+          existsSync(join(dir, "node_modules", pkgName)) ||
+          existsSync(join(dir, "node_modules", typesPkgName))
+        ) {
+          hasNodeModulesTypes = true;
         }
       }
       if (dir === rootAbs) {
@@ -185,6 +286,6 @@ export function createImportReasonClassifier(rootAbs: string) {
     if (declaredAsWorkspace) {
       return "unresolvable";
     }
-    return declaredInPkg ? "external" : "unresolvable";
+    return declaredInPkg || hasNodeModulesTypes ? "external" : "unresolvable";
   };
 }

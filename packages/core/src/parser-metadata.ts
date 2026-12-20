@@ -5,6 +5,7 @@ export interface RawImport {
   line: number;
   codeSnippet: string;
   isDynamic: boolean;
+  isTypeOnly?: boolean;
 }
 
 export interface RawImportBinding {
@@ -296,11 +297,14 @@ export function extractModuleImportsAndExports(
 
   for (const imp of mod.staticImports) {
     const specifier = imp.moduleRequest.value;
+    const isTypeOnly =
+      imp.entries.length > 0 && imp.entries.every((entry) => entry.isType);
     imports.push({
       specifier,
       line: getLineCol(lineStarts, imp.start).line,
       codeSnippet: extractLineSnippet(source, imp.start, imp.end),
       isDynamic: false,
+      ...(isTypeOnly ? { isTypeOnly: true } : {}),
     });
 
     for (const entry of imp.entries) {
