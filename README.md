@@ -1,7 +1,5 @@
 <img alt="TraceFlow" src="docs/assets/final-horizontal-adaptive.svg" width="320" />
 
-# TraceFlow *(working title)*
-
 > **Zero-setup, local-first codebase intelligence & plain-English visual flow explorer—built to pair live with Antigravity CLI.**
 
 Run one command inside any repository:
