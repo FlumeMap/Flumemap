@@ -15,6 +15,7 @@ export interface TraceFlowEdgeVisualState {
   isSelected: boolean;
   isDimmed: boolean;
   isActive: boolean;
+  isAnimated?: boolean;
 }
 
 /** File IDs attached to an edge for focus highlighting, hit-testing, and menus. */
@@ -30,6 +31,52 @@ export interface TraceFlowEdgeData extends EdgeFileMeta {
   isFlowEdge?: boolean;
   offset?: number;
   visual?: TraceFlowEdgeVisualState;
+}
+
+const ARROW_STYLES = {
+  handles: { color: "#fb7185", id: "tf-arrow-handles" },
+  amber: { color: "#f59e0b", id: "tf-arrow-amber" },
+  emerald: { color: "#34d399", id: "tf-arrow-emerald" },
+  default: { color: "rgba(255,255,255,0.16)", id: "tf-arrow-default" },
+} as const;
+
+const ARROW_MARKERS = Object.values(ARROW_STYLES).flatMap(({ color, id }) => [
+  { id, fill: color, fillOpacity: 1 },
+  { id: `${id}-dim`, fill: color, fillOpacity: 0.18 },
+]);
+
+/** Shared SVG arrow markers rendered once per canvas instead of inside every edge. */
+export function TraceFlowEdgeMarkerDefs() {
+  return (
+    <svg
+      width="0"
+      height="0"
+      style={{ position: "absolute" }}
+      aria-hidden="true"
+    >
+      <defs>
+        {ARROW_MARKERS.map(({ id, fill, fillOpacity }) => (
+          <marker
+            key={id}
+            id={id}
+            markerWidth="7"
+            markerHeight="7"
+            viewBox="0 0 7 7"
+            refX="6.5"
+            refY="3.5"
+            orient="auto"
+            markerUnits="userSpaceOnUse"
+          >
+            <path
+              d="M 0.5 1 L 6.5 3.5 L 0.5 6 L 1.75 3.5 z"
+              fill={fill}
+              fillOpacity={fillOpacity}
+            />
+          </marker>
+        ))}
+      </defs>
+    </svg>
+  );
 }
 
 export function TraceFlowEdge({
@@ -71,39 +118,29 @@ export function TraceFlowEdge({
   const isHighlighted = Boolean(
     visual?.isActive || visual?.isHovered || visual?.isSelected || visual?.isCycle,
   );
+  // Default to false when visual is omitted so edges never animate before focus styling runs (e.g. in "off" mode).
+  const shouldAnimate = Boolean(visual?.isAnimated);
   const isReverseUnfocused =
     !visual?.isInbound &&
     !visual?.isOutbound &&
     !visual?.isCycle &&
     (visual?.isHovered || visual?.isSelected) &&
     offset < 0;
-  const stroke = visual?.isHandles
-    ? "#fb7185"
+  const arrowStyle = visual?.isHandles
+    ? ARROW_STYLES.handles
     : visual?.isCycle || visual?.isOutbound || isReverseUnfocused
-      ? "#f59e0b"
+      ? ARROW_STYLES.amber
       : visual?.isInbound || visual?.isSelected || visual?.isHovered
-        ? "#34d399"
-        : "rgba(255,255,255,0.16)";
+        ? ARROW_STYLES.emerald
+        : ARROW_STYLES.default;
+  const stroke = arrowStyle.color;
   const strokeWidth = isHighlighted ? 1.75 : 1;
-  const opacity = visual?.isDimmed && !visual?.isHovered ? 0.18 : 1;
-  const markerId = `tf-arrow-${id}`;
+  const isDimmed = Boolean(visual?.isDimmed && !visual?.isHovered);
+  const opacity = isDimmed ? 0.18 : 1;
+  const markerId = isDimmed ? `${arrowStyle.id}-dim` : arrowStyle.id;
 
   return (
     <>
-      <defs>
-        <marker
-          id={markerId}
-          markerWidth="7"
-          markerHeight="7"
-          viewBox="0 0 7 7"
-          refX="6.5"
-          refY="3.5"
-          orient="auto"
-          markerUnits="userSpaceOnUse"
-        >
-          <path d="M 0.5 1 L 6.5 3.5 L 0.5 6 L 1.75 3.5 z" fill={stroke} fillOpacity={opacity} />
-        </marker>
-      </defs>
       <path
         d={edgePath}
         fill="none"
@@ -117,7 +154,7 @@ export function TraceFlowEdge({
           id={id}
           path={edgePath}
           markerEnd={`url(#${markerId})`}
-          className={isHighlighted ? "tf-edge-animated" : undefined}
+          className={shouldAnimate ? "tf-edge-animated" : undefined}
           style={{
             stroke,
             strokeWidth,

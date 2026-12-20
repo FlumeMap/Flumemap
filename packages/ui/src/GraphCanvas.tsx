@@ -31,6 +31,7 @@ import {
   EdgeSelectionOverlay,
   resolveEdgeFocusContext,
   TraceFlowEdge,
+  TraceFlowEdgeMarkerDefs,
   useEdgeInteraction,
 } from "./edges/index.js";
 import {
@@ -47,7 +48,7 @@ import {
   type ExpandedScrollWindow,
 } from "./graph-highlight.js";
 import { updateNodesForFocus } from "./node-focus.js";
-import type { IssueItem, PrototypeDataset, ViewMode } from "./types.js";
+import type { EdgeAnimationMode, IssueItem, PrototypeDataset, ViewMode } from "./types.js";
 
 function setsEqual(a: Set<string>, b: Set<string>): boolean {
   if (a.size !== b.size) return false;
@@ -78,6 +79,7 @@ export interface GraphCanvasProps {
   viewMode: ViewMode;
   depthCap: number;
   ambientEnabled: boolean;
+  edgeAnimationMode?: EdgeAnimationMode;
   ambientPreset?: AmbientPresetId;
   latticeConfig?: SignalLatticeConfig;
   onSelectModule: (moduleId: string) => void;
@@ -101,6 +103,7 @@ function GraphCanvasInner({
   viewMode,
   depthCap,
   ambientEnabled,
+  edgeAnimationMode = "auto",
   ambientPreset = "signal-lattice",
   latticeConfig,
   onSelectModule,
@@ -369,13 +372,14 @@ function GraphCanvasInner({
         activeRoleFilter,
         expandedModuleId,
         expandedScrollWindow,
+        edgeAnimationMode,
       }),
     );
   }, [
     dataset, activeModuleId, activeEntryPointId, expandedModuleId, expandedScrollWindow,
     selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId,
     hoveredEdgeId, selectedEdgeId, contextMenu,
-    highlightedNodeId, highlightedFileId, activeRoleFilter,
+    highlightedNodeId, highlightedFileId, activeRoleFilter, edgeAnimationMode,
     handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable,
   ]);
 
@@ -450,6 +454,7 @@ function GraphCanvasInner({
       className="relative h-full w-full bg-[#090B0F]"
     >
       <AmbientBackground enabled={ambientEnabled} preset={ambientPreset} latticeConfig={latticeConfig} pausedRef={isMovingRef} />
+      <TraceFlowEdgeMarkerDefs />
 
       {/* Top-Left Node Count on Entry Point Flow */}
       {activeEntryPointId && flowMeta && (

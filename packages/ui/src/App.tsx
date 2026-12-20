@@ -6,7 +6,7 @@ import {
   type OverviewResponse,
 } from "./api-dataset.js";
 import { applyFolderFolding } from "./folder-folding.js";
-import type { IssueItem, VariantProps, ViewMode } from "./types.js";
+import type { EdgeAnimationMode, IssueItem, VariantProps, ViewMode } from "./types.js";
 import { WorkspaceShell } from "./WorkspaceShell.js";
 
 const DEFAULT_DEPTH_CAP = 8;
@@ -93,6 +93,7 @@ export function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("plain");
   const [depthCap, setDepthCap] = useState<number>(initial.depthCap);
   const [ambientEnabled, setAmbientEnabled] = useState<boolean>(true);
+  const [edgeAnimationMode, setEdgeAnimationMode] = useState<EdgeAnimationMode>("auto");
 
   const inFlightFlowsRef = useRef<Set<string>>(new Set());
 
@@ -323,6 +324,7 @@ export function App() {
     viewMode,
     depthCap,
     ambientEnabled,
+    edgeAnimationMode,
     onSelectModule: handleSelectModule,
     onClearModuleFilter: handleClearModuleFilter,
     onSelectEntryPoint: handleSelectEntryPoint,
@@ -334,6 +336,7 @@ export function App() {
     onViewModeChange: setViewMode,
     onDepthCapChange: handleDepthCapChange,
     onAmbientToggle: () => setAmbientEnabled((v) => !v),
+    onEdgeAnimationModeChange: setEdgeAnimationMode,
     onDatasetPresetChange: () => {},
   };
 

@@ -3,7 +3,7 @@ import type { TraceFlowEdgeVisualState } from "./edges/index.js";
 import type { ArchEdgeData } from "./arch-layout-helpers.js";
 import { getFileIdForNode, getModuleIdForNode, projectFileEdges } from "./graph-queries.js";
 import { matchesRailFilter } from "./rail-taxonomy.js";
-import type { PrototypeDataset } from "./types.js";
+import type { EdgeAnimationMode, PrototypeDataset } from "./types.js";
 
 export interface ArchFocusContext {
   connectedModules: Set<string>;
@@ -121,6 +121,9 @@ export function applyScrollWindowHandles(
   };
 }
 
+/** Above this count, suppress bulk dash animations to avoid 100+ simultaneous SVG repaints. */
+export const MAX_ANIMATED_EDGES = 30;
+
 function edgeVisualEqual(
   a: TraceFlowEdgeVisualState | undefined,
   b: TraceFlowEdgeVisualState,
@@ -134,7 +137,8 @@ function edgeVisualEqual(
     a.isHovered === b.isHovered &&
     a.isSelected === b.isSelected &&
     a.isDimmed === b.isDimmed &&
-    a.isActive === b.isActive
+    a.isActive === b.isActive &&
+    a.isAnimated === b.isAnimated
   );
 }
 
@@ -211,6 +215,7 @@ export function styleEdgesForFocus(params: {
   activeRoleFilter: string | null;
   expandedModuleId?: string | null;
   expandedScrollWindow?: ExpandedScrollWindow | null;
+  edgeAnimationMode?: EdgeAnimationMode;
 }): RFEdge[] {
   const {
     edges,
@@ -226,6 +231,7 @@ export function styleEdgesForFocus(params: {
     activeRoleFilter,
     expandedModuleId = null,
     expandedScrollWindow = null,
+    edgeAnimationMode = "auto",
   } = params;
 
   const moduleMatchesRole = new Set<string>();
@@ -262,8 +268,8 @@ export function styleEdgesForFocus(params: {
   const hasContextMenu = contextMenuEdgeIds !== null && contextMenuEdgeIds.size >= 2;
   const anyEdgeFocus = hoveredEdgeId !== null || selectedEdgeId !== null || hasContextMenu;
 
-  let changed = false;
-  const next = edges.map((e) => {
+  let activeCount = 0;
+  const computed = edges.map((e) => {
     const edgeData = e.data as ArchEdgeData | undefined;
     const isCycle = Boolean(edgeData?.isCycle);
     const isHandles = e.label === "handles";
@@ -313,6 +319,7 @@ export function styleEdgesForFocus(params: {
         !anyEdgeFocus && !archFocus.hasSelection && activeRoleFilter !== null && !matchesRole && !isCycle;
       const isDimmed = dimmedByEdge || dimmedByFocus || dimmedByRole;
       const isActive = isCycle || touchesFocus || isHovered || isSelected;
+      if (isActive) activeCount++;
 
       const anchored =
         expandedModuleId &&
@@ -321,25 +328,22 @@ export function styleEdgesForFocus(params: {
           ? applyScrollWindowHandles(e, expandedScrollWindow)
           : e;
 
-      const visual: TraceFlowEdgeVisualState = {
-        isInbound,
-        isOutbound,
-        isCycle,
-        isHandles,
-        isHovered,
-        isSelected,
-        isDimmed,
-        isActive,
-      };
-
-      const nextEdge = reuseEdgeIfUnchanged(e, anchored, {
-        hidden: false,
-        zIndex: isHovered || isSelected ? 40 : isActive ? 25 : 0,
-        animated: isActive,
-        className: isActive ? "tf-edge-animated" : undefined,
-        label: labelText,
+      return {
+        original: e,
+        base: anchored,
+        hidden: false as boolean | undefined,
+        labelText,
         isFlowEdge: false,
-        visual,
+        visual: {
+          isInbound,
+          isOutbound,
+          isCycle,
+          isHandles,
+          isHovered,
+          isSelected,
+          isDimmed,
+          isActive,
+        },
         stroke:
           isInbound || isSelected || isHovered
             ? "#34d399"
@@ -348,9 +352,7 @@ export function styleEdgesForFocus(params: {
               : "#3f3f46",
         strokeWidth: isActive ? 2 : 1.5,
         opacity: isDimmed ? 0.25 : 1,
-      });
-      if (nextEdge !== e) changed = true;
-      return nextEdge;
+      };
     }
 
     const flowOut = (id: string | null) =>
@@ -372,25 +374,24 @@ export function styleEdgesForFocus(params: {
       dimmedByEdge ||
       (!anyEdgeFocus && activeRoleFilter !== null && !flowMatchesRole && !touchesSelected && !isCycle);
     const isActive = isCycle || touchesFlowFocus || isHovered || isSelected;
+    if (isActive) activeCount++;
 
-    const visual: TraceFlowEdgeVisualState = {
-      isInbound,
-      isOutbound,
-      isCycle,
-      isHandles,
-      isHovered,
-      isSelected,
-      isDimmed,
-      isActive,
-    };
-
-    const nextEdge = reuseEdgeIfUnchanged(e, e, {
-      zIndex: isHovered || isSelected ? 40 : isActive ? 25 : 0,
-      animated: isActive,
-      className: isActive ? "tf-edge-animated" : undefined,
-      label: labelText,
+    return {
+      original: e,
+      base: e,
+      hidden: undefined as boolean | undefined,
+      labelText,
       isFlowEdge: true,
-      visual,
+      visual: {
+        isInbound,
+        isOutbound,
+        isCycle,
+        isHandles,
+        isHovered,
+        isSelected,
+        isDimmed,
+        isActive,
+      },
       stroke: isCycle
         ? "#f59e0b"
         : isFlowHoverIn || touchesSelected || isSelected || isHovered
@@ -400,8 +401,32 @@ export function styleEdgesForFocus(params: {
             : "#3f3f46",
       strokeWidth: isActive ? 2 : 1.5,
       opacity: isDimmed ? 0.25 : 1,
+    };
+  });
+
+  const bulkAnimate = activeCount <= MAX_ANIMATED_EDGES;
+  let changed = false;
+  const next = computed.map((item) => {
+    const { isActive, isHovered, isSelected } = item.visual;
+    const isAnimated =
+      edgeAnimationMode === "off"
+        ? false
+        : edgeAnimationMode === "always"
+          ? isActive
+          : isActive && (bulkAnimate || isHovered || isSelected);
+    const nextEdge = reuseEdgeIfUnchanged(item.original, item.base, {
+      hidden: item.hidden,
+      zIndex: isHovered || isSelected ? 40 : isActive ? 25 : 0,
+      animated: isAnimated,
+      className: isAnimated ? "tf-edge-animated" : undefined,
+      label: item.labelText,
+      isFlowEdge: item.isFlowEdge,
+      visual: { ...item.visual, isAnimated },
+      stroke: item.stroke,
+      strokeWidth: item.strokeWidth,
+      opacity: item.opacity,
     });
-    if (nextEdge !== e) changed = true;
+    if (nextEdge !== item.original) changed = true;
     return nextEdge;
   });
   return changed ? next : edges;

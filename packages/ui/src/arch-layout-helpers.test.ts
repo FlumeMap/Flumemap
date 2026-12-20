@@ -6,7 +6,12 @@ import {
   type NodeRect,
 } from "./arch-layout-helpers.js";
 import { layoutArchitectureMap } from "./flow-layout.js";
-import { computeArchFocusContext, styleEdgesForFocus } from "./graph-highlight.js";
+import {
+  MAX_ANIMATED_EDGES,
+  computeArchFocusContext,
+  styleEdgesForFocus,
+} from "./graph-highlight.js";
+import type { TraceFlowEdgeVisualState } from "./edges/index.js";
 import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 
 function makeEdge(
@@ -200,5 +205,151 @@ describe("Phase 3 in-place expansion and scroll-windowed edge re-anchoring", () 
       },
     });
     expect(unchanged).toBe(restyled);
+  });
+});
+
+describe("styleEdgesForFocus animation cap", () => {
+  it("animates all active edges when count is <= MAX_ANIMATED_EDGES", () => {
+    const dataset = buildPrototypeDataset();
+    const modA = dataset.modules[0]!;
+    const modB = dataset.modules[1]!;
+    const edges = Array.from({ length: MAX_ANIMATED_EDGES }, (_, i) =>
+      makeEdge(`e-${i}`, modA.node.id, modB.node.id, {
+        sourceHandleBase: modA.node.id,
+        targetHandleBase: modB.node.id,
+      }),
+    );
+
+    const archFocus = computeArchFocusContext(dataset, modA.node.id, null, null);
+    const styled = styleEdgesForFocus({
+      edges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+    });
+
+    expect(styled).toHaveLength(MAX_ANIMATED_EDGES);
+    for (const edge of styled) {
+      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      expect(edge.animated).toBe(true);
+      expect(edge.className).toBe("tf-edge-animated");
+      expect(visual?.isActive).toBe(true);
+      expect(visual?.isAnimated).toBe(true);
+    }
+  });
+
+  it("suppresses bulk animation above MAX_ANIMATED_EDGES except hovered or selected edges", () => {
+    const dataset = buildPrototypeDataset();
+    const modA = dataset.modules[0]!;
+    const modB = dataset.modules[1]!;
+    const total = MAX_ANIMATED_EDGES + 5;
+    const edges = Array.from({ length: total }, (_, i) =>
+      makeEdge(`e-${i}`, modA.node.id, modB.node.id, {
+        sourceHandleBase: modA.node.id,
+        targetHandleBase: modB.node.id,
+      }),
+    );
+
+    const archFocus = computeArchFocusContext(dataset, modA.node.id, null, null);
+    const styled = styleEdgesForFocus({
+      edges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      hoveredEdgeId: "e-2",
+      selectedEdgeId: "e-7",
+      activeRoleFilter: null,
+    });
+
+    for (const edge of styled) {
+      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      const shouldAnimate = edge.id === "e-2" || edge.id === "e-7";
+      expect(visual?.isActive).toBe(true);
+      expect(edge.animated).toBe(shouldAnimate);
+      expect(edge.className).toBe(shouldAnimate ? "tf-edge-animated" : undefined);
+      expect(visual?.isAnimated).toBe(shouldAnimate);
+    }
+  });
+
+  it("respects explicit edgeAnimationMode 'auto', 'always', and 'off'", () => {
+    const dataset = buildPrototypeDataset();
+    const modA = dataset.modules[0]!;
+    const modB = dataset.modules[1]!;
+    const archFocus = computeArchFocusContext(dataset, modA.node.id, null, null);
+
+    // Above cap: "auto" caps bulk animation, "always" animates all active edges.
+    const manyEdges = Array.from({ length: MAX_ANIMATED_EDGES + 5 }, (_, i) =>
+      makeEdge(`e-${i}`, modA.node.id, modB.node.id, {
+        sourceHandleBase: modA.node.id,
+        targetHandleBase: modB.node.id,
+      }),
+    );
+
+    const autoStyled = styleEdgesForFocus({
+      edges: manyEdges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      hoveredEdgeId: "e-1",
+      activeRoleFilter: null,
+      edgeAnimationMode: "auto",
+    });
+    for (const edge of autoStyled) {
+      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      expect(edge.animated).toBe(edge.id === "e-1");
+      expect(visual?.isAnimated).toBe(edge.id === "e-1");
+    }
+
+    const alwaysStyled = styleEdgesForFocus({
+      edges: manyEdges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+      edgeAnimationMode: "always",
+    });
+    for (const edge of alwaysStyled) {
+      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      expect(visual?.isActive).toBe(true);
+      expect(edge.animated).toBe(true);
+      expect(edge.className).toBe("tf-edge-animated");
+      expect(visual?.isAnimated).toBe(true);
+    }
+
+    // Below cap with hovered/selected edge: "off" disables all edge animations.
+    const fewEdges = manyEdges.slice(0, 3);
+    const offStyled = styleEdgesForFocus({
+      edges: fewEdges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      hoveredEdgeId: "e-0",
+      selectedEdgeId: "e-1",
+      activeRoleFilter: null,
+      edgeAnimationMode: "off",
+    });
+    for (const edge of offStyled) {
+      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      expect(visual?.isActive).toBe(true);
+      expect(edge.animated).toBe(false);
+      expect(edge.className).toBeUndefined();
+      expect(visual?.isAnimated).toBe(false);
+    }
   });
 });

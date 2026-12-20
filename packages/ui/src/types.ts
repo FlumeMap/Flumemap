@@ -14,6 +14,7 @@ import type {
 
 export type ViewMode = "plain" | "code";
 export type DatasetPreset = "standard" | "large";
+export type EdgeAnimationMode = "auto" | "always" | "off";
 
 export interface VariantProps {
   dataset: PrototypeDataset;
@@ -30,6 +31,7 @@ export interface VariantProps {
   viewMode: ViewMode;
   depthCap: number;
   ambientEnabled: boolean;
+  edgeAnimationMode: EdgeAnimationMode;
   ambientPreset?: AmbientPresetId;
   latticeConfig?: SignalLatticeConfig;
   onSelectModule: (moduleId: string) => void;
@@ -43,6 +45,7 @@ export interface VariantProps {
   onViewModeChange: (mode: ViewMode) => void;
   onDepthCapChange: (depth: number) => void;
   onAmbientToggle: () => void;
+  onEdgeAnimationModeChange: (mode: EdgeAnimationMode) => void;
   onDatasetPresetChange: (preset: DatasetPreset) => void;
 }
 

@@ -1,5 +1,6 @@
 export {
   TraceFlowEdge,
+  TraceFlowEdgeMarkerDefs,
   type EdgeFileMeta,
   type TraceFlowEdgeData,
   type TraceFlowEdgeVisualState,

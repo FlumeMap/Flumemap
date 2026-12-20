@@ -1,5 +1,13 @@
-import { Activity, AlertTriangle, ArrowLeft, Search } from "lucide-react";
-import type { PrototypeDataset } from "./types.js";
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, ArrowLeft, Search, Settings } from "lucide-react";
+import { MAX_ANIMATED_EDGES } from "./graph-highlight.js";
+import type { EdgeAnimationMode, PrototypeDataset } from "./types.js";
+
+const EDGE_ANIMATION_OPTIONS: ReadonlyArray<{ value: EdgeAnimationMode; label: string }> = [
+  { value: "auto", label: "Auto" },
+  { value: "always", label: "Always" },
+  { value: "off", label: "Off" },
+];
 
 const DEPTH_OPTIONS = [
   { value: "2", label: "Depth 2" },
@@ -60,11 +68,13 @@ export interface HeaderBarProps {
   activeEntryPointId: string | null;
   depthCap: number;
   ambientEnabled: boolean;
+  edgeAnimationMode: EdgeAnimationMode;
   onOpenNavigatorInsights: () => void;
   onBackToArchitectureMap: () => void;
   onDepthCapChange: (depth: number) => void;
   onOpenPalette: () => void;
   onAmbientToggle: () => void;
+  onEdgeAnimationModeChange: (mode: EdgeAnimationMode) => void;
 }
 
 /**
@@ -75,12 +85,36 @@ export function HeaderBar({
   activeEntryPointId,
   depthCap,
   ambientEnabled,
+  edgeAnimationMode,
   onOpenNavigatorInsights,
   onBackToArchitectureMap,
   onDepthCapChange,
   onOpenPalette,
   onAmbientToggle,
+  onEdgeAnimationModeChange,
 }: HeaderBarProps) {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+        setSettingsOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [settingsOpen]);
   const frameworkLabel = formatFrameworkLabel(dataset.graph.metadata.framework);
   const {
     resolvedImports,
@@ -169,7 +203,7 @@ export function HeaderBar({
         </button>
       </div>
 
-      {/* Right zone: skipped files, resolution status, ambient toggle */}
+      {/* Right zone: skipped files, resolution status, settings popover */}
       <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/[0.08]" />
       <div className="flex h-full shrink-0 items-center gap-2 pl-3">
         {filesSkipped.length > 0 && (
@@ -213,19 +247,85 @@ export function HeaderBar({
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onAmbientToggle}
-          className={`inline-flex h-7 w-7 items-center justify-center rounded border border-white/[0.08] transition-colors duration-150 active:scale-[0.98] ${
-            ambientEnabled
-              ? "bg-emerald-500/15 text-emerald-300"
-              : "bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
-          }`}
-          title="Toggle ambient canvas background"
-          aria-label="Toggle ambient canvas background"
-        >
-          <Activity className="h-3.5 w-3.5" />
-        </button>
+        <div ref={settingsRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((prev) => !prev)}
+            className={`inline-flex h-7 w-7 items-center justify-center rounded border transition-colors duration-150 active:scale-[0.98] ${
+              settingsOpen
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
+            }`}
+            title="Settings"
+            aria-label="Settings"
+            aria-expanded={settingsOpen}
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+
+          {settingsOpen && (
+            <div
+              role="dialog"
+              aria-label="Display settings"
+              className="absolute right-0 top-full z-50 mt-2 w-60 rounded-md border border-white/[0.1] bg-[#0b0d11] p-3 shadow-lg shadow-black/50"
+            >
+              <div className="mb-2.5 font-mono text-[0.6875rem] font-medium uppercase tracking-wider text-zinc-500">
+                Settings
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+                <span className="font-sans text-xs text-zinc-200">Ambient background</span>
+                <button
+                  type="button"
+                  aria-pressed={ambientEnabled}
+                  onClick={onAmbientToggle}
+                  className={`inline-flex h-6 min-w-[44px] items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
+                    ambientEnabled
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
+                  }`}
+                >
+                  {ambientEnabled ? "On" : "Off"}
+                </button>
+              </div>
+
+              <div className="pt-3">
+                <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                  <span className="font-sans text-xs text-zinc-200">Edge animations</span>
+                  {edgeAnimationMode === "auto" && (
+                    <span className="font-mono text-[0.625rem] text-zinc-500">
+                      Caps at {MAX_ANIMATED_EDGES} active
+                    </span>
+                  )}
+                </div>
+                <div
+                  role="group"
+                  aria-label="Edge animations"
+                  className="grid grid-cols-3 gap-1 rounded border border-white/[0.08] bg-white/[0.02] p-0.5"
+                >
+                  {EDGE_ANIMATION_OPTIONS.map((opt) => {
+                    const active = edgeAnimationMode === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onEdgeAnimationModeChange(opt.value)}
+                        className={`rounded px-1.5 py-1 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
+                          active
+                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                            : "border border-transparent text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
