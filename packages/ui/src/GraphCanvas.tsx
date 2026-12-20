@@ -115,6 +115,8 @@ function GraphCanvasInner({
   const { fitView, getViewport, getNodesBounds } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   const isMovingRef = useRef(false);
+  const activeMoveCountRef = useRef(0);
+  const moveEndTimerRef = useRef<number | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<RFNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<RFEdge>([]);
   const [fileCollapseOverrides, setFileCollapseOverrides] = useState<Record<string, boolean>>({});
@@ -444,14 +446,22 @@ function GraphCanvasInner({
     onPaneClick?.();
   }, [onPaneClick, clearSelectedEdge]);
 
+  useEffect(() => () => { if (moveEndTimerRef.current !== null) window.clearTimeout(moveEndTimerRef.current); }, []);
   const handleMoveStart = useCallback(() => {
+    if (moveEndTimerRef.current !== null) { window.clearTimeout(moveEndTimerRef.current); moveEndTimerRef.current = null; }
+    activeMoveCountRef.current += 1;
     isMovingRef.current = true;
     if (containerRef.current) containerRef.current.dataset.moving = "true";
   }, []);
-
   const handleMoveEnd = useCallback(() => {
-    isMovingRef.current = false;
-    if (containerRef.current) delete containerRef.current.dataset.moving;
+    activeMoveCountRef.current = Math.max(0, activeMoveCountRef.current - 1);
+    if (activeMoveCountRef.current !== 0) return;
+    if (moveEndTimerRef.current !== null) window.clearTimeout(moveEndTimerRef.current);
+    moveEndTimerRef.current = window.setTimeout(() => {
+      moveEndTimerRef.current = null;
+      isMovingRef.current = false;
+      if (containerRef.current) delete containerRef.current.dataset.moving;
+    }, 150);
   }, []);
 
   const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null;
@@ -493,6 +503,8 @@ function GraphCanvasInner({
         onPaneClick={handlePaneClick}
         onMoveStart={handleMoveStart}
         onMoveEnd={handleMoveEnd}
+        onNodeDragStart={handleMoveStart}
+        onNodeDragStop={handleMoveEnd}
         onlyRenderVisibleElements
         nodesDraggable
         nodesConnectable={false}

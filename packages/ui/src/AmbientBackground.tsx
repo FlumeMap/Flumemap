@@ -467,6 +467,8 @@ export function AmbientBackground({ enabled, preset = "signal-lattice", latticeC
 
     let animId = 0;
     let lastDraw = 0;
+    let pausedAt: number | null = null;
+    let totalPausedMs = 0;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -511,13 +513,19 @@ export function AmbientBackground({ enabled, preset = "signal-lattice", latticeC
     resize();
 
     const loop = (time: number) => {
-      if (pausedRef?.current || (!prefersReduced && time - lastDraw < FRAME_INTERVAL_MS)) {
+      if (pausedRef?.current) {
+        if (pausedAt === null) pausedAt = time;
         animId = requestAnimationFrame(loop);
         return;
       }
-      lastDraw = time;
-      renderFrame(time);
-
+      if (pausedAt !== null) { totalPausedMs += time - pausedAt; pausedAt = null; }
+      const effectiveTime = time - totalPausedMs;
+      if (!prefersReduced && effectiveTime - lastDraw < FRAME_INTERVAL_MS) {
+        animId = requestAnimationFrame(loop);
+        return;
+      }
+      lastDraw = effectiveTime;
+      renderFrame(effectiveTime);
       if (!prefersReduced) animId = requestAnimationFrame(loop);
     };
 
