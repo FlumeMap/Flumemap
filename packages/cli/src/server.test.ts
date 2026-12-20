@@ -27,9 +27,10 @@ export function buildGreeting(name: string): string {
 
   writeFileSync(
     join(dir, "src", "routes", "health.ts"),
-    `import { buildGreeting } from "../lib/greet.js";
+    `import express from "express";
+import { buildGreeting } from "../lib/greet.js";
 
-declare const app: { get: (path: string, handler: () => string) => void };
+const app = express();
 
 /** Handle GET /health requests. */
 export function handleHealth(): string {
