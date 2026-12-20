@@ -174,6 +174,54 @@ describe("buildGraph", () => {
     ]);
   });
 
+  it("excludes test directories, fixtures, setup, mocks, and suffixed test files unless includeTests is true", async () => {
+    const repo = createTempRepo({
+      "src/contest.ts": "export const contest = 1;",
+      "src/testing-helpers.ts": "export const testingHelpers = 1;",
+      "src/specification.ts": "export const specification = 1;",
+      "tests/api.ts": "export const t1 = 1;",
+      "src/test/helper.ts": "export const t2 = 1;",
+      "e2e/flow.ts": "export const t3 = 1;",
+      "src/__fixtures__/sample.ts": "export const t4 = 1;",
+      "src/__setup__/db.ts": "export const t5 = 1;",
+      "src/__mocks__/client.ts": "export const t6 = 1;",
+      "src/types.test-d.ts": "export const t7 = 1;",
+      "src/types.spec-d.ts": "export const t8 = 1;",
+      "src/helpers.test-utils.ts": "export const t9 = 1;",
+      "src/helpers.spec-helper.ts": "export const t10 = 1;",
+    });
+
+    const defaultGraph = await buildGraph(repo);
+    const defaultFiles = defaultGraph.nodes
+      .filter((n) => n.kind === "file")
+      .map((n) => n.id);
+    expect(defaultFiles).toEqual([
+      "file:src/contest.ts",
+      "file:src/specification.ts",
+      "file:src/testing-helpers.ts",
+    ]);
+
+    const withTestsGraph = await buildGraph(repo, { includeTests: true });
+    const withTestsFiles = withTestsGraph.nodes
+      .filter((n) => n.kind === "file")
+      .map((n) => n.id);
+    expect(withTestsFiles).toEqual([
+      "file:e2e/flow.ts",
+      "file:src/__fixtures__/sample.ts",
+      "file:src/__mocks__/client.ts",
+      "file:src/__setup__/db.ts",
+      "file:src/contest.ts",
+      "file:src/helpers.spec-helper.ts",
+      "file:src/helpers.test-utils.ts",
+      "file:src/specification.ts",
+      "file:src/test/helper.ts",
+      "file:src/testing-helpers.ts",
+      "file:src/types.spec-d.ts",
+      "file:src/types.test-d.ts",
+      "file:tests/api.ts",
+    ]);
+  });
+
   it("resolves tsconfig path aliases and records external, dynamic, and unresolvable imports", async () => {
     const repo = createTempRepo({
       "tsconfig.json": JSON.stringify({
