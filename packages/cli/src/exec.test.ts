@@ -65,9 +65,10 @@ console.log(fns.map((f) => f.id).join(","));`,
     const cwd = createFixtureRepo();
     writeFileSync(
       join(cwd, "src", "server.ts"),
-      `import { handleRequest } from "./app.js";
+      `import express from "express";
+import { handleRequest } from "./app.js";
 
-const app = { get: (_path: string, _fn: () => number) => {} };
+const app = express();
 app.get("/health", handleRequest);
 `,
       "utf8",

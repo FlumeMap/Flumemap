@@ -192,7 +192,7 @@ describe("buildGraph", () => {
         "export { z, svc, missing };",
       ].join("\n"),
       "src/domain/svc.ts": [
-        "const app = { get: (_p: string, _h: () => void) => {} };",
+        "const app = express();",
         'app.get("/health", () => {});',
         "export const svc = 1;",
       ].join("\n"),
@@ -217,6 +217,13 @@ describe("buildGraph", () => {
     });
 
     expect(graph.unresolved).toEqual([
+      {
+        kind: "call",
+        from: "file:src/domain/svc.ts",
+        codeSnippet: "express()",
+        reason: "dynamic",
+        line: 1,
+      },
       {
         kind: "import",
         from: "file:src/entry.ts",

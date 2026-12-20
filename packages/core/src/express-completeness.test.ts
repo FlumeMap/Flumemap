@@ -426,4 +426,76 @@ describe("Express route, mount & handler completeness", () => {
       },
     ]);
   });
+
+  it("does not misclassify HTTP client calls with slash-prefixed paths as Express Entry Points", async () => {
+    const repo = createTempRepo({
+      "src/client/upload.ts": [
+        'import { api } from "./httpClient.js";',
+        "export async function uploadFile(formData: unknown) {",
+        "  return api.post('/ai/files', formData);",
+        "}",
+        "export async function enableTfa(payload: unknown) {",
+        "  return api.post('/users/me/tfa/enable', payload);",
+        "}",
+        "export async function fetchMe(params: unknown) {",
+        "  return api.get('/users/me', params);",
+        "}",
+      ].join("\n"),
+      "src/client/httpClient.ts": [
+        "export const api = {",
+        "  post: (_url: string, _body: unknown) => Promise.resolve(),",
+        "  get: (_url: string, _params: unknown) => Promise.resolve(),",
+        "};",
+      ].join("\n"),
+      "src/app.ts": [
+        'import express from "express";',
+        'import { usersRouter } from "./routes/users.js";',
+        'import { chainedRouter } from "./routes/chained.js";',
+        "const app = express();",
+        'app.use("/users", usersRouter);',
+        'app.use("/account", chainedRouter);',
+        "export { app };",
+      ].join("\n"),
+      "src/routes/users.ts": [
+        'import { Router } from "express";',
+        "export const usersRouter = Router();",
+        "export function listUsers() {}",
+        'usersRouter.get("/", listUsers);',
+      ].join("\n"),
+      "src/routes/chained.ts": [
+        'import express from "express";',
+        "export const chainedRouter = express.Router();",
+        "export function getProfile() {}",
+        'chainedRouter.route("/profile").get(getProfile);',
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    const entryPoints = graph.nodes.filter((n) => n.kind === "entry_point");
+    expect(entryPoints.map((e) => e.id)).toEqual([
+      "entry:http:GET /account/profile",
+      "entry:http:GET /users",
+    ]);
+
+    expect(graph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:http:GET /account/profile",
+        to: "fn:src/routes/chained.ts#getProfile",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:GET /users",
+        to: "fn:src/routes/users.ts#listUsers",
+        order: 0,
+      },
+    ]);
+
+    const uploadFileNode = graph.nodes.find(
+      (n) => n.id === "file:src/client/upload.ts",
+    );
+    expect(uploadFileNode).toMatchObject({ kind: "file", role: "unknown" });
+  });
 });

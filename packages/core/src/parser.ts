@@ -445,9 +445,8 @@ export class OxcLanguageParser implements LanguageParser {
             typeof firstArg.value === "string" &&
             firstArg.value.startsWith("/");
 
-          if (isLiteralSlashPath || expressVars.has(routerVar)) {
+          if (expressVars.has(routerVar)) {
             hasRouteSignals = true;
-            expressVars.add(routerVar);
             const pathValue = isLiteralSlashPath
               ? (firstArg as { value: string }).value
               : methodName === "use" && node.arguments.length === 1
