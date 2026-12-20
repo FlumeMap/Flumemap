@@ -27,8 +27,7 @@ export function WorkspaceShell(props: VariantProps) {
     canGoBack,
     viewMode,
     depthCap,
-    ambientEnabled,
-    edgeAnimationMode,
+    canvasSettings,
     onSelectModule,
     onClearModuleFilter,
     onSelectEntryPoint,
@@ -39,8 +38,7 @@ export function WorkspaceShell(props: VariantProps) {
     onRoleFilterChange,
     onViewModeChange,
     onDepthCapChange,
-    onAmbientToggle,
-    onEdgeAnimationModeChange,
+    onCanvasSettingsChange,
   } = props;
 
   // TODO(settings): allow user to pick sidebar vs. floating navigator mode inside Settings
@@ -166,14 +164,12 @@ export function WorkspaceShell(props: VariantProps) {
         dataset={dataset}
         activeEntryPointId={activeEntryPointId}
         depthCap={depthCap}
-        ambientEnabled={ambientEnabled}
-        edgeAnimationMode={edgeAnimationMode}
+        canvasSettings={canvasSettings}
         onOpenNavigatorInsights={() => setNavigatorOpen(true)}
         onBackToArchitectureMap={handleBackToMap}
         onDepthCapChange={onDepthCapChange}
         onOpenPalette={() => setPaletteOpen(true)}
-        onAmbientToggle={onAmbientToggle}
-        onEdgeAnimationModeChange={onEdgeAnimationModeChange}
+        onCanvasSettingsChange={onCanvasSettingsChange}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -203,8 +199,7 @@ export function WorkspaceShell(props: VariantProps) {
             activeRoleFilter={activeRoleFilter}
             viewMode={viewMode}
             depthCap={depthCap}
-            ambientEnabled={ambientEnabled}
-            edgeAnimationMode={edgeAnimationMode}
+            canvasSettings={canvasSettings}
             ambientPreset={props.ambientPreset}
             latticeConfig={props.latticeConfig}
             onSelectModule={onSelectModule}

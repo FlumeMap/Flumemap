@@ -16,6 +16,18 @@ export type ViewMode = "plain" | "code";
 export type DatasetPreset = "standard" | "large";
 export type EdgeAnimationMode = "auto" | "always" | "off";
 
+export interface CanvasSettings {
+  ambientEnabled: boolean;
+  edgeAnimationMode: EdgeAnimationMode;
+  bundleOverflowEdges: boolean;
+}
+
+export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
+  ambientEnabled: true,
+  edgeAnimationMode: "auto",
+  bundleOverflowEdges: true,
+};
+
 export interface VariantProps {
   dataset: PrototypeDataset;
   datasetPreset: DatasetPreset;
@@ -30,8 +42,7 @@ export interface VariantProps {
   canGoBack: boolean;
   viewMode: ViewMode;
   depthCap: number;
-  ambientEnabled: boolean;
-  edgeAnimationMode: EdgeAnimationMode;
+  canvasSettings: CanvasSettings;
   ambientPreset?: AmbientPresetId;
   latticeConfig?: SignalLatticeConfig;
   onSelectModule: (moduleId: string) => void;
@@ -44,8 +55,7 @@ export interface VariantProps {
   onRoleFilterChange: (role: string | null) => void;
   onViewModeChange: (mode: ViewMode) => void;
   onDepthCapChange: (depth: number) => void;
-  onAmbientToggle: () => void;
-  onEdgeAnimationModeChange: (mode: EdgeAnimationMode) => void;
+  onCanvasSettingsChange: (patch: Partial<CanvasSettings>) => void;
   onDatasetPresetChange: (preset: DatasetPreset) => void;
 }
 

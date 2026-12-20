@@ -6,7 +6,13 @@ import {
   type OverviewResponse,
 } from "./api-dataset.js";
 import { applyFolderFolding } from "./folder-folding.js";
-import type { EdgeAnimationMode, IssueItem, VariantProps, ViewMode } from "./types.js";
+import {
+  DEFAULT_CANVAS_SETTINGS,
+  type CanvasSettings,
+  type IssueItem,
+  type VariantProps,
+  type ViewMode,
+} from "./types.js";
 import { WorkspaceShell } from "./WorkspaceShell.js";
 
 const DEFAULT_DEPTH_CAP = 8;
@@ -92,8 +98,12 @@ export function App() {
   const [activeRoleFilter, setActiveRoleFilter] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("plain");
   const [depthCap, setDepthCap] = useState<number>(initial.depthCap);
-  const [ambientEnabled, setAmbientEnabled] = useState<boolean>(true);
-  const [edgeAnimationMode, setEdgeAnimationMode] = useState<EdgeAnimationMode>("auto");
+  const [canvasSettings, setCanvasSettings] = useState<CanvasSettings>(
+    DEFAULT_CANVAS_SETTINGS,
+  );
+  const handleCanvasSettingsChange = useCallback((patch: Partial<CanvasSettings>) => {
+    setCanvasSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   const inFlightFlowsRef = useRef<Set<string>>(new Set());
 
@@ -323,8 +333,7 @@ export function App() {
     canGoBack: inspectorHistory.length > 0,
     viewMode,
     depthCap,
-    ambientEnabled,
-    edgeAnimationMode,
+    canvasSettings,
     onSelectModule: handleSelectModule,
     onClearModuleFilter: handleClearModuleFilter,
     onSelectEntryPoint: handleSelectEntryPoint,
@@ -335,8 +344,7 @@ export function App() {
     onRoleFilterChange: setActiveRoleFilter,
     onViewModeChange: setViewMode,
     onDepthCapChange: handleDepthCapChange,
-    onAmbientToggle: () => setAmbientEnabled((v) => !v),
-    onEdgeAnimationModeChange: setEdgeAnimationMode,
+    onCanvasSettingsChange: handleCanvasSettingsChange,
     onDatasetPresetChange: () => {},
   };
 

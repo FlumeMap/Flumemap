@@ -1,5 +1,6 @@
 import type { Edge as RFEdge } from "@xyflow/react";
 import type { TraceFlowEdgeVisualState } from "./edges/index.js";
+import { bundleOverflowEdges, type StyledEdgeEntry } from "./edges/overflow-bundle.js";
 import type { ArchEdgeData } from "./arch-layout-helpers.js";
 import { getFileIdForNode, getModuleIdForNode, projectFileEdges } from "./graph-queries.js";
 import { matchesRailFilter } from "./rail-taxonomy.js";
@@ -216,6 +217,7 @@ export function styleEdgesForFocus(params: {
   expandedModuleId?: string | null;
   expandedScrollWindow?: ExpandedScrollWindow | null;
   edgeAnimationMode?: EdgeAnimationMode;
+  bundleOverflowEdges?: boolean;
 }): RFEdge[] {
   const {
     edges,
@@ -232,6 +234,7 @@ export function styleEdgesForFocus(params: {
     expandedModuleId = null,
     expandedScrollWindow = null,
     edgeAnimationMode = "auto",
+    bundleOverflowEdges: enableOverflowBundling = true,
   } = params;
 
   const moduleMatchesRole = new Set<string>();
@@ -268,8 +271,7 @@ export function styleEdgesForFocus(params: {
   const hasContextMenu = contextMenuEdgeIds !== null && contextMenuEdgeIds.size >= 2;
   const anyEdgeFocus = hoveredEdgeId !== null || selectedEdgeId !== null || hasContextMenu;
 
-  let activeCount = 0;
-  const computed = edges.map((e) => {
+  const computed: StyledEdgeEntry[] = edges.map((e) => {
     const edgeData = e.data as ArchEdgeData | undefined;
     const isCycle = Boolean(edgeData?.isCycle);
     const isHandles = e.label === "handles";
@@ -319,7 +321,6 @@ export function styleEdgesForFocus(params: {
         !anyEdgeFocus && !archFocus.hasSelection && activeRoleFilter !== null && !matchesRole && !isCycle;
       const isDimmed = dimmedByEdge || dimmedByFocus || dimmedByRole;
       const isActive = isCycle || touchesFocus || isHovered || isSelected;
-      if (isActive) activeCount++;
 
       const anchored =
         expandedModuleId &&
@@ -374,7 +375,6 @@ export function styleEdgesForFocus(params: {
       dimmedByEdge ||
       (!anyEdgeFocus && activeRoleFilter !== null && !flowMatchesRole && !touchesSelected && !isCycle);
     const isActive = isCycle || touchesFlowFocus || isHovered || isSelected;
-    if (isActive) activeCount++;
 
     return {
       original: e,
@@ -404,9 +404,19 @@ export function styleEdgesForFocus(params: {
     };
   });
 
+  const { entries: finalEntries, bundled } =
+    !activeEntryPointId && enableOverflowBundling
+      ? bundleOverflowEdges(computed, hoveredEdgeId, selectedEdgeId)
+      : { entries: computed, bundled: false };
+
+  let activeCount = 0;
+  for (const item of finalEntries) {
+    if (item.visual.isActive) activeCount++;
+  }
+
   const bulkAnimate = activeCount <= MAX_ANIMATED_EDGES;
-  let changed = false;
-  const next = computed.map((item) => {
+  let changed = bundled;
+  const next = finalEntries.map((item) => {
     const { isActive, isHovered, isSelected } = item.visual;
     const isAnimated =
       edgeAnimationMode === "off"

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Search, Settings } from "lucide-react";
 import { MAX_ANIMATED_EDGES } from "./graph-highlight.js";
-import type { EdgeAnimationMode, PrototypeDataset } from "./types.js";
+import type { CanvasSettings, EdgeAnimationMode, PrototypeDataset } from "./types.js";
 
 const EDGE_ANIMATION_OPTIONS: ReadonlyArray<{ value: EdgeAnimationMode; label: string }> = [
   { value: "auto", label: "Auto" },
@@ -67,14 +67,12 @@ export interface HeaderBarProps {
   dataset: PrototypeDataset;
   activeEntryPointId: string | null;
   depthCap: number;
-  ambientEnabled: boolean;
-  edgeAnimationMode: EdgeAnimationMode;
+  canvasSettings: CanvasSettings;
   onOpenNavigatorInsights: () => void;
   onBackToArchitectureMap: () => void;
   onDepthCapChange: (depth: number) => void;
   onOpenPalette: () => void;
-  onAmbientToggle: () => void;
-  onEdgeAnimationModeChange: (mode: EdgeAnimationMode) => void;
+  onCanvasSettingsChange: (patch: Partial<CanvasSettings>) => void;
 }
 
 /**
@@ -84,15 +82,14 @@ export function HeaderBar({
   dataset,
   activeEntryPointId,
   depthCap,
-  ambientEnabled,
-  edgeAnimationMode,
+  canvasSettings,
   onOpenNavigatorInsights,
   onBackToArchitectureMap,
   onDepthCapChange,
   onOpenPalette,
-  onAmbientToggle,
-  onEdgeAnimationModeChange,
+  onCanvasSettingsChange,
 }: HeaderBarProps) {
+  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges } = canvasSettings;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -278,7 +275,7 @@ export function HeaderBar({
                 <button
                   type="button"
                   aria-pressed={ambientEnabled}
-                  onClick={onAmbientToggle}
+                  onClick={() => onCanvasSettingsChange({ ambientEnabled: !ambientEnabled })}
                   className={`inline-flex h-6 min-w-[44px] items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
                     ambientEnabled
                       ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
@@ -289,7 +286,7 @@ export function HeaderBar({
                 </button>
               </div>
 
-              <div className="pt-3">
+              <div className="py-3 border-b border-white/[0.08]">
                 <div className="mb-1.5 flex items-baseline justify-between gap-2">
                   <span className="font-sans text-xs text-zinc-200">Edge animations</span>
                   {edgeAnimationMode === "auto" && (
@@ -310,7 +307,7 @@ export function HeaderBar({
                         key={opt.value}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => onEdgeAnimationModeChange(opt.value)}
+                        onClick={() => onCanvasSettingsChange({ edgeAnimationMode: opt.value })}
                         className={`rounded px-1.5 py-1 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
                           active
                             ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
@@ -322,6 +319,24 @@ export function HeaderBar({
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-3">
+                <span className="font-sans text-xs text-zinc-200">Bundle overflow edges</span>
+                <button
+                  type="button"
+                  aria-pressed={bundleOverflowEdges}
+                  onClick={() =>
+                    onCanvasSettingsChange({ bundleOverflowEdges: !bundleOverflowEdges })
+                  }
+                  className={`inline-flex h-6 min-w-[44px] items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
+                    bundleOverflowEdges
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
+                  }`}
+                >
+                  {bundleOverflowEdges ? "On" : "Off"}
+                </button>
               </div>
             </div>
           )}

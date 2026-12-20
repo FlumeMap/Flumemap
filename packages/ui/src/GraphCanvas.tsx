@@ -48,7 +48,7 @@ import {
   type ExpandedScrollWindow,
 } from "./graph-highlight.js";
 import { updateNodesForFocus } from "./node-focus.js";
-import type { EdgeAnimationMode, IssueItem, PrototypeDataset, ViewMode } from "./types.js";
+import type { CanvasSettings, IssueItem, PrototypeDataset, ViewMode } from "./types.js";
 
 function setsEqual(a: Set<string>, b: Set<string>): boolean {
   if (a.size !== b.size) return false;
@@ -78,8 +78,7 @@ export interface GraphCanvasProps {
   activeRoleFilter: string | null;
   viewMode: ViewMode;
   depthCap: number;
-  ambientEnabled: boolean;
-  edgeAnimationMode?: EdgeAnimationMode;
+  canvasSettings: CanvasSettings;
   ambientPreset?: AmbientPresetId;
   latticeConfig?: SignalLatticeConfig;
   onSelectModule: (moduleId: string) => void;
@@ -102,8 +101,7 @@ function GraphCanvasInner({
   activeRoleFilter,
   viewMode,
   depthCap,
-  ambientEnabled,
-  edgeAnimationMode = "auto",
+  canvasSettings,
   ambientPreset = "signal-lattice",
   latticeConfig,
   onSelectModule,
@@ -113,6 +111,7 @@ function GraphCanvasInner({
   externalHoveredFileId = null,
   onHoverChange,
 }: GraphCanvasProps) {
+  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges } = canvasSettings;
   const { fitView, getViewport, getNodesBounds } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   const isMovingRef = useRef(false);
@@ -180,6 +179,14 @@ function GraphCanvasInner({
     closeContextMenu,
     handleCanvasContextMenu,
   } = useEdgeInteraction({ edgesRef });
+
+  // Clear edge selection/hover when overflow bundling toggles so stale bundle or raw IDs cannot linger.
+  const prevBundleOverflowRef = useRef(bundleOverflowEdges);
+  useEffect(() => {
+    if (prevBundleOverflowRef.current === bundleOverflowEdges) return;
+    prevBundleOverflowRef.current = bundleOverflowEdges;
+    resetEdgeInteraction();
+  }, [bundleOverflowEdges, resetEdgeInteraction]);
 
   const prevFitContextRef = useRef<{
     dataset: PrototypeDataset;
@@ -373,13 +380,15 @@ function GraphCanvasInner({
         expandedModuleId,
         expandedScrollWindow,
         edgeAnimationMode,
+        bundleOverflowEdges,
       }),
     );
   }, [
     dataset, activeModuleId, activeEntryPointId, expandedModuleId, expandedScrollWindow,
     selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId,
     hoveredEdgeId, selectedEdgeId, contextMenu,
-    highlightedNodeId, highlightedFileId, activeRoleFilter, edgeAnimationMode,
+    highlightedNodeId, highlightedFileId, activeRoleFilter,
+    edgeAnimationMode, bundleOverflowEdges,
     handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable,
   ]);
 

@@ -353,3 +353,191 @@ describe("styleEdgesForFocus animation cap", () => {
     }
   });
 });
+
+describe("overflow edge bundling in styleEdgesForFocus", () => {
+  it("bundles multiple edges sharing a :below:source: anchor pair with count label and merged files", () => {
+    const dataset = buildPrototypeDataset();
+    const modA = dataset.modules[0]!;
+    const modB = dataset.modules[1]!;
+    const fileA1 = `${modA.node.id}/below-1.ts`;
+    const fileA2 = `${modA.node.id}/below-2.ts`;
+    const fileA3 = `${modA.node.id}/below-3.ts`;
+    const fileB1 = `${modB.node.id}/target-1.ts`;
+    const fileB2 = `${modB.node.id}/target-2.ts`;
+
+    const edges: RFEdge[] = [
+      {
+        ...makeEdge("e-below-1", modA.node.id, modB.node.id, {
+          sourceHandleBase: fileA1,
+          targetHandleBase: fileB1,
+          sourceFile: fileA1,
+          targetFile: fileB1,
+          sourceFiles: [fileA1],
+          targetFiles: [fileB1],
+        }),
+        sourceHandle: `${modA.node.id}:below:source:right`,
+        targetHandle: `${modB.node.id}:target:left`,
+      },
+      {
+        ...makeEdge("e-below-2", modA.node.id, modB.node.id, {
+          sourceHandleBase: fileA2,
+          targetHandleBase: fileB1,
+          sourceFile: fileA2,
+          targetFile: fileB1,
+          sourceFiles: [fileA2, fileA3],
+          targetFiles: [fileB1, fileB2],
+        }),
+        sourceHandle: `${modA.node.id}:below:source:right`,
+        targetHandle: `${modB.node.id}:target:left`,
+      },
+    ];
+
+    const archFocus = computeArchFocusContext(dataset, null, null, null);
+    const styled = styleEdgesForFocus({
+      edges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+    });
+
+    expect(styled).toHaveLength(1);
+    const bundled = styled[0]!;
+    const expectedKey = `${modA.node.id}::${modA.node.id}:below:source:right::${modB.node.id}::${modB.node.id}:target:left`;
+    expect(bundled.id).toBe(`bundle:${expectedKey}`);
+    const data = bundled.data as ArchEdgeData & { label?: string; offset?: number };
+    expect(data.label).toBe("2");
+    expect(data.offset).toBe(0);
+    expect(data.sourceFiles).toEqual([fileA1, fileA2, fileA3]);
+    expect(data.targetFiles).toEqual([fileB1, fileB2]);
+  });
+
+  it("leaves a single overflow edge and normal visible file-to-file edges unbundled", () => {
+    const dataset = buildPrototypeDataset();
+    const modA = dataset.modules[0]!;
+    const modB = dataset.modules[1]!;
+    const fileAbove = modA.files[0]!.id;
+    const fileVis1 = modA.files[1]?.id ?? `${modA.node.id}/vis-1.ts`;
+    const fileVis2 = modA.files[2]?.id ?? `${modA.node.id}/vis-2.ts`;
+    const fileB1 = modB.files[0]!.id;
+
+    const edges: RFEdge[] = [
+      {
+        ...makeEdge("e-single-above", modA.node.id, modB.node.id, {
+          sourceHandleBase: fileAbove,
+          targetHandleBase: fileB1,
+          sourceFile: fileAbove,
+          targetFile: fileB1,
+        }),
+        sourceHandle: `${modA.node.id}:above:source:right`,
+        targetHandle: `${fileB1}:target:left`,
+        label: "custom",
+      },
+      // Two identical normal file-to-file handles: must NOT be bundled.
+      makeEdge("e-normal-1", modA.node.id, modB.node.id, {
+        sourceHandleBase: fileVis1,
+        targetHandleBase: fileB1,
+        sourceFile: fileVis1,
+        targetFile: fileB1,
+      }),
+      {
+        ...makeEdge("e-normal-2", modA.node.id, modB.node.id, {
+          sourceHandleBase: fileVis2,
+          targetHandleBase: fileB1,
+          sourceFile: fileVis2,
+          targetFile: fileB1,
+        }),
+        sourceHandle: `${fileVis1}:source:right`,
+        targetHandle: `${fileB1}:target:left`,
+      },
+    ];
+
+    const archFocus = computeArchFocusContext(dataset, null, null, null);
+    const styled = styleEdgesForFocus({
+      edges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+    });
+
+    expect(styled.map((e) => e.id)).toEqual(["e-single-above", "e-normal-1", "e-normal-2"]);
+    expect((styled[0]?.data as { label?: string } | undefined)?.label).toBe("custom");
+  });
+
+  it("combines active/cycle/dimmed flags and applies MAX_ANIMATED_EDGES after bundling", () => {
+    const dataset = buildPrototypeDataset();
+    const modA = dataset.modules[0]!;
+    const modB = dataset.modules[1]!;
+    const fileB1 = modB.files[0]!.id;
+    const fileSelected = modA.files[0]!.id;
+    const fileOther = `${modA.node.id}/other.ts`;
+
+    // Two overflow edges sharing handles: one is cycle + matches selection, one would be dimmed.
+    const count = MAX_ANIMATED_EDGES + 10;
+    const edges: RFEdge[] = Array.from({ length: count }, (_, i) => ({
+      ...makeEdge(`e-ov-${i}`, modA.node.id, modB.node.id, {
+        sourceHandleBase: i === 0 ? fileSelected : fileOther,
+        targetHandleBase: fileB1,
+        sourceFile: i === 0 ? fileSelected : `${fileOther}-${i}`,
+        targetFile: fileB1,
+        isCycle: i === 1,
+      }),
+      sourceHandle: `${modA.node.id}:below:source:right`,
+      targetHandle: `${modB.node.id}:below:target:left`,
+    }));
+
+    const archFocus = computeArchFocusContext(dataset, null, fileSelected, null);
+    const styled = styleEdgesForFocus({
+      edges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus,
+      selectedNodeId: fileSelected,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+      edgeAnimationMode: "auto",
+    });
+
+    expect(styled).toHaveLength(1);
+    const bundled = styled[0]!;
+    const data = bundled.data as ArchEdgeData & {
+      label?: string;
+      visual?: TraceFlowEdgeVisualState;
+    };
+    expect(data.label).toBe(String(count));
+    expect(data.visual?.isCycle).toBe(true);
+    expect(data.visual?.isOutbound).toBe(true);
+    expect(data.visual?.isActive).toBe(true);
+    expect(data.visual?.isDimmed).toBe(false);
+    // Bundled count is 1 (<= MAX_ANIMATED_EDGES), so auto mode animates it.
+    expect(bundled.animated).toBe(true);
+    expect(data.visual?.isAnimated).toBe(true);
+
+    // Direct hover on the bundle ID keeps it highlighted and un-dimmed.
+    const hoveredStyled = styleEdgesForFocus({
+      edges,
+      dataset,
+      activeEntryPointId: null,
+      archFocus: computeArchFocusContext(dataset, null, null, null),
+      selectedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      hoveredEdgeId: bundled.id,
+      activeRoleFilter: null,
+    });
+    const hoveredVisual = (
+      hoveredStyled[0]?.data as { visual?: TraceFlowEdgeVisualState } | undefined
+    )?.visual;
+    expect(hoveredVisual?.isHovered).toBe(true);
+    expect(hoveredVisual?.isActive).toBe(true);
+    expect(hoveredVisual?.isDimmed).toBe(false);
+  });
+});
