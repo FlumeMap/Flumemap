@@ -39,15 +39,19 @@ function matchesTsconfigPathAlias(
   return false;
 }
 
+function isWorkspaceSpec(spec: string): boolean {
+  return spec.startsWith("workspace:");
+}
+
 /**
  * Create a cached classifier for unresolved import specifiers that checks
  * `package.json` dependency fields and `tsconfig.json` path aliases up to `rootAbs`.
  */
 export function createImportReasonClassifier(rootAbs: string) {
-  const pkgDepsCache = new Map<string, Set<string> | null>();
+  const pkgDepsCache = new Map<string, Map<string, string> | null>();
   const tsconfigPathsCache = new Map<string, string[]>();
 
-  const readPkgDeps = (dir: string): Set<string> | null => {
+  const readPkgDeps = (dir: string): Map<string, string> | null => {
     const cached = pkgDepsCache.get(dir);
     if (cached !== undefined) {
       return cached;
@@ -64,12 +68,14 @@ export function createImportReasonClassifier(rootAbs: string) {
         return null;
       }
       const record = parsed as Record<string, unknown>;
-      const deps = new Set<string>();
+      const deps = new Map<string, string>();
       for (const field of DEP_FIELDS) {
         const section = record[field];
         if (typeof section === "object" && section !== null) {
-          for (const key of Object.keys(section)) {
-            deps.add(key);
+          for (const [key, value] of Object.entries(section)) {
+            if (!deps.has(key) || isWorkspaceSpec(String(value))) {
+              deps.set(key, typeof value === "string" ? value : "");
+            }
           }
         }
       }
@@ -143,6 +149,7 @@ export function createImportReasonClassifier(rootAbs: string) {
     const pkgName = extractPackageName(specifier);
     let foundAnyPkg = false;
     let declaredInPkg = false;
+    let declaredAsWorkspace = false;
     let dir = dirname(importingAbsPath);
 
     while (true) {
@@ -153,8 +160,12 @@ export function createImportReasonClassifier(rootAbs: string) {
       const deps = readPkgDeps(dir);
       if (deps !== null) {
         foundAnyPkg = true;
-        if (deps.has(pkgName)) {
+        const spec = deps.get(pkgName);
+        if (spec !== undefined) {
           declaredInPkg = true;
+          if (isWorkspaceSpec(spec)) {
+            declaredAsWorkspace = true;
+          }
         }
       }
       if (dir === rootAbs) {
@@ -170,6 +181,9 @@ export function createImportReasonClassifier(rootAbs: string) {
     // Fall back to external for standalone script folders without any package.json.
     if (!foundAnyPkg) {
       return "external";
+    }
+    if (declaredAsWorkspace) {
+      return "unresolvable";
     }
     return declaredInPkg ? "external" : "unresolvable";
   };
