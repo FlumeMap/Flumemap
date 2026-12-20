@@ -1,8 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/final-horizontal-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/final-horizontal.svg" />
-  <img alt="TraceFlow" src="docs/assets/final-horizontal.svg" width="320" />
-</picture>
+<img alt="TraceFlow" src="docs/assets/final-horizontal-adaptive.svg" width="320" />
 
 # TraceFlow *(working title)*
 
