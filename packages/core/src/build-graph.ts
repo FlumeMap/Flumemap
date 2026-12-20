@@ -12,6 +12,7 @@ import { linkCallEdges } from "./call-linker.js";
 import { linkExpressRoutes } from "./express-linker.js";
 import type { LinkableFileRecord } from "./symbol-linker.js";
 import { createImportReasonClassifier } from "./import-reason.js";
+import { createWorkspaceResolver } from "./workspace-resolver.js";
 import {
   OxcLanguageParser,
   type LanguageParser,
@@ -279,6 +280,7 @@ export async function buildGraph(
   let totalImports = 0;
   let resolvedImports = 0;
   const classifyUnresolvedImportReason = createImportReasonClassifier(rootAbs);
+  const workspaceResolver = createWorkspaceResolver(rootAbs);
 
   for (const record of fileRecords.values()) {
     const { absPath, fileId, fragment, resolvedImportTargets } = record;
@@ -296,7 +298,9 @@ export async function buildGraph(
       }
 
       const res = resolver.resolveFileSync(absPath, imp.specifier);
-      const targetRel = res.path ? absToRel.get(res.path) : undefined;
+      const targetRel =
+        (res.path ? absToRel.get(res.path) : undefined) ??
+        workspaceResolver.resolveImport(imp.specifier, absToRel);
       if (targetRel) {
         resolvedImports++;
         resolvedImportTargets.set(imp.specifier, {
