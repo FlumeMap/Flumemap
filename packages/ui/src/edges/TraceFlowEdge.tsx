@@ -171,7 +171,7 @@ export function TraceFlowEdge({
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
               opacity,
             }}
-            className={`pointer-events-none rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums transition-colors duration-150 ${
+            className={`tf-lod-edge-label pointer-events-none rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums transition-colors duration-150 ${
               visual?.isHovered || visual?.isSelected
                 ? visual?.isCycle || visual?.isOutbound || isReverseUnfocused
                   ? "border-amber-400/50 bg-[#14110b] text-amber-300"

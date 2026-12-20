@@ -48,6 +48,7 @@ import {
   type ExpandedScrollWindow,
 } from "./graph-highlight.js";
 import { updateNodesForFocus } from "./node-focus.js";
+import { ZoomLodController } from "./ZoomLodController.js";
 import type { CanvasSettings, IssueItem, PrototypeDataset, ViewMode } from "./types.js";
 
 function setsEqual(a: Set<string>, b: Set<string>): boolean {
@@ -514,6 +515,7 @@ function GraphCanvasInner({
         maxZoom={1.75}
         proOptions={{ hideAttribution: true }}
       >
+        <ZoomLodController containerRef={containerRef} enabled={canvasSettings.zoomLodEnabled} />
         {!ambientEnabled && (
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="rgba(255,255,255,0.12)" />
         )}

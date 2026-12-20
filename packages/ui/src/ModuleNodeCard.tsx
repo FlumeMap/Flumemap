@@ -204,7 +204,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             {module.cycleCount > 0 && (
               <span
                 title="Contains cycle"
-                className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-amber-300"
+                className="tf-lod-detail inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-amber-300"
               >
                 <RefreshCw className="h-2.5 w-2.5" />
                 {module.cycleCount}
@@ -213,7 +213,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             {module.unresolvedCount > 0 && (
               <span
                 title="Unresolved references"
-                className="inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-rose-300"
+                className="tf-lod-detail inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-rose-300"
               >
                 <AlertTriangle className="h-2.5 w-2.5" />
                 {module.unresolvedCount}
@@ -235,13 +235,13 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           </div>
         </div>
 
-        <div className="mt-1.5 flex h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]">
+        <div className="tf-lod-detail mt-1.5 flex h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]">
           {roleSegments.map((seg) => (
             <span key={seg.role} style={{ width: `${seg.pct}%` }} className={`h-full ${seg.color}`} />
           ))}
         </div>
 
-        <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
+        <div className="tf-lod-detail mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
           <span>{module.files.length} files</span>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-0.5 text-emerald-400" title="Inbound imports">
@@ -285,8 +285,8 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           >
             <HiddenHandle id={`${module.node.id}:above:target:left`} type="target" position={Position.Left} />
             <HiddenHandle id={`${module.node.id}:above:source:left`} type="source" position={Position.Left} />
-            <ChevronUp className="h-3 w-3" />
-            <span>
+            <ChevronUp className="tf-lod-detail h-3 w-3" />
+            <span className="tf-lod-detail">
               {aboveCount} {aboveCount === 1 ? "file" : "files"} above
             </span>
             <HiddenHandle id={`${module.node.id}:above:target:right`} type="target" position={Position.Right} />
@@ -326,14 +326,14 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             >
               <HiddenHandle id={`${file.id}:target:left`} type="target" position={Position.Left} />
               <HiddenHandle id={`${file.id}:source:left`} type="source" position={Position.Left} />
-              <span className="flex min-w-0 items-center gap-2">
+              <span className="tf-lod-detail flex min-w-0 items-center gap-2">
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
                 <span className={`truncate ${fileSelected || fileHovered ? "text-emerald-200" : "text-zinc-200"}`}>
                   {fileName}
                 </span>
               </span>
               <span
-                className={`flex shrink-0 items-center gap-2 font-mono text-[0.6875rem] tabular-nums transition-opacity duration-150 ${
+                className={`tf-lod-detail flex shrink-0 items-center gap-2 font-mono text-[0.6875rem] tabular-nums transition-opacity duration-150 ${
                   showIo ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                 }`}
               >
@@ -348,7 +348,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
         })}
 
         {!isExpanded && hasHiddenFiles && (
-          <div className="flex h-6 items-center justify-between bg-white/[0.015] px-3 font-mono text-[0.6875rem] tabular-nums text-zinc-500">
+          <div className="tf-lod-detail flex h-6 items-center justify-between bg-white/[0.015] px-3 font-mono text-[0.6875rem] tabular-nums text-zinc-500">
             <span>+{module.files.length - 6} more files</span>
             <span className="text-zinc-600">expand</span>
           </div>
@@ -370,8 +370,8 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           >
             <HiddenHandle id={`${module.node.id}:below:target:left`} type="target" position={Position.Left} />
             <HiddenHandle id={`${module.node.id}:below:source:left`} type="source" position={Position.Left} />
-            <ChevronDown className="h-3 w-3" />
-            <span>
+            <ChevronDown className="tf-lod-detail h-3 w-3" />
+            <span className="tf-lod-detail">
               {belowCount} {belowCount === 1 ? "file" : "files"} below
             </span>
             <HiddenHandle id={`${module.node.id}:below:target:right`} type="target" position={Position.Right} />

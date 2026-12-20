@@ -118,6 +118,15 @@
   animation-play-state: paused;
 }
 
+/* Semantic zoom (LOD): hide unreadable micro-details while keeping layout geometry & handles intact */
+[data-lod="low"] .tf-lod-edge-label {
+  display: none;
+}
+
+[data-lod="low"] .tf-lod-detail {
+  visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tf-edge-animated {
     animation: none;

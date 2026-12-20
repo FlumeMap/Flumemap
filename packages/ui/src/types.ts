@@ -20,12 +20,14 @@ export interface CanvasSettings {
   ambientEnabled: boolean;
   edgeAnimationMode: EdgeAnimationMode;
   bundleOverflowEdges: boolean;
+  zoomLodEnabled: boolean;
 }
 
 export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
   ambientEnabled: true,
   edgeAnimationMode: "auto",
   bundleOverflowEdges: true,
+  zoomLodEnabled: true,
 };
 
 export interface VariantProps {
