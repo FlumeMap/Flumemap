@@ -40,7 +40,9 @@ export function computeImportResolutionSummary(
     else if (ref.reason === "unresolvable") unresolvableImports += 1;
   }
   const internalTotal = Math.max(resolvedImports, totalImports - externalImports);
-  const internalPct = Math.round((resolvedImports / Math.max(1, internalTotal)) * 100);
+  const roundedPct = Math.round((resolvedImports / Math.max(1, internalTotal)) * 1000) / 10;
+  // Avoid displaying 100% when unresolved internal imports remain (e.g., 6999/7000 -> 99.9%).
+  const internalPct = resolvedImports < internalTotal ? Math.min(99.9, roundedPct) : roundedPct;
   const hasInternalWarning = resolvedImports < internalTotal || unresolvableImports > 0;
   return {
     resolvedImports,

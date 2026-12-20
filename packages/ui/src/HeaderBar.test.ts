@@ -73,7 +73,7 @@ describe("computeImportResolutionSummary", () => {
       externalImports: 36,
       unresolvableImports: 1,
       internalTotal: 29,
-      internalPct: 97,
+      internalPct: 96.6,
       hasInternalWarning: true,
     });
   });
@@ -107,5 +107,27 @@ describe("computeImportResolutionSummary", () => {
       internalPct: 100,
       hasInternalWarning: false,
     });
+  });
+
+  it("formats internalPct to one decimal place and caps at 99.9 when unresolved internal imports remain", () => {
+    const dataset = makeDataset(6880, 9150, [
+      ...makeUnresolved(2249, "external"),
+      ...makeUnresolved(12, "unresolvable"),
+      ...makeUnresolved(9, "dynamic"),
+    ]);
+    const summary = computeImportResolutionSummary(dataset);
+
+    expect(summary).toEqual({
+      resolvedImports: 6880,
+      totalImports: 9150,
+      externalImports: 2249,
+      unresolvableImports: 12,
+      internalTotal: 6901,
+      internalPct: 99.7,
+      hasInternalWarning: true,
+    });
+
+    const nearlyComplete = makeDataset(9999, 10000, makeUnresolved(1, "unresolvable"));
+    expect(computeImportResolutionSummary(nearlyComplete).internalPct).toBe(99.9);
   });
 });
