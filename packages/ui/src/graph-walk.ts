@@ -1,5 +1,5 @@
 import type { Edge, FileNode, FunctionNode } from "@traceflow/core/schema";
-import { getFileIdForNode } from "./arch-layout-helpers.js";
+import { getFileIdForNode, projectFileEdges } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 
 export type WalkDirection = "inbound" | "outbound";
@@ -85,11 +85,10 @@ export function walkFileGraph({
   }
 
   const adj = new Map<string, Map<string, AggregatedFileEdge>>();
-  for (const edge of dataset.graph.edges) {
-    const fromFile = getFileIdForNode(dataset.allNodesById, edge.from);
-    const toFile = getFileIdForNode(dataset.allNodesById, edge.to);
-    if (!fromFile || !toFile || fromFile === toFile) continue;
-
+  for (const { edge, fromFileId: fromFile, toFileId: toFile } of projectFileEdges(
+    dataset.allNodesById,
+    dataset.graph.edges,
+  )) {
     const source = direction === "outbound" ? fromFile : toFile;
     const target = direction === "outbound" ? toFile : fromFile;
 
@@ -179,11 +178,10 @@ export function getModuleImportStats(
   let externalInboundCount = 0;
   let internalImportCount = 0;
 
-  for (const edge of dataset.graph.edges) {
-    const fromFile = getFileIdForNode(dataset.allNodesById, edge.from);
-    const toFile = getFileIdForNode(dataset.allNodesById, edge.to);
-    if (!fromFile || !toFile || fromFile === toFile) continue;
-
+  for (const { fromFileId: fromFile, toFileId: toFile } of projectFileEdges(
+    dataset.allNodesById,
+    dataset.graph.edges,
+  )) {
     const fromIn = modFiles.has(fromFile);
     const toIn = modFiles.has(toFile);
     if (fromIn && toIn) {

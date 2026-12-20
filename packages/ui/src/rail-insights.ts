@@ -1,5 +1,5 @@
 import type { FileNode, FunctionNode } from "@traceflow/core/schema";
-import { findFileCycles, getFileIdForNode } from "./graph-queries.js";
+import { findFileCycles, getFileIdForNode, projectFileEdges } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 
 export type InsightSignalKind =
@@ -92,19 +92,22 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
     }
   }
 
+  const fileEdges: typeof dataset.graph.edges = [];
   for (const edge of dataset.graph.edges) {
-    const fromNode = dataset.allNodesById[edge.from];
-    const fromFile = resolveFileId(dataset, edge.from);
-    const toFile = resolveFileId(dataset, edge.to);
-
-    if (fromNode?.kind === "entry_point") {
+    if (dataset.allNodesById[edge.from]?.kind === "entry_point") {
+      const toFile = resolveFileId(dataset, edge.to);
       if (toFile) entryLinkedFiles.add(toFile);
-      continue;
+    } else {
+      fileEdges.push(edge);
     }
-    if (fromFile && toFile && fromFile !== toFile) {
-      inboundImporters.get(toFile)?.add(fromFile);
-      fileAdj.get(fromFile)?.add(toFile);
-    }
+  }
+
+  for (const { fromFileId: fromFile, toFileId: toFile } of projectFileEdges(
+    dataset.allNodesById,
+    fileEdges,
+  )) {
+    inboundImporters.get(toFile)?.add(fromFile);
+    fileAdj.get(fromFile)?.add(toFile);
   }
 
   // 1. Import cycles (from file-level SCCs + issue cycle entries)

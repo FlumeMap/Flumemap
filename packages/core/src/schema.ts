@@ -459,3 +459,33 @@ export interface FlowResponse {
   edges: Edge[];
   unresolved: UnresolvedReference[];
 }
+
+/** Return the relative file path encoded in a `file:` or `fn:` Node ID, or `null`. */
+export function extractRelPathFromNodeId(nodeId: string): string | null {
+  if (nodeId.startsWith("file:")) {
+    const rel = nodeId.slice("file:".length);
+    return rel.length > 0 ? rel : null;
+  }
+  if (nodeId.startsWith("fn:")) {
+    const rest = nodeId.slice("fn:".length);
+    const hashIdx = rest.indexOf("#");
+    const rel = hashIdx >= 0 ? rest.slice(0, hashIdx) : rest;
+    return rel.length > 0 ? rel : null;
+  }
+  return null;
+}
+
+/** Return the owning `file:<relPath>` Node ID for a `file:` or `fn:` Node ID, or `null`. */
+export function extractFileIdFromNodeId(nodeId: string): `file:${string}` | null {
+  const rel = extractRelPathFromNodeId(nodeId);
+  return rel ? `file:${rel}` : null;
+}
+
+/** Return the symbol suffix after `#` in a `fn:` Node ID, or `null` when absent. */
+export function extractSymbolFromNodeId(nodeId: string): string | null {
+  if (!nodeId.startsWith("fn:")) return null;
+  const hashIdx = nodeId.indexOf("#");
+  if (hashIdx < 0) return null;
+  const sym = nodeId.slice(hashIdx + 1);
+  return sym.length > 0 ? sym : null;
+}

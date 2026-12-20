@@ -1,5 +1,7 @@
 import {
   compareAscii,
+  extractFileIdFromNodeId,
+  extractSymbolFromNodeId,
   type Edge,
   type EdgeKind,
   type EntriesResponse,
@@ -35,22 +37,8 @@ function parseEntryMethodAndPath(tag: string, label: string): { method: string; 
   };
 }
 
-function extractFileIdFromNodeId(nodeId: string): string {
-  if (nodeId.startsWith("file:")) return nodeId;
-  if (nodeId.startsWith("fn:")) {
-    const hashIdx = nodeId.indexOf("#");
-    const rel = hashIdx >= 0 ? nodeId.slice(3, hashIdx) : nodeId.slice(3);
-    return `file:${rel}`;
-  }
-  return "";
-}
-
 function unresolvedKey(ref: UnresolvedReference): string {
   return `${ref.kind}:${ref.from}:${ref.line ?? 0}:${ref.codeSnippet}`;
-}
-
-function symbolName(id: string): string {
-  return id.includes("#") ? id.split("#")[1]! : id;
 }
 
 function buildDeterministicFallback(
@@ -154,7 +142,7 @@ export function buildDatasetFromApi(
       if (node.kind !== "function") continue;
       const parentFile = node.parentId ? fileById.get(node.parentId) : undefined;
       const role = parentFile?.role ?? "service";
-      const name = symbolName(node.id);
+      const name = extractSymbolFromNodeId(node.id) ?? node.id;
       if (!functionMeta[node.id]) {
         functionMeta[node.id] = {
           name,
@@ -188,12 +176,12 @@ export function buildDatasetFromApi(
           ? fnNode.parentId
           : fnNode?.kind === "entry_point" && fnNode.parentId
             ? fnNode.parentId
-            : extractFileIdFromNodeId(ref.from);
+            : (extractFileIdFromNodeId(ref.from) ?? "");
     const fileNode = fileId ? fileById.get(fileId) : undefined;
     const moduleId = fileNode?.parentId ?? "module:root";
-    const shortFrom = ref.from.includes("#")
-      ? ref.from.split("#")[1]!
-      : ref.from.replace(/^(file|entry):/, "");
+    const shortFrom =
+      extractSymbolFromNodeId(ref.from) ??
+      ref.from.replace(/^(file|entry):/, "");
     issues.push({
       id: `unresolved-${idx}`,
       kind: "unresolved",
@@ -211,11 +199,11 @@ export function buildDatasetFromApi(
   allCycles.forEach((cyclePath, idx) => {
     if (cyclePath.length === 0) return;
     const firstId = cyclePath[0]!;
-    const fileId = extractFileIdFromNodeId(firstId);
+    const fileId = extractFileIdFromNodeId(firstId) ?? "";
     const fileNode = fileId ? fileById.get(fileId) : undefined;
     const moduleId = fileNode?.parentId ?? "module:root";
-    const shortNames = cyclePath.map((id) =>
-      id.includes("#") ? id.split("#")[1]! : id.replace(/^(file|module):/, ""),
+    const shortNames = cyclePath.map(
+      (id) => extractSymbolFromNodeId(id) ?? id.replace(/^(file|module):/, ""),
     );
     issues.push({
       id: `cycle-${idx}`,

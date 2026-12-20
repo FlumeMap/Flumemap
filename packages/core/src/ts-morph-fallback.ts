@@ -2,24 +2,12 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { LinkableFileRecord } from "./symbol-linker.js";
 import { normalizeSignatureText } from "./parser-metadata.js";
-import type {
-  Edge,
-  FunctionNode,
-  NodeId,
-  UnresolvedReference,
+import {
+  extractRelPathFromNodeId,
+  type Edge,
+  type FunctionNode,
+  type UnresolvedReference,
 } from "./schema.js";
-
-function extractRelPathFromNodeId(nodeId: NodeId): string | null {
-  if (nodeId.startsWith("file:")) {
-    return nodeId.slice("file:".length);
-  }
-  if (nodeId.startsWith("fn:")) {
-    const rest = nodeId.slice("fn:".length);
-    const hashIdx = rest.indexOf("#");
-    return hashIdx > 0 ? rest.slice(0, hashIdx) : null;
-  }
-  return null;
-}
 
 function matchFnIdInRecord(
   record: LinkableFileRecord,

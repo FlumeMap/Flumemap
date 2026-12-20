@@ -6,9 +6,8 @@ import {
   GitFork,
   Terminal,
 } from "lucide-react";
-import type { FileNode, FunctionNode, Node as GraphNode } from "@traceflow/core/schema";
-import { getFileIdForNode } from "../arch-layout-helpers.js";
-import { computeBlastRadius } from "../graph-queries.js";
+import { extractSymbolFromNodeId, type FileNode, type FunctionNode, type Node as GraphNode } from "@traceflow/core/schema";
+import { computeBlastRadius, projectFileEdges } from "../graph-queries.js";
 import {
   getFileExtensionLabel,
   getFileLocEstimate,
@@ -91,13 +90,13 @@ export function FileInspector({
     .filter((n): n is FunctionNode => n.kind === "function" && n.parentId === fileNode.id)
     .sort((a, b) => (a.startLine ?? 0) - (b.startLine ?? 0));
   const calledSymbolsByPair = new Map<string, string[]>();
-  for (const edge of dataset.graph.edges) {
-    if (edge.kind !== "calls") continue;
-    const fromFile = getFileIdForNode(dataset.allNodesById, edge.from);
-    const toFile = getFileIdForNode(dataset.allNodesById, edge.to);
-    if (!fromFile || !toFile || fromFile === toFile) continue;
+  for (const { edge, fromFileId: fromFile, toFileId: toFile } of projectFileEdges(
+    dataset.allNodesById,
+    dataset.graph.edges,
+    { kind: "calls" },
+  )) {
     if (fromFile !== fileNode.id && toFile !== fileNode.id) continue;
-    const sym = dataset.functionMeta[edge.to]?.name ?? edge.to.split("#")[1];
+    const sym = dataset.functionMeta[edge.to]?.name ?? extractSymbolFromNodeId(edge.to);
     if (!sym) continue;
     const key = `${fromFile}->${toFile}`;
     const list = calledSymbolsByPair.get(key) ?? [];

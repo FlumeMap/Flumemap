@@ -1,5 +1,5 @@
 import { BUILT_IN_FILE_ROLES, type FileNode } from "@traceflow/core/schema";
-import { getFileIdForNode } from "../arch-layout-helpers.js";
+import { getFileIdForNode } from "../graph-queries.js";
 import type { ModuleSummary, PrototypeDataset } from "../types.js";
 
 export type ReviewStatus = "unreviewed" | "reviewed" | "flagged";

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   BUILT_IN_FILE_ROLES,
   SCHEMA_VERSION,
+  extractFileIdFromNodeId,
+  extractRelPathFromNodeId,
+  extractSymbolFromNodeId,
   parseGraph,
   safeParseGraph,
   type Graph,
@@ -324,5 +327,24 @@ describe("@traceflow/core/schema", () => {
       },
     });
     expect(badSkipped.success).toBe(false);
+  });
+
+  it("parses rel paths, owning file IDs, and symbols from Node IDs", () => {
+    expect(extractRelPathFromNodeId("file:src/a.ts")).toBe("src/a.ts");
+    expect(extractRelPathFromNodeId("fn:src/a.ts#run")).toBe("src/a.ts");
+    expect(extractRelPathFromNodeId("fn:src/a.ts")).toBe("src/a.ts");
+    expect(extractRelPathFromNodeId("fn:#run")).toBeNull();
+    expect(extractRelPathFromNodeId("file:")).toBeNull();
+    expect(extractRelPathFromNodeId("module:src")).toBeNull();
+
+    expect(extractFileIdFromNodeId("file:src/a.ts")).toBe("file:src/a.ts");
+    expect(extractFileIdFromNodeId("fn:src/a.ts#run")).toBe("file:src/a.ts");
+    expect(extractFileIdFromNodeId("fn:src/a.ts")).toBe("file:src/a.ts");
+    expect(extractFileIdFromNodeId("entry:http:GET /")).toBeNull();
+
+    expect(extractSymbolFromNodeId("fn:src/a.ts#run")).toBe("run");
+    expect(extractSymbolFromNodeId("fn:src/a.ts#")).toBeNull();
+    expect(extractSymbolFromNodeId("fn:src/a.ts")).toBeNull();
+    expect(extractSymbolFromNodeId("file:src/a.ts#ignored")).toBeNull();
   });
 });

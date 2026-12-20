@@ -1,7 +1,7 @@
 import type { Edge as RFEdge } from "@xyflow/react";
 import type { TraceFlowEdgeVisualState } from "./edges/index.js";
-import { getFileIdForNode, type ArchEdgeData } from "./arch-layout-helpers.js";
-import { getModuleIdForNode } from "./graph-queries.js";
+import type { ArchEdgeData } from "./arch-layout-helpers.js";
+import { getFileIdForNode, getModuleIdForNode, projectFileEdges } from "./graph-queries.js";
 import { matchesRailFilter } from "./rail-taxonomy.js";
 import type { PrototypeDataset } from "./types.js";
 
@@ -23,27 +23,15 @@ export function computeArchFocusContext(
     getModuleIdForNode(dataset.allNodesById, nodeId) ?? null;
 
   const connectedModules = new Set<string>();
-  const resolveFileId = (nodeId: string | null): string | null => {
-    if (!nodeId) return null;
-    const fromLookup = getFileIdForNode(dataset.allNodesById, nodeId);
-    if (fromLookup) return fromLookup;
-    // Before a Flow is fetched on Overview, fn: nodes may not exist in allNodesById yet.
-    if (nodeId.startsWith("fn:")) {
-      const hashIdx = nodeId.indexOf("#");
-      const fileId = `file:${hashIdx >= 0 ? nodeId.slice(3, hashIdx) : nodeId.slice(3)}`;
-      return dataset.allNodesById[fileId]?.kind === "file" ? fileId : null;
-    }
-    return null;
-  };
-  const selectedFileId = resolveFileId(selectedNodeId);
+  const selectedFileId = getFileIdForNode(dataset.allNodesById, selectedNodeId) ?? null;
 
   if (selectedFileId) {
     const ownerMod = getModuleId(selectedFileId);
     if (ownerMod) connectedModules.add(ownerMod);
-    for (const edge of dataset.graph.edges) {
-      const fromFile = getFileIdForNode(dataset.allNodesById, edge.from);
-      const toFile = getFileIdForNode(dataset.allNodesById, edge.to);
-      if (!fromFile || !toFile) continue;
+    for (const { fromFileId: fromFile, toFileId: toFile } of projectFileEdges(
+      dataset.allNodesById,
+      dataset.graph.edges,
+    )) {
       if (fromFile === selectedFileId) {
         const toMod = dataset.allNodesById[toFile]?.parentId;
         if (toMod) connectedModules.add(toMod);

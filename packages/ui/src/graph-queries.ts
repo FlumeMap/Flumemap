@@ -2,7 +2,7 @@ import {
   findStronglyConnectedComponents,
   getBlastRadius,
 } from "@traceflow/core/graph-math";
-import type { Node } from "@traceflow/core/schema";
+import { extractFileIdFromNodeId, type Edge, type Node } from "@traceflow/core/schema";
 import type { PrototypeDataset } from "./types.js";
 
 export type NodeLookup = PrototypeDataset["allNodesById"];
@@ -21,12 +21,46 @@ function getAncestorIdOfKind(
   return undefined;
 }
 
-/** Walk up parent containment links to find the owning File Node ID for any Node. */
+/** Walk up parent containment links to find the owning File Node ID for any Node.
+ * Falls back to parsing `fn:<relPath>#<symbol>` when a Flow is not loaded into `allNodesById` yet.
+ */
 export function getFileIdForNode(
   allNodesById: NodeLookup,
   nodeId: string | null | undefined,
 ): string | undefined {
-  return getAncestorIdOfKind(allNodesById, nodeId, "file");
+  const fromLookup = getAncestorIdOfKind(allNodesById, nodeId, "file");
+  if (fromLookup) return fromLookup;
+  if (!nodeId) return undefined;
+  const parsedFileId = extractFileIdFromNodeId(nodeId);
+  return parsedFileId && allNodesById[parsedFileId]?.kind === "file"
+    ? parsedFileId
+    : undefined;
+}
+
+export interface ProjectedFileEdge {
+  edge: Edge;
+  fromFileId: string;
+  toFileId: string;
+}
+
+/** Map Edges to their owning File Node IDs, dropping missing endpoints and (by default) self-loops. */
+export function projectFileEdges(
+  allNodesById: NodeLookup,
+  edges: readonly Edge[],
+  options?: { allowSelfLoops?: boolean; kind?: Edge["kind"] },
+): ProjectedFileEdge[] {
+  const allowSelfLoops = options?.allowSelfLoops ?? false;
+  const kind = options?.kind;
+  const projected: ProjectedFileEdge[] = [];
+  for (const edge of edges) {
+    if (kind !== undefined && edge.kind !== kind) continue;
+    const fromFileId = getFileIdForNode(allNodesById, edge.from);
+    const toFileId = getFileIdForNode(allNodesById, edge.to);
+    if (!fromFileId || !toFileId) continue;
+    if (!allowSelfLoops && fromFileId === toFileId) continue;
+    projected.push({ edge, fromFileId, toFileId });
+  }
+  return projected;
 }
 
 /** Walk up parent containment links to find the owning Module Node ID for any Node. */

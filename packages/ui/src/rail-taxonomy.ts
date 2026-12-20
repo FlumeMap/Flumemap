@@ -114,7 +114,10 @@ export function getSelectedScopeFileIds(
 ): Set<string> | null {
   if (!selectedNodeId) return null;
   const node = dataset.allNodesById[selectedNodeId];
-  if (!node) return null;
+  const fallbackFileId = node
+    ? undefined
+    : getFileIdForNode(dataset.allNodesById, selectedNodeId);
+  if (!node && !fallbackFileId) return null;
 
   const scope = new Set<string>();
   const addNodeFile = (nodeId: string) => {
@@ -122,13 +125,15 @@ export function getSelectedScopeFileIds(
     if (fileId) scope.add(fileId);
   };
 
-  if (node.kind === "module") {
+  if (node?.kind === "module") {
     for (const n of dataset.graph.nodes) {
       if (n.kind === "file" && n.parentId === node.id) {
         scope.add(n.id);
       }
     }
-  } else {
+  } else if (fallbackFileId) {
+    scope.add(fallbackFileId);
+  } else if (node) {
     addNodeFile(node.id);
   }
 

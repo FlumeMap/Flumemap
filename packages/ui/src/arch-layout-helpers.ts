@@ -1,10 +1,8 @@
 import type { Edge as RFEdge, Node as RFNode } from "@xyflow/react";
 import type { Edge, FileNode } from "@traceflow/core/schema";
 import type { PrototypeDataset } from "./types.js";
-import { getFileIdForNode, type NodeLookup } from "./graph-queries.js";
+import { projectFileEdges, type NodeLookup } from "./graph-queries.js";
 import type { EdgeFileMeta } from "./edges/index.js";
-
-export { getFileIdForNode };
 
 export interface InOutCount {
   inCount: number;
@@ -52,10 +50,7 @@ export function computeFileInOut(
   allNodesById: NodeLookup,
 ): Record<string, InOutCount> {
   const fileInOut: Record<string, InOutCount> = {};
-  for (const edge of edges) {
-    const f1 = getFileIdForNode(allNodesById, edge.from);
-    const f2 = getFileIdForNode(allNodesById, edge.to);
-    if (!f1 || !f2 || f1 === f2) continue;
+  for (const { fromFileId: f1, toFileId: f2 } of projectFileEdges(allNodesById, edges)) {
     fileInOut[f1] ??= { inCount: 0, outCount: 0 };
     fileInOut[f2] ??= { inCount: 0, outCount: 0 };
     fileInOut[f1].outCount += 1;
@@ -74,10 +69,7 @@ export function sortModuleFilesByConnectedY(
 ): FileNode[] {
   const ySums = new Map<string, { sum: number; count: number }>();
 
-  for (const edge of edges) {
-    const fromFile = getFileIdForNode(allNodesById, edge.from);
-    const toFile = getFileIdForNode(allNodesById, edge.to);
-    if (!fromFile || !toFile) continue;
+  for (const { fromFileId: fromFile, toFileId: toFile } of projectFileEdges(allNodesById, edges)) {
     const rawFromMod = allNodesById[fromFile]?.parentId;
     const rawToMod = allNodesById[toFile]?.parentId;
     const fromMod = rawFromMod ? (moduleIdMap?.[rawFromMod] ?? rawFromMod) : undefined;
@@ -137,10 +129,7 @@ export function buildArchitectureEdges(
     }
   >();
 
-  for (const edge of edges) {
-    const fromFile = getFileIdForNode(allNodesById, edge.from);
-    const toFile = getFileIdForNode(allNodesById, edge.to);
-    if (!fromFile || !toFile) continue;
+  for (const { fromFileId: fromFile, toFileId: toFile } of projectFileEdges(allNodesById, edges)) {
     const rawFromMod = allNodesById[fromFile]?.parentId;
     const rawToMod = allNodesById[toFile]?.parentId;
     const fromModule = rawFromMod ? (moduleIdMap?.[rawFromMod] ?? rawFromMod) : undefined;
