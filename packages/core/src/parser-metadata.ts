@@ -6,12 +6,14 @@ export interface RawImport {
   codeSnippet: string;
   isDynamic: boolean;
   isTypeOnly?: boolean;
+  isRequire?: boolean;
 }
 
 export interface RawImportBinding {
   localName: string;
   specifier: string;
   importedName: string; // "default", "*", or named export
+  isRequire?: boolean;
 }
 
 export interface RawExport {
@@ -48,6 +50,8 @@ export interface RawCall {
   calleeName?: string;
   rootObjectName?: string;
   objectTypeName?: string;
+  /** Static `require(spec)` target for inline `require('./x')()` or `require('./x').foo()` calls. */
+  requireSpecifier?: string;
   line: number;
   codeSnippet: string;
 }

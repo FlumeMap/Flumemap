@@ -317,7 +317,9 @@ export async function buildGraph(
 
       const fileExt = extname(absPath);
       const activeResolver =
-        fileExt === ".cjs" || fileExt === ".cts" ? cjsResolver : esmResolver;
+        imp.isRequire || fileExt === ".cjs" || fileExt === ".cts"
+          ? cjsResolver
+          : esmResolver;
       const res = activeResolver.resolveFileSync(absPath, imp.specifier);
       const targetRel =
         (res.path ? absToRel.get(res.path) : undefined) ??

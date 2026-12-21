@@ -1,4 +1,5 @@
 import {
+  resolveExportMemberToFunctionId,
   resolveIdentifierToFunctionId,
   resolveImportBindingTarget,
   resolveMemberHandlerToFunctionId,
@@ -110,7 +111,21 @@ export function linkCallEdges(
         : fileId;
       let reason: UnresolvedReason = "dynamic";
 
-      if (call.calleeKind === "identifier" && call.calleeName) {
+      if (call.requireSpecifier && call.calleeName) {
+        const resolved = resolveExportMemberToFunctionId(
+          fileRecords,
+          record,
+          call.requireSpecifier,
+          call.calleeName,
+        );
+        if (resolved.fnId) {
+          addEdge({ kind: "calls", from: fromNodeId, to: resolved.fnId });
+          continue;
+        }
+        if (resolved.isExternal) {
+          reason = "external";
+        }
+      } else if (call.calleeKind === "identifier" && call.calleeName) {
         const resolved = resolveIdentifierToFunctionId(
           fileRecords,
           record,

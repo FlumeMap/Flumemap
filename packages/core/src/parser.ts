@@ -9,6 +9,11 @@ import {
   extractTypeReferenceName,
 } from "./parser-calls.js";
 import {
+  handleCjsAssignment, handleCjsCallExpression,
+  handleRequireVariableDeclarator, recordFunctionExports,
+  type CjsExtractionContext,
+} from "./parser-cjs.js";
+import {
   EXPRESS_HTTP_METHODS,
   extractChainedRouteCall,
   extractExpressHandlerRefs,
@@ -120,6 +125,12 @@ export class OxcLanguageParser implements LanguageParser {
     const methodFnNodes = new WeakSet<object>();
     const outerStartMap = new WeakMap<object, number>();
     const defaultExportFnNodes = new WeakSet<object>();
+    const pendingExportSymbols = new WeakMap<object, string[]>();
+    const cjsCtx: CjsExtractionContext = {
+      source, lineStarts, imports, importBindings, exports, reexports,
+      instanceClasses, assignedFnNames, pendingExportSymbols,
+      defaultExportFnNodes, exportsReassigned: false,
+    };
     const jsdocComments: JsdocComment[] = result.comments
       .filter((c) => c.type === "Block" && c.value.startsWith("*"))
       .map((c) => ({ start: c.start, end: c.end, value: c.value }));
@@ -175,12 +186,7 @@ export class OxcLanguageParser implements LanguageParser {
         ...(signature ? { signature } : {}),
         ...(jsdoc ? { jsdoc } : {}),
       });
-      if (
-        defaultExportFnNodes.has(node) &&
-        !exports.some((e) => e.exportedName === "default")
-      ) {
-        exports.push({ exportedName: "default", localName: symbol });
-      }
+      recordFunctionExports(node, symbol, cjsCtx);
       fnStack.push({ symbol, ...(className ? { className } : {}) });
     };
 
@@ -248,7 +254,11 @@ export class OxcLanguageParser implements LanguageParser {
           }
         }
       },
+      AssignmentExpression(node) {
+        if (node.operator === "=") handleCjsAssignment(node.left, node.right, fnStack.length === 0, cjsCtx);
+      },
       VariableDeclarator(node) {
+        if (handleRequireVariableDeclarator(node.id, node.init, fnStack.length === 0, cjsCtx)) return;
         if (node.id.type === "Identifier") {
           const annotatedType = extractTypeReferenceName(
             (node.id as { typeAnnotation?: unknown }).typeAnnotation,
@@ -495,6 +505,11 @@ export class OxcLanguageParser implements LanguageParser {
         }
 
         const fromSymbol = fnStack[fnStack.length - 1]?.symbol ?? null;
+        const cjsCall = handleCjsCallExpression(node, fromSymbol, line, codeSnippet, cjsCtx);
+        if (cjsCall.handled) {
+          if (cjsCall.call) calls.push(cjsCall.call);
+          return;
+        }
         calls.push(
           buildRawCall(
             node.callee as Parameters<typeof buildRawCall>[0],

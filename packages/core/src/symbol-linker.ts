@@ -14,7 +14,12 @@ export interface LinkableFileRecord {
   >;
   bindingsByLocal: Map<
     string,
-    { localName: string; specifier: string; importedName: string }
+    {
+      localName: string;
+      specifier: string;
+      importedName: string;
+      isRequire?: boolean;
+    }
   >;
 }
 
@@ -250,6 +255,74 @@ function lookupMemberSymbol(
   return undefined;
 }
 
+function resolveExportMemberInRecord(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  targetRecord: LinkableFileRecord,
+  memberName: string,
+): { fnId?: `fn:${string}`; isExternal: boolean } {
+  const resolved = resolveExportInRecord(
+    fileRecords,
+    targetRecord,
+    memberName,
+    new Set<string>(),
+  );
+  if (resolved.isExternal) {
+    return { isExternal: true };
+  }
+  if (
+    resolved.targetRecord &&
+    resolved.targetLocalName &&
+    resolved.targetRecord.fnBySymbol.has(resolved.targetLocalName)
+  ) {
+    return {
+      fnId: `fn:${resolved.targetRecord.relPath}#${resolved.targetLocalName}`,
+      isExternal: false,
+    };
+  }
+  if (memberName !== "default") {
+    const defResolved = resolveExportInRecord(
+      fileRecords,
+      targetRecord,
+      "default",
+      new Set<string>(),
+    );
+    if (defResolved.targetRecord && defResolved.targetLocalName) {
+      const targetFnId = lookupMemberSymbol(
+        defResolved.targetRecord,
+        defResolved.targetLocalName,
+        memberName,
+      );
+      if (targetFnId) {
+        return { fnId: targetFnId, isExternal: false };
+      }
+    }
+  }
+  return { isExternal: false };
+}
+
+/** Resolve a static `require(spec)` call (or `.member` access) directly to a Function Node ID. */
+export function resolveExportMemberToFunctionId(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  record: LinkableFileRecord,
+  specifier: string,
+  memberName: string,
+): { fnId?: `fn:${string}`; isExternal: boolean } {
+  const targetInfo = record.resolvedImportTargets.get(specifier);
+  if (!targetInfo) {
+    return { isExternal: false };
+  }
+  if (targetInfo.isExternal) {
+    return { isExternal: true };
+  }
+  const targetRecord = targetInfo.targetRel
+    ? fileRecords.get(targetInfo.targetRel)
+    : undefined;
+  if (!targetRecord) {
+    return { isExternal: false };
+  }
+  return resolveExportMemberInRecord(fileRecords, targetRecord, memberName);
+}
+
 /** Resolve a member access (local object, class instance, `this`, or imported binding/namespace) to a Function Node ID. */
 export function resolveMemberHandlerToFunctionId(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
@@ -284,7 +357,23 @@ export function resolveMemberHandlerToFunctionId(
   if (resolved.isExternal) {
     return { isExternal: true };
   }
+  // In CJS (`const m = require('./x')`) or ESM default-importing a `.cjs`/`.cts` file,
+  // member access falls back to named exports when there is no `default` export.
   if (!resolved.targetRecord || !resolved.targetLocalName) {
+    if (binding.importedName === "default") {
+      const targetInfo = record.resolvedImportTargets.get(binding.specifier);
+      const targetRec = targetInfo?.targetRel
+        ? fileRecords.get(targetInfo.targetRel)
+        : undefined;
+      if (
+        targetRec &&
+        (binding.isRequire ||
+          targetRec.relPath.endsWith(".cjs") ||
+          targetRec.relPath.endsWith(".cts"))
+      ) {
+        return resolveExportMemberInRecord(fileRecords, targetRec, memberName);
+      }
+    }
     return { isExternal: false };
   }
   const isNamespaceReexport =
