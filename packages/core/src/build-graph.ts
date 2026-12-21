@@ -9,6 +9,7 @@ import {
   resolveModuleId,
 } from "./discover.js";
 import { expressAdapter } from "./adapters/express/index.js";
+import { nextjsAppRouterAdapter } from "./adapters/nextjs-app-router/index.js";
 import { fastifyAdapter } from "./adapters/fastify/index.js";
 import { resolveFileRole, type FrameworkAdapter } from "./adapters/types.js";
 import { linkCallEdges } from "./call-linker.js";
@@ -287,7 +288,11 @@ export async function buildGraph(
   }
 
   const workspaceResolver = createWorkspaceResolver(rootAbs);
-  const adapters = options.adapters ?? [expressAdapter, fastifyAdapter];
+  const adapters = options.adapters ?? [
+    expressAdapter,
+    nextjsAppRouterAdapter,
+    fastifyAdapter,
+  ];
   const detection = detectAdaptersByWorkspace(
     rootAbs,
     workspaceResolver.workspaceDirs,

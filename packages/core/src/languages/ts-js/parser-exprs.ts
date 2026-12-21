@@ -315,10 +315,10 @@ export function registerWrappedHandlerName(
   unwrapped: unknown,
   name: string,
   assignedFnNames: WeakMap<object, string>,
-): void {
+): boolean {
   const node = unwrapped as AstLike | null;
   if (node?.type !== "CallExpression" || !node.arguments) {
-    return;
+    return false;
   }
   const fnArgs: object[] = [];
   const callArgs: object[] = [];
@@ -338,7 +338,9 @@ export function registerWrappedHandlerName(
   }
   if (fnArgs.length === 1 && callArgs.length === 0) {
     assignedFnNames.set(fnArgs[0]!, name);
+    return true;
   } else if (fnArgs.length === 0 && callArgs.length === 1) {
-    registerWrappedHandlerName(callArgs[0], name, assignedFnNames);
+    return registerWrappedHandlerName(callArgs[0], name, assignedFnNames);
   }
+  return false;
 }
