@@ -8,5 +8,7 @@ Although `docs/IDEA_SPEC.md` originally envisioned `tree-sitter` for multi-langu
 
 ## Consequences
 
-- **Phase 3 (`FrameworkAdapter`):** Adapters consume normalized symbols, calls, imports, and route fragments rather than `oxc-parser` AST nodes, making the graph builder language-agnostic.
-- **Phase 7 (Multi-language):** Adding Go or Python means implementing a new parser + resolver adapter against the same normalized contract rather than introducing a `tree-sitter` runtime dependency.
+- **Two-axis layout:** Keep **languages** (`languages/`, e.g., `ts-js/` now and `go/` / `python/` later) separate from **frameworks** (`adapters/`, one focused file per framework such as `express.ts`, `nextjs-app-router.ts`, `fastify.ts`). Multiple frameworks in the same language share the language layer 100%.
+- **No framework-specific fields in `ParsedFile`:** Language parsers emit generic language facts only (symbols, imports, exports, re-exports, calls, directives like `"use server"`, literals, decorators later)—never framework-specific fields such as `expressRoutes`, `fastifyPlugins`, or `nextActions`.
+- **Phase 3 (`FrameworkAdapter`):** Adapters consume normalized language facts rather than `oxc-parser` AST nodes, making `buildGraph` and `graph-math` language- and framework-agnostic.
+- **Phase 7 (Multi-language):** Adding Go or Python means implementing a new parser + resolver adapter under `languages/` against the same normalized contract rather than introducing a `tree-sitter` runtime dependency.
