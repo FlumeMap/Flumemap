@@ -38,7 +38,7 @@ describe("@traceflow/core/schema map contract", () => {
     );
 
     const rootMap = RootMapSchema.parse({
-      framework: "nextjs",
+      frameworks: ["express", "next"],
       modules: [
         {
           modulePath: "packages/api/auth",
@@ -49,7 +49,14 @@ describe("@traceflow/core/schema map contract", () => {
         },
       ],
     });
+    expect(rootMap.frameworks).toEqual(["express", "next"]);
     expect(rootMap.modules).toHaveLength(1);
+    expect(
+      RootMapSchema.safeParse({
+        frameworks: [],
+        modules: [],
+      }).success,
+    ).toBe(false);
 
     const moduleMap = ModuleMapSchema.parse({
       modulePath: "packages/api/auth",
@@ -69,7 +76,7 @@ describe("@traceflow/core/schema map contract", () => {
 
   it("renders a deterministic root MAP.md with Module TOC lines, counts, hubs, cycles, and collision-free links", () => {
     const a = renderRootMap({
-      framework: "nextjs",
+      frameworks: ["next", "fastify", "next"],
       modules: [
         {
           modulePath: "packages/api/auth",
@@ -87,7 +94,7 @@ describe("@traceflow/core/schema map contract", () => {
     });
 
     const b = renderRootMap({
-      framework: "nextjs",
+      frameworks: ["fastify", "next"],
       modules: [
         {
           modulePath: "apps/web/auth",
@@ -105,6 +112,7 @@ describe("@traceflow/core/schema map contract", () => {
     });
 
     expect(a).toBe(b);
+    expect(a).toContain("Frameworks: fastify, next");
     expect(a).toContain(
       "- [apps/web/auth](maps/apps/web/auth.md) — 3 files, 1 entry points",
     );

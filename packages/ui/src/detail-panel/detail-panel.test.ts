@@ -30,7 +30,7 @@ function buildDataset(): PrototypeDataset {
     metadata: {
       schemaVersion: SCHEMA_VERSION,
       generatedAt: "2026-12-19T00:00:00.000Z",
-      framework: "express",
+      frameworks: ["express"],
       resolutionStats: { totalImports: 3, resolvedImports: 1 },
     },
     nodes: [
@@ -128,7 +128,10 @@ describe("detail-panel helpers", () => {
 
   it("formats framework labels and node display names", () => {
     const dataset = buildDataset();
-    expect(formatFrameworkLabel("express")).toBe("TypeScript / Express");
+    expect(formatFrameworkLabel(["express"])).toBe("TypeScript / Express");
+    expect(formatFrameworkLabel(["next", "fastify"])).toBe("TypeScript / Fastify, Next");
+    expect(formatFrameworkLabel(["next", "express", "next"])).toBe("TypeScript / Express, Next");
+    expect(formatFrameworkLabel([])).toBe("No framework detected");
     expect(formatFrameworkLabel(undefined)).toBe("No framework detected");
     expect(formatNodeDisplayName(dataset, "fn:src/lib/db.ts#queryUsers")).toBe("queryUsers");
     expect(formatNodeDisplayName(dataset, "file:src/lib/db.ts")).toBe("src/lib/db.ts");

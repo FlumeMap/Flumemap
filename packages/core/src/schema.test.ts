@@ -15,7 +15,7 @@ function createValidGraph(): Graph {
     metadata: {
       schemaVersion: SCHEMA_VERSION,
       generatedAt: "2026-12-14T10:00:00.000Z",
-      framework: "nextjs",
+      frameworks: ["next"],
       resolutionStats: {
         totalImports: 12,
         resolvedImports: 11,
@@ -100,12 +100,40 @@ describe("@traceflow/core/schema", () => {
     }
   });
 
-  it("accepts metadata without optional framework and git fields", () => {
+  it("accepts metadata without optional frameworks and git fields", () => {
     const graph = createValidGraph();
-    delete graph.metadata.framework;
+    delete graph.metadata.frameworks;
     delete graph.metadata.git;
 
     expect(parseGraph(graph)).toEqual(graph);
+  });
+
+  it("rejects an empty frameworks array and empty framework string entries", () => {
+    const base = createValidGraph();
+
+    const emptyArray = safeParseGraph({
+      ...base,
+      metadata: {
+        ...base.metadata,
+        frameworks: [],
+      },
+    });
+    expect(emptyArray.success).toBe(false);
+    if (!emptyArray.success) {
+      expect(emptyArray.error.issues[0]?.path).toEqual(["metadata", "frameworks"]);
+    }
+
+    const emptyEntry = safeParseGraph({
+      ...base,
+      metadata: {
+        ...base.metadata,
+        frameworks: ["express", ""],
+      },
+    });
+    expect(emptyEntry.success).toBe(false);
+    if (!emptyEntry.success) {
+      expect(emptyEntry.error.issues[0]?.path).toEqual(["metadata", "frameworks", 1]);
+    }
   });
 
   it("rejects an invalid schemaVersion with a clear field path", () => {

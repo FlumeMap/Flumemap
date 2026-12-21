@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Search, Settings } from "lucide-react";
+import { compareAscii } from "@traceflow/core/schema";
 import { MAX_ANIMATED_EDGES } from "./graph-highlight.js";
 import type { CanvasSettings, EdgeAnimationMode, PrototypeDataset } from "./types.js";
 
@@ -16,9 +17,12 @@ const DEPTH_OPTIONS = [
   { value: "all", label: "All" },
 ] as const;
 
-function formatFrameworkLabel(framework?: string): string {
-  if (!framework) return "Node.js";
-  return `TypeScript / ${framework.charAt(0).toUpperCase()}${framework.slice(1)}`;
+function formatFrameworkLabel(frameworks?: string[]): string {
+  if (!frameworks || frameworks.length === 0) return "Node.js";
+  const labels = [...new Set(frameworks)]
+    .sort(compareAscii)
+    .map((fw) => `${fw.charAt(0).toUpperCase()}${fw.slice(1)}`);
+  return `TypeScript / ${labels.join(", ")}`;
 }
 
 export interface ImportResolutionSummary {
@@ -112,7 +116,7 @@ export function HeaderBar({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [settingsOpen]);
-  const frameworkLabel = formatFrameworkLabel(dataset.graph.metadata.framework);
+  const frameworkLabel = formatFrameworkLabel(dataset.graph.metadata.frameworks);
   const {
     resolvedImports,
     totalImports,

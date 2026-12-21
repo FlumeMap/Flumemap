@@ -71,7 +71,7 @@ export function roleBadgeClass(role: string): string {
 }
 
 export function getDefaultTaxonomyMode(dataset: PrototypeDataset): RailTaxonomyMode {
-  return dataset.graph.metadata.framework ? "role" : "extension";
+  return (dataset.graph.metadata.frameworks?.length ?? 0) > 0 ? "role" : "extension";
 }
 
 export function getFileRoleCategory(file: FileNode): string {

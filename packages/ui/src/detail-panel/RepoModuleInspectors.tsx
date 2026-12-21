@@ -40,7 +40,7 @@ export function RepoOverview({
       <div className="border-b border-white/[0.08] px-4 py-3">
         <div className="text-[0.8125rem] font-medium text-zinc-100">{dataset.repoName}</div>
         <div className="mt-0.5 text-[0.6875rem] text-zinc-500">
-          {formatFrameworkLabel(dataset.graph.metadata.framework)}
+          {formatFrameworkLabel(dataset.graph.metadata.frameworks)}
         </div>
       </div>
       <SectionHeading title="Repository metrics" />

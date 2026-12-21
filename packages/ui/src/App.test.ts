@@ -31,7 +31,7 @@ function buildOverviewFixture(): OverviewResponse {
     metadata: {
       schemaVersion: 1,
       generatedAt: "2026-12-18T12:00:00.000Z",
-      framework: "express",
+      frameworks: ["express"],
       resolutionStats: { totalImports: 12, resolvedImports: 10 },
       filesFound: 3,
       filesParsed: 3,

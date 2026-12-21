@@ -1,4 +1,4 @@
-import { BUILT_IN_FILE_ROLES, type FileNode } from "@traceflow/core/schema";
+import { BUILT_IN_FILE_ROLES, compareAscii, type FileNode } from "@traceflow/core/schema";
 import { getFileIdForNode } from "../graph-queries.js";
 import type { ModuleSummary, PrototypeDataset } from "../types.js";
 
@@ -176,9 +176,12 @@ export function computeRepoOverviewMetrics(
   };
 }
 
-export function formatFrameworkLabel(framework?: string): string {
-  if (!framework) return "No framework detected";
-  return `TypeScript / ${framework.charAt(0).toUpperCase()}${framework.slice(1)}`;
+export function formatFrameworkLabel(frameworks?: string[]): string {
+  if (!frameworks || frameworks.length === 0) return "No framework detected";
+  const labels = [...new Set(frameworks)]
+    .sort(compareAscii)
+    .map((fw) => `${fw.charAt(0).toUpperCase()}${fw.slice(1)}`);
+  return `TypeScript / ${labels.join(", ")}`;
 }
 
 export function formatNodeDisplayName(

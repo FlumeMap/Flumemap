@@ -13,7 +13,7 @@ function buildTestDataset(): PrototypeDataset {
     metadata: {
       schemaVersion: SCHEMA_VERSION,
       generatedAt: "2026-12-17T20:00:00.000Z",
-      framework: "express",
+      frameworks: ["express"],
       resolutionStats: { totalImports: 2, resolvedImports: 2 },
     },
     nodes: [

@@ -50,7 +50,7 @@ describe("rail-taxonomy", () => {
       metadata: {
         schemaVersion: SCHEMA_VERSION,
         generatedAt: "2026-12-15T00:00:00.000Z",
-        framework: "nextjs",
+        frameworks: ["next"],
         resolutionStats: { totalImports: 0, resolvedImports: 0 },
       },
       nodes: [
@@ -90,6 +90,12 @@ describe("rail-taxonomy", () => {
     };
     const dataset = makeSyntheticDataset(graph);
     expect(getDefaultTaxonomyMode(dataset)).toBe("extension");
+
+    const emptyFrameworksDataset = makeSyntheticDataset({
+      ...graph,
+      metadata: { ...graph.metadata, frameworks: [] },
+    });
+    expect(getDefaultTaxonomyMode(emptyFrameworksDataset)).toBe("extension");
 
     const categories = computeRailCategories(dataset, "extension");
     expect(categories.map((c) => [c.id, c.label, c.count])).toEqual([
@@ -185,7 +191,7 @@ describe("rail-insights", () => {
       metadata: {
         schemaVersion: SCHEMA_VERSION,
         generatedAt: "2026-12-15T00:00:00.000Z",
-        framework: "nextjs",
+        frameworks: ["next"],
         resolutionStats: { totalImports: 1, resolvedImports: 1 },
       },
       nodes: [
@@ -260,7 +266,7 @@ describe("rail-insights", () => {
       metadata: {
         schemaVersion: SCHEMA_VERSION,
         generatedAt: "2026-12-15T00:00:00.000Z",
-        framework: "express",
+        frameworks: ["express"],
         resolutionStats: { totalImports: 2, resolvedImports: 2 },
       },
       nodes: [
@@ -323,7 +329,7 @@ describe("rail-insights", () => {
       metadata: {
         schemaVersion: SCHEMA_VERSION,
         generatedAt: "2026-12-15T00:00:00.000Z",
-        framework: "nextjs",
+        frameworks: ["next"],
         resolutionStats: { totalImports: 2, resolvedImports: 2 },
       },
       nodes: [
@@ -357,7 +363,7 @@ describe("rail-insights", () => {
       metadata: {
         schemaVersion: SCHEMA_VERSION,
         generatedAt: "2026-12-15T00:00:00.000Z",
-        framework: "nextjs",
+        frameworks: ["next"],
         resolutionStats: { totalImports: 0, resolvedImports: 0 },
       },
       nodes: [
@@ -416,7 +422,7 @@ describe("rail-insights", () => {
       metadata: {
         schemaVersion: SCHEMA_VERSION,
         generatedAt: "2026-12-15T00:00:00.000Z",
-        framework: "nextjs",
+        frameworks: ["next"],
         resolutionStats: { totalImports: edges.length, resolvedImports: edges.length },
       },
       nodes,

@@ -92,7 +92,7 @@ export type SkippedFile = z.infer<typeof SkippedFileSchema>;
 export const GraphMetadataSchema = z.object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   generatedAt: z.iso.datetime(),
-  framework: z.string().min(1).optional(),
+  frameworks: z.array(z.string().min(1)).min(1).optional(),
   resolutionStats: ResolutionStatsSchema,
   git: GitMetadataSchema.optional(),
   filesFound: z.number().int().nonnegative().optional(),
@@ -259,7 +259,7 @@ export const RootMapModuleEntrySchema = z.object({
 export type RootMapModuleEntry = z.infer<typeof RootMapModuleEntrySchema>;
 
 export const RootMapSchema = z.object({
-  framework: z.string().min(1).optional(),
+  frameworks: z.array(z.string().min(1)).min(1).optional(),
   modules: z.array(RootMapModuleEntrySchema),
 });
 
@@ -316,8 +316,9 @@ export function renderRootMap(
   const visible = sorted.slice(0, maxItemsPerFile);
 
   const lines: string[] = ["# TraceFlow Map"];
-  if (parsedMap.framework) {
-    lines.push(`Framework: ${parsedMap.framework}`);
+  if (parsedMap.frameworks && parsedMap.frameworks.length > 0) {
+    const sortedFrameworks = [...new Set(parsedMap.frameworks)].sort(compareAscii);
+    lines.push(`Frameworks: ${sortedFrameworks.join(", ")}`);
   }
   lines.push("");
 

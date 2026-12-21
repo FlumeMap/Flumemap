@@ -4,7 +4,7 @@ export const mockGraph: Graph = {
   metadata: {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: "2026-12-15T13:00:00.000Z",
-    framework: "express",
+    frameworks: ["express"],
     resolutionStats: {
       totalImports: 48,
       resolvedImports: 43,

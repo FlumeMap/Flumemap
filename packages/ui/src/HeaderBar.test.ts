@@ -28,7 +28,7 @@ function makeDataset(
       metadata: {
         schemaVersion: SCHEMA_VERSION,
         generatedAt: "2026-12-19T00:00:00.000Z",
-        framework: "express",
+        frameworks: ["express"],
         resolutionStats: { resolvedImports, totalImports },
       },
       nodes: [],

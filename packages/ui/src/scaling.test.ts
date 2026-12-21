@@ -17,7 +17,7 @@ describe("Large-repo dataset & flow scaling", () => {
       metadata: {
         schemaVersion: 1,
         generatedAt: "2026-01-01T00:00:00.000Z",
-        framework: "express",
+        frameworks: ["express"],
         filesFound: 2,
         filesParsed: 2,
         filesSkipped: [],
@@ -214,7 +214,7 @@ describe("Large-repo dataset & flow scaling", () => {
         metadata: {
           schemaVersion: 1,
           generatedAt: "2026-12-19T00:00:00.000Z",
-          framework: "express",
+          frameworks: ["express"],
           resolutionStats: { totalImports: 1, resolvedImports: 1 },
           filesFound: 120,
           filesParsed: 120,
@@ -354,7 +354,7 @@ describe("Large-repo dataset & flow scaling", () => {
         metadata: {
           schemaVersion: 1,
           generatedAt: "2026-12-19T00:00:00.000Z",
-          framework: "express",
+          frameworks: ["express"],
           resolutionStats: { totalImports: 1, resolvedImports: 1 },
           filesFound: 3,
           filesParsed: 1,
