@@ -207,6 +207,7 @@ export function resolveIdentifierToFunctionId(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
   record: LinkableFileRecord,
   identName: string,
+  visited?: Set<string>,
 ): { fnId?: `fn:${string}`; isExternal: boolean } {
   if (record.fnBySymbol.has(identName)) {
     return { fnId: `fn:${record.relPath}#${identName}`, isExternal: false };
@@ -232,6 +233,30 @@ export function resolveIdentifierToFunctionId(
       record,
       destructured.objectName,
       destructured.memberName,
+    );
+  }
+  // Follow unwrapped `.bind(...)` aliases stored in `callInits`.
+  const callInit = record.fragment.callInits?.[identName];
+  if (callInit?.kind === "identifier" && callInit.name !== identName) {
+    const seen = visited ?? new Set<string>([`${record.relPath}#${identName}`]);
+    const nextKey = `${record.relPath}#${callInit.name}`;
+    if (!seen.has(nextKey)) {
+      seen.add(nextKey);
+      return resolveIdentifierToFunctionId(
+        fileRecords,
+        record,
+        callInit.name,
+        seen,
+      );
+    }
+  }
+  if (callInit?.kind === "member") {
+    return resolveMemberHandlerToFunctionId(
+      fileRecords,
+      record,
+      callInit.objectName,
+      callInit.memberName,
+      callInit.className,
     );
   }
   return { isExternal: false };

@@ -397,4 +397,217 @@ describe("nextjsAppRouterAdapter", () => {
       reason: "unresolvable",
     });
   });
+
+  it("unwraps .bind() call sites back to the target function", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-bind-unwrap",
+        dependencies: { next: "15.0.0" },
+      }),
+      "app/actions.ts": [
+        `"use server";`,
+        `export async function updateCart(id: string) { return id; }`,
+      ].join("\n"),
+      "app/cart.tsx": [
+        `"use client";`,
+        `import { updateCart } from "./actions";`,
+        `import * as actions from "./actions";`,
+        `const boundModule = updateCart.bind(null, "m1");`,
+        `export function CartButton({ id }: { id: string }) {`,
+        `  const boundLocal = updateCart.bind(null, id);`,
+        `  actions.updateCart.bind(null, id);`,
+        `  return boundLocal;`,
+        `}`,
+        `export async function submitModuleBound() {`,
+        `  return boundModule();`,
+        `}`,
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const callsToUpdateCart = graph.edges.filter(
+      (e) => e.kind === "calls" && e.to === "fn:app/actions.ts#updateCart",
+    );
+    expect(callsToUpdateCart).toEqual([
+      {
+        kind: "calls",
+        from: "file:app/cart.tsx",
+        to: "fn:app/actions.ts#updateCart",
+      },
+      {
+        kind: "calls",
+        from: "fn:app/cart.tsx#CartButton",
+        to: "fn:app/actions.ts#updateCart",
+      },
+      {
+        kind: "calls",
+        from: "fn:app/cart.tsx#submitModuleBound",
+        to: "fn:app/actions.ts#updateCart",
+      },
+    ]);
+  });
+
+  it("emits entry:action for file-level 'use server' exported functions only and classifies file as server_action", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-file-server-actions",
+        dependencies: { next: "15.0.0" },
+      }),
+      "lib/with-auth.ts": `export function withAuth<T>(fn: T): T { return fn; }\n`,
+      "app/_actions/cart.ts": [
+        `"use server";`,
+        `import { withAuth } from "../../lib/with-auth";`,
+        `export const MAX_ITEMS = 10;`,
+        `function validateItem(id: string) { return id.length > 0; }`,
+        `export async function addToCart(id: string) {`,
+        `  return validateItem(id);`,
+        `}`,
+        `export const removeFromCart = withAuth(async (id: string) => id);`,
+      ].join("\n"),
+      "app/cart-client.tsx": [
+        `"use client";`,
+        `import { addToCart } from "./_actions/cart";`,
+        `export function CartClient() {`,
+        `  async function onAdd() {`,
+        `    await addToCart("sku-1");`,
+        `  }`,
+        `  return onAdd;`,
+        `}`,
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const actionsFile = graph.nodes.find(
+      (n) => n.id === "file:app/_actions/cart.ts",
+    );
+    expect(actionsFile?.kind === "file" ? actionsFile.role : undefined).toBe(
+      "server_action",
+    );
+
+    const actionEntries = graph.nodes
+      .filter((n) => n.kind === "entry_point")
+      .filter((n) => n.id.startsWith("entry:action:"))
+      .map((n) => ({ id: n.id, label: n.label, parentId: n.parentId }));
+
+    expect(actionEntries).toEqual([
+      {
+        id: "entry:action:app/_actions/cart.ts#addToCart",
+        label: "ACTION addToCart",
+        parentId: "file:app/_actions/cart.ts",
+      },
+      {
+        id: "entry:action:app/_actions/cart.ts#removeFromCart",
+        label: "ACTION removeFromCart",
+        parentId: "file:app/_actions/cart.ts",
+      },
+    ]);
+
+    expect(
+      graph.edges.filter(
+        (e) =>
+          e.kind === "handles" &&
+          e.from.startsWith("entry:action:"),
+      ),
+    ).toEqual([
+      {
+        kind: "handles",
+        from: "entry:action:app/_actions/cart.ts#addToCart",
+        to: "fn:app/_actions/cart.ts#addToCart",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:action:app/_actions/cart.ts#removeFromCart",
+        to: "fn:app/_actions/cart.ts#removeFromCart",
+        order: 0,
+      },
+    ]);
+
+    // Client Component importing and calling a Server Action emits both handles and calls Edges.
+    expect(
+      graph.edges.filter(
+        (e) =>
+          e.kind === "calls" &&
+          e.from === "fn:app/cart-client.tsx#onAdd" &&
+          e.to === "fn:app/_actions/cart.ts#addToCart",
+      ),
+    ).toEqual([
+      {
+        kind: "calls",
+        from: "fn:app/cart-client.tsx#onAdd",
+        to: "fn:app/_actions/cart.ts#addToCart",
+      },
+    ]);
+  });
+
+  it("emits entry:action for function-level 'use server' on async named and inline anonymous functions only", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-fn-server-actions",
+        dependencies: { next: "15.0.0" },
+      }),
+      "app/page.tsx": [
+        `export default function HomePage() {`,
+        `  async function namedAction() {`,
+        `    "use server";`,
+        `    return "ok";`,
+        `  }`,
+        `  function syncNotAction() {`,
+        `    "use server";`,
+        `    return "nope";`,
+        `  }`,
+        `  async function lateLiteral() {`,
+        `    const x = 1;`,
+        `    "use server";`,
+        `    return x;`,
+        `  }`,
+        `  const submit = (async () => {`,
+        `    "use server";`,
+        `    return namedAction();`,
+        `  });`,
+        `  const list = [async () => {`,
+        `    "use server";`,
+        `    return "anon";`,
+        `  }];`,
+        `  return { syncNotAction, lateLiteral, submit, list };`,
+        `}`,
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const pageFile = graph.nodes.find((n) => n.id === "file:app/page.tsx");
+    expect(pageFile?.kind === "file" ? pageFile.role : undefined).toBe(
+      "page_route",
+    );
+
+    const actionEntries = graph.nodes
+      .filter((n) => n.kind === "entry_point")
+      .filter((n) => n.id.startsWith("entry:action:"))
+      .map((n) => ({ id: n.id, label: n.label, parentId: n.parentId }));
+
+    expect(actionEntries).toEqual([
+      {
+        id: "entry:action:app/page.tsx#<anon>@19",
+        label: "ACTION <anon>@19",
+        parentId: "file:app/page.tsx",
+      },
+      {
+        id: "entry:action:app/page.tsx#namedAction",
+        label: "ACTION namedAction",
+        parentId: "file:app/page.tsx",
+      },
+      {
+        id: "entry:action:app/page.tsx#submit",
+        label: "ACTION submit",
+        parentId: "file:app/page.tsx",
+      },
+    ]);
+
+    const anonHandle = graph.edges.find(
+      (e) =>
+        e.kind === "handles" &&
+        e.from === "entry:action:app/page.tsx#<anon>@19",
+    );
+    expect(anonHandle?.to).toMatch(/^fn:app\/page\.tsx#anonymous@L19:C/);
+  });
 });

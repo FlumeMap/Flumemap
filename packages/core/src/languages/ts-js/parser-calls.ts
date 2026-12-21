@@ -194,7 +194,7 @@ export function collectDestructuredBindings(
 
 /** Build a `RawCall` descriptor for a non-Express `CallExpression`. */
 export function buildRawCall(
-  callee: {
+  rawCallee: {
     type: string;
     name?: string;
     computed?: boolean;
@@ -212,6 +212,18 @@ export function buildRawCall(
   codeSnippet: string,
   lookupScopedType: (name: string) => string | undefined,
 ): RawCall {
+  // Unwrap `<target>.bind(...)` so call edges link directly to the bound target.
+  let callee = unwrapTsExpression(rawCallee) as typeof rawCallee;
+  while (
+    callee?.type === "MemberExpression" &&
+    !callee.computed &&
+    callee.property?.type === "Identifier" &&
+    callee.property.name === "bind" &&
+    callee.object
+  ) {
+    callee = unwrapTsExpression(callee.object) as typeof rawCallee;
+  }
+
   if (callee.type === "Identifier" && callee.name) {
     return {
       fromSymbol,

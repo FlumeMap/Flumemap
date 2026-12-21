@@ -64,6 +64,24 @@ describe("ParsedFileFragment normalization", () => {
     expect(fnLevel.directives).toEqual([
       { value: "use server", symbol: "submit" },
     ]);
+    expect(fnLevel.functions.find((f) => f.symbol === "submit")?.isAsync).toBe(
+      true,
+    );
+    expect(
+      fnLevel.functions.find((f) => f.symbol === "helper")?.isAsync,
+    ).toBeUndefined();
+
+    const parenLiteral = parser.parseFile(
+      "paren.ts",
+      [
+        '("use server");',
+        "export async function notAction() {",
+        '  ("use server");',
+        "  return true;",
+        "}",
+      ].join("\n"),
+    );
+    expect(parenLiteral.directives).toBeUndefined();
   });
 });
 

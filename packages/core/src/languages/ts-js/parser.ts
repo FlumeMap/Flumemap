@@ -186,6 +186,7 @@ export class OxcLanguageParser implements LanguageParser {
       node: {
         start: number;
         end: number;
+        async?: boolean;
         params?: readonly unknown[];
         body?: { start: number; type?: string; body?: unknown } | null;
       },
@@ -222,6 +223,7 @@ export class OxcLanguageParser implements LanguageParser {
         startLine,
         endLine,
         isAnonymous,
+        ...(node.async ? { isAsync: true } : {}),
         ...(className ? { className } : {}),
         ...(signature ? { signature } : {}),
         ...(jsdoc ? { jsdoc } : {}),

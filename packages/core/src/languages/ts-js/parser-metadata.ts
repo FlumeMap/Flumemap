@@ -33,6 +33,7 @@ export interface RawFunction {
   startLine: number;
   endLine: number;
   isAnonymous: boolean;
+  isAsync?: boolean;
   className?: string;
   signature?: string;
   jsdoc?: string;

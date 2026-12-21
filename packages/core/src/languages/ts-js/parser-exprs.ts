@@ -265,7 +265,9 @@ export function extractLeadingDirectives(
       directives.push({ value: stmt.directive, symbol });
       continue;
     }
-    const expr = unwrapTsExpression(stmt.expression) as AstLike | null;
+    // Check raw `stmt.expression` without unwrapping parens so `("use server");`
+    // is not misclassified as a directive prologue.
+    const expr = stmt.expression as AstLike | null;
     if (expr?.type === "Literal" && typeof expr.value === "string") {
       directives.push({ value: expr.value, symbol });
       continue;
