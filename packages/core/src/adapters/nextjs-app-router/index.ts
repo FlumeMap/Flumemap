@@ -212,6 +212,7 @@ function emitPageEntryPoint(
   allFileRecords: ReadonlyMap<string, LinkableFileRecord>,
   entryPointNodes: Map<string, EntryPointNode>,
   addEdge: (edge: Edge) => void,
+  unresolved: UnresolvedReference[],
 ): void {
   const { prefix, suffix } = formatSlotAffix(parsed.slots);
   const label = `PAGE ${parsed.routePath}${suffix}`;
@@ -232,7 +233,33 @@ function emitPageEntryPoint(
       to: resolved.fnId,
       order: 0,
     });
+    return;
   }
+  const defaultLocal = record.exportToLocal.get("default") ?? "default";
+  const callInit = record.fragment.callInits?.[defaultLocal];
+  if (callInit) {
+    const resolvedFromCall = resolveHandlerExpr(allFileRecords, record, callInit);
+    let order = 0;
+    for (const item of resolvedFromCall) {
+      if (item.fnId) {
+        addEdge({
+          kind: "handles",
+          from: entryPointId,
+          to: item.fnId,
+          order: order++,
+        });
+      }
+    }
+    if (order > 0) {
+      return;
+    }
+  }
+  unresolved.push({
+    kind: "route",
+    from: record.fileId,
+    codeSnippet: "export default",
+    reason: resolved.isExternal ? "external" : "unresolvable",
+  });
 }
 
 function emitRouteEntryPoints(
@@ -295,7 +322,14 @@ function emitNextjsEntryPoints(
       continue;
     }
     if (PAGE_FILE_RE.test(parsed.fileName)) {
-      emitPageEntryPoint(parsed, record, allFileRecords, entryPointNodes, addEdge);
+      emitPageEntryPoint(
+        parsed,
+        record,
+        allFileRecords,
+        entryPointNodes,
+        addEdge,
+        unresolved,
+      );
     } else if (ROUTE_FILE_RE.test(parsed.fileName)) {
       emitRouteEntryPoints(
         parsed,

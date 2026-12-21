@@ -4,11 +4,9 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildGraph,
-  fastifyAdapter,
   type EntryPointNode,
   type FileNode,
-  type FrameworkAdapter,
-} from "./index.js";
+} from "../../index.js";
 
 const tempDirs: string[] = [];
 
@@ -329,35 +327,54 @@ describe("Fastify adapter", () => {
     expect(dynamicRoutes).toHaveLength(3);
   });
 
-  it("supports a multi-workspace next + fastify monorepo with prefixed EntryPointIds and end-to-end flows", async () => {
-    const minimalNextAdapter: FrameworkAdapter = {
-      id: "next",
-      detect(ctx) {
-        return [...ctx.fileRecords.keys()].some((p) =>
-          p.includes("app/settings/page.tsx"),
-        );
-      },
-      emit(ctx) {
-        for (const rec of ctx.fileRecords.values()) {
-          if (rec.relPath.endsWith("app/settings/page.tsx")) {
-            const id: `entry:${string}` = "entry:page:/settings";
-            ctx.entryPointNodes.set(id, {
-              id,
-              kind: "entry_point",
-              parentId: rec.fileId,
-              label: "/settings",
-            });
-            ctx.addEdge({
-              kind: "handles",
-              from: id,
-              to: `fn:${rec.relPath}#SettingsPage`,
-              order: 0,
-            });
-          }
+  it("resolves barrel re-exported Fastify plugins and records unresolvable register() targets", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        dependencies: { fastify: "^5.0.0", "fastify-plugin": "^5.0.0" },
+      }),
+      "src/plugins/impl.ts": `
+        function ping() { return "pong"; }
+        export default async function implPlugin(f: any) {
+          f.get("/ping", ping);
         }
-      },
-    };
+      `,
+      "src/plugins/index.ts": `
+        export { default } from "./impl.js";
+      `,
+      "src/plugins/fp-shared.ts": `
+        import fp from "fastify-plugin";
+        function shared() { return "ok"; }
+        export default fp(async function fpShared(f: any) {
+          f.get("/shared", shared);
+        });
+      `,
+      "src/server.ts": `
+        import fastify from "fastify";
+        import fpShared from "./plugins/fp-shared.js";
+        import unknownPlugin from "./plugins/missing.js";
 
+        const app = fastify();
+        const dynamicPrefix = "/dyn";
+
+        app.register(import("./plugins/index.js"), { prefix: "/barrel" });
+        app.register(fpShared, { prefix: dynamicPrefix });
+        app.register(unknownPlugin, { prefix: "/broken" });
+        app.register(import(dynamicPrefix), { prefix: "/dyn-import" });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(entryLabels(graph)).toEqual(["GET /barrel/ping", "GET /shared"]);
+    const routeUnresolved = (graph.unresolved ?? []).filter(
+      (u) => u.kind === "route",
+    );
+    expect(routeUnresolved.map((u) => u.reason).sort()).toEqual([
+      "dynamic",
+      "unresolvable",
+    ]);
+  });
+
+  it("supports a multi-workspace next + fastify monorepo with prefixed EntryPointIds and end-to-end flows", async () => {
     const repo = createFixture({
       "package.json": JSON.stringify({
         private: true,
@@ -393,10 +410,7 @@ describe("Fastify adapter", () => {
       `,
     });
 
-    const graph = await buildGraph(repo, {
-      useCache: false,
-      adapters: [minimalNextAdapter, fastifyAdapter],
-    });
+    const graph = await buildGraph(repo, { useCache: false });
 
     expect(graph.metadata.frameworks).toEqual(["fastify", "next"]);
     expect(entryIds(graph)).toEqual([
@@ -406,6 +420,9 @@ describe("Fastify adapter", () => {
     expect(
       handlesTargetsFor(graph, "entry:http:apps/api:GET /health"),
     ).toEqual(["fn:apps/api/src/server.ts#getHealth"]);
+    expect(
+      handlesTargetsFor(graph, "entry:page:apps/web:/settings"),
+    ).toEqual(["fn:apps/web/app/settings/page.tsx#SettingsPage"]);
     expect(
       graph.edges.some(
         (e) =>

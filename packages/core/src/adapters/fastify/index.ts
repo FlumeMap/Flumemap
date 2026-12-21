@@ -123,6 +123,31 @@ function formatHandlerRef(handler: RawExprRef): string {
   }
 }
 
+function classifyUnresolvedPluginReason(
+  record: LinkableFileRecord,
+  pluginRef: RawExprRef,
+): UnresolvedReference["reason"] {
+  if (pluginRef.kind === "dynamic_import") {
+    if (!pluginRef.specifier) {
+      return "dynamic";
+    }
+    return record.resolvedImportTargets.get(pluginRef.specifier)?.isExternal
+      ? "external"
+      : "unresolvable";
+  }
+  if (pluginRef.kind === "identifier") {
+    const binding = record.bindingsByLocal.get(pluginRef.name);
+    if (binding && record.resolvedImportTargets.get(binding.specifier)?.isExternal) {
+      return "external";
+    }
+    return "unresolvable";
+  }
+  if (pluginRef.kind === "call" || pluginRef.kind === "unknown") {
+    return "dynamic";
+  }
+  return "unresolvable";
+}
+
 interface PluginEdge {
   targetScopeKey: string;
   prefix: string;
@@ -197,26 +222,39 @@ function linkFastifyRoutes(
     for (const reg of extracted.registers) {
       const parentKey = scopeKey(record.relPath, reg.fromSymbol);
       allScopes.add(parentKey);
+      const target = reg.pluginRef
+        ? resolvePluginTarget(allFileRecords, record, reg.pluginRef)
+        : null;
       if (reg.prefix === null) {
+        if (!target || !target.isFpWrapped) {
+          unresolved.push({
+            kind: "route",
+            from: record.fileId,
+            codeSnippet: reg.codeSnippet,
+            reason: "dynamic",
+            line: reg.line,
+          });
+          continue;
+        }
+      }
+      if (!reg.pluginRef) continue;
+      if (!target) {
         unresolved.push({
           kind: "route",
           from: record.fileId,
           codeSnippet: reg.codeSnippet,
-          reason: "dynamic",
+          reason: classifyUnresolvedPluginReason(record, reg.pluginRef),
           line: reg.line,
         });
         continue;
       }
-      if (!reg.pluginRef) continue;
-      const target = resolvePluginTarget(allFileRecords, record, reg.pluginRef);
-      if (!target) continue;
       const targetKey = scopeKey(target.targetRecord.relPath, target.fnSymbol);
       allScopes.add(targetKey);
       registeredTargetScopes.add(targetKey);
       const list = edgesByScope.get(parentKey) ?? [];
       list.push({
         targetScopeKey: targetKey,
-        prefix: reg.prefix,
+        prefix: reg.prefix ?? "",
         targetIsFpWrapped: target.isFpWrapped,
       });
       edgesByScope.set(parentKey, list);
@@ -284,7 +322,16 @@ function linkFastifyRoutes(
               label,
             });
           }
-          if (!route.handler) continue;
+          if (!route.handler) {
+            unresolved.push({
+              kind: "route",
+              from: record.fileId,
+              codeSnippet: route.codeSnippet,
+              reason: "unresolvable",
+              line: route.line,
+            });
+            continue;
+          }
           const resolvedList = resolveHandlerRef(
             allFileRecords,
             record,

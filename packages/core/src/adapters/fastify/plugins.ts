@@ -206,6 +206,53 @@ function resolveExportedPluginInRecord(
     );
   }
 
+  const reexports = targetRecord.fragment.reexports ?? [];
+  for (const reexp of reexports) {
+    if (reexp.exportedName !== exportName) {
+      continue;
+    }
+    const nextInfo = targetRecord.resolvedImportTargets.get(reexp.specifier);
+    const nextRecord = nextInfo?.targetRel
+      ? allFileRecords.get(nextInfo.targetRel)
+      : undefined;
+    if (!nextRecord) {
+      return null;
+    }
+    return resolveExportedPluginInRecord(
+      allFileRecords,
+      nextRecord,
+      reexp.importedName,
+      isFpWrapped,
+      visited,
+    );
+  }
+
+  // ECMA-262: `export * from` never forwards `default`.
+  if (exportName !== "default") {
+    for (const reexp of reexports) {
+      if (reexp.exportedName !== "*") {
+        continue;
+      }
+      const nextInfo = targetRecord.resolvedImportTargets.get(reexp.specifier);
+      const nextRecord = nextInfo?.targetRel
+        ? allFileRecords.get(nextInfo.targetRel)
+        : undefined;
+      if (!nextRecord) {
+        continue;
+      }
+      const resolved = resolveExportedPluginInRecord(
+        allFileRecords,
+        nextRecord,
+        exportName,
+        isFpWrapped,
+        visited,
+      );
+      if (resolved) {
+        return resolved;
+      }
+    }
+  }
+
   return null;
 }
 

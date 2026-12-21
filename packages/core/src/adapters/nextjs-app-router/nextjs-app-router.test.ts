@@ -379,4 +379,22 @@ describe("nextjsAppRouterAdapter", () => {
       graph.nodes.filter((n) => n.kind === "entry_point").map((n) => n.id),
     ).toEqual(["entry:page:/"]);
   });
+
+  it("records an unresolved route reference when page.tsx default export cannot be resolved", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-unresolved-page",
+        dependencies: { next: "15.0.0" },
+      }),
+      "app/broken/page.tsx": `export { default } from "./missing";\n`,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(graph.unresolved).toContainEqual({
+      kind: "route",
+      from: "file:app/broken/page.tsx",
+      codeSnippet: "export default",
+      reason: "unresolvable",
+    });
+  });
 });
