@@ -12,6 +12,7 @@ export interface ExprExtractionContext {
   reserveSymbol: (base: string, startOffset: number) => string;
   preassignedInlineSymbols: WeakMap<object, string>;
   getCurrentClassName: () => string | undefined;
+  getAssignedName?: (node: object) => string | undefined;
 }
 
 interface AstLike {
@@ -28,6 +29,13 @@ interface AstLike {
   callee?: unknown;
   arguments?: readonly unknown[];
   elements?: readonly unknown[];
+  source?: unknown;
+  properties?: readonly {
+    type?: string;
+    computed?: boolean;
+    key?: unknown;
+    value?: unknown;
+  }[];
 }
 
 /** Resolve an identifier or `this.<prop>` receiver expression to a local key name. */
@@ -101,7 +109,10 @@ export function extractSingleExprRef(
       return { kind: "inline_fn", name: existing };
     }
     const { line, col } = getLineCol(ctx.lineStarts, node.start);
-    const base = node.id?.name ?? `anonymous@L${line}:C${col}`;
+    const base =
+      ctx.getAssignedName?.(node) ??
+      node.id?.name ??
+      `anonymous@L${line}:C${col}`;
     const symbol = ctx.reserveSymbol(base, node.start);
     ctx.preassignedInlineSymbols.set(node, symbol);
     return { kind: "inline_fn", name: symbol };
@@ -115,6 +126,31 @@ export function extractSingleExprRef(
       }
     }
     return { kind: "array", elements };
+  }
+  if (node.type === "ObjectExpression") {
+    const properties: Record<string, RawExprRef> = {};
+    for (const prop of node.properties ?? []) {
+      if (prop.type !== "Property" || prop.computed || !prop.key) {
+        continue;
+      }
+      const keyName = getStaticPropertyKeyName(prop.key);
+      if (!keyName) {
+        continue;
+      }
+      const valueRef = extractSingleExprRef(prop.value, ctx);
+      if (valueRef) {
+        properties[keyName] = valueRef;
+      }
+    }
+    return { kind: "object", properties };
+  }
+  if (node.type === "ImportExpression") {
+    const sourceNode = unwrapTsExpression(node.source) as AstLike | null;
+    const specifier =
+      sourceNode?.type === "Literal" && typeof sourceNode.value === "string"
+        ? sourceNode.value
+        : null;
+    return { kind: "dynamic_import", specifier };
   }
   if (
     node.type === "MemberExpression" &&

@@ -36,6 +36,8 @@ export interface RawFunction {
   className?: string;
   signature?: string;
   jsdoc?: string;
+  /** Name of the first identifier parameter, if any. */
+  firstParam?: string;
 }
 
 export type RawExprRef =
@@ -53,6 +55,8 @@ export type RawExprRef =
       callee: RawExprRef;
       args: RawExprRef[];
     }
+  | { kind: "object"; properties: Record<string, RawExprRef> }
+  | { kind: "dynamic_import"; specifier: string | null }
   | { kind: "array"; elements: RawExprRef[] }
   | { kind: "unknown"; name: string };
 
@@ -102,6 +106,8 @@ export interface ParsedFileFragment {
   directives?: RawDirective[];
   /** Local variable or `this.<prop>` names initialized by a call expression, mapped to the callee text (e.g. `"Router"`, `"express.Router"`). */
   varInits?: Record<string, string>;
+  /** Normalized call expression refs for module-level `const x = call(...)` and `export default call(...)` initializers. */
+  callInits?: Record<string, RawExprRef>;
   instanceClasses?: Record<string, string>;
   /** Local variable names initialized by a factory call or `new` expression, mapped to the root callee identifier. */
   bindingOrigins?: Record<string, string>;

@@ -227,6 +227,8 @@ function formatHandlerRef(handler: RawExprRef): string {
     case "unknown": return handler.name;
     case "member": return `${handler.objectName}.${handler.memberName}`;
     case "array": return `[${handler.elements.map(formatHandlerRef).join(", ")}]`;
+    case "object": return `{${Object.entries(handler.properties).map(([k, v]) => `${k}: ${formatHandlerRef(v)}`).join(", ")}}`;
+    case "dynamic_import": return `import(${handler.specifier ? JSON.stringify(handler.specifier) : "<dynamic>"})`;
     case "call": return `${formatHandlerRef(handler.callee)}(${handler.args.map(formatHandlerRef).join(", ")})`;
   }
 }
