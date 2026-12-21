@@ -8,7 +8,7 @@ import {
   discoverSourceFiles,
   resolveModuleId,
 } from "./discover.js";
-import { expressAdapter } from "./adapters/express.js";
+import { expressAdapter } from "./adapters/express/index.js";
 import { resolveFileRole, type FrameworkAdapter } from "./adapters/types.js";
 import { linkCallEdges } from "./call-linker.js";
 import type { LinkableFileRecord } from "./symbol-linker.js";
@@ -17,6 +17,11 @@ import {
   isUnparsedAssetSpecifier,
 } from "./languages/ts-js/import-reason.js";
 import { createWorkspaceResolver } from "./languages/ts-js/workspace-resolver.js";
+import {
+  detectAdaptersByWorkspace,
+  emitWorkspaceEntryPoints,
+  resolveWorkspaceForPath,
+} from "./workspace-detection.js";
 import { isCjsPath } from "./languages/ts-js/parser-cjs.js";
 import {
   OxcLanguageParser,
@@ -282,26 +287,24 @@ export async function buildGraph(
 
   const workspaceResolver = createWorkspaceResolver(rootAbs);
   const adapters = options.adapters ?? [expressAdapter];
-  const activeAdapters = adapters.filter((adapter) =>
-    adapter.detect({
-      repoRoot: rootAbs,
-      fileRecords,
-      workspaceDirs: workspaceResolver.workspaceDirs,
-    }),
+  const detection = detectAdaptersByWorkspace(
+    rootAbs,
+    workspaceResolver.workspaceDirs,
+    fileRecords,
+    adapters,
   );
-  const detectedFrameworks = [
-    ...new Set(activeAdapters.map((a) => a.id)),
-  ].sort(compareAscii);
+  const { workspaceDirs, activeByWorkspace, detectedFrameworks } = detection;
 
   for (const record of fileRecords.values()) {
     const moduleId = resolveModuleId(record.relPath);
+    const wsDir = resolveWorkspaceForPath(record.relPath, workspaceDirs);
     fileNodes.push({
       id: record.fileId,
       kind: "file",
       role: resolveFileRole(
         { relPath: record.relPath, fragment: record.fragment },
         options.fileRoles?.[record.relPath],
-        activeAdapters,
+        activeByWorkspace.get(wsDir) ?? [],
         classifyFileRole,
       ),
       parentId: moduleId,
@@ -407,15 +410,14 @@ export async function buildGraph(
     set.add(call);
   };
 
-  for (const adapter of activeAdapters) {
-    adapter.emit({
-      fileRecords,
-      entryPointNodes,
-      addEdge,
-      unresolved,
-      claimCall,
-    });
-  }
+  emitWorkspaceEntryPoints(
+    detection,
+    fileRecords,
+    entryPointNodes,
+    addEdge,
+    unresolved,
+    claimCall,
+  );
 
   linkCallEdges(
     fileRecords,

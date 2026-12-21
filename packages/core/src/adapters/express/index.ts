@@ -4,25 +4,25 @@ import type {
   ParsedFileFragment,
   RawCall,
   RawExprRef,
-} from "../languages/ts-js/parser.js";
+} from "../../languages/ts-js/parser.js";
 import {
   compareAscii,
   type Edge,
   type EntryPointNode,
   type UnresolvedReference,
-} from "../schema.js";
+} from "../../schema.js";
 import {
   resolveIdentifierToFunctionId,
   resolveImportBindingTarget,
   resolveMemberHandlerToFunctionId,
   type LinkableFileRecord,
-} from "../symbol-linker.js";
+} from "../../symbol-linker.js";
 import type {
   FileRoleContext,
   FrameworkAdapter,
   FrameworkDetectionContext,
   FrameworkEmitContext,
-} from "./types.js";
+} from "../types.js";
 
 const EXPRESS_HTTP_METHODS = new Set([
   "get", "post", "put", "patch", "delete", "options", "head", "search", "all", "use",
@@ -286,6 +286,7 @@ function hasExpressImportsOrSignals(fragment: ParsedFileFragment): boolean {
 
 function linkExpressRoutes(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  allFileRecords: ReadonlyMap<string, LinkableFileRecord>,
   entryPointNodes: Map<string, EntryPointNode>,
   addEdge: (edge: Edge) => void,
   unresolved: UnresolvedReference[],
@@ -328,7 +329,7 @@ function linkExpressRoutes(
         continue;
       }
       for (const targetVar of mount.targetRouterVars) {
-        const targetKey = resolveMountTargetKey(fileRecords, record, targetVar);
+        const targetKey = resolveMountTargetKey(allFileRecords, record, targetVar);
         if (targetKey && targetKey !== parentKey) {
           allRouterKeys.add(targetKey);
           mountedTargets.add(targetKey);
@@ -384,7 +385,7 @@ function linkExpressRoutes(
         compareAscii,
       );
       for (const targetVar of mount.targetRouterVars) {
-        const targetKey = resolveMountTargetKey(fileRecords, record, targetVar);
+        const targetKey = resolveMountTargetKey(allFileRecords, record, targetVar);
         const isSubRouter =
           targetKey !== undefined &&
           (routerRoutes.has(targetKey) ||
@@ -393,7 +394,7 @@ function linkExpressRoutes(
           continue;
         }
         const resolved = resolveIdentifierToFunctionId(
-          fileRecords,
+          allFileRecords,
           record,
           targetVar,
         );
@@ -465,7 +466,7 @@ function linkExpressRoutes(
         }
         let order = 0;
         for (const handler of route.handlers) {
-          const resolvedList = resolveHandlerRef(fileRecords, record, handler);
+          const resolvedList = resolveHandlerRef(allFileRecords, record, handler);
           for (const resolved of resolvedList) {
             if (resolved.fnId) {
               addEdge({
@@ -494,6 +495,9 @@ function linkExpressRoutes(
 export const expressAdapter: FrameworkAdapter = {
   id: "express",
   detect(ctx: FrameworkDetectionContext): boolean {
+    if (ctx.fileRecords.size === 0) {
+      return false;
+    }
     if (hasExpressDependency(ctx.repoRoot, ctx.workspaceDirs ?? [])) {
       return true;
     }
@@ -514,6 +518,7 @@ export const expressAdapter: FrameworkAdapter = {
   emit(ctx: FrameworkEmitContext): void {
     linkExpressRoutes(
       ctx.fileRecords,
+      ctx.allFileRecords ?? ctx.fileRecords,
       ctx.entryPointNodes,
       ctx.addEdge,
       ctx.unresolved,

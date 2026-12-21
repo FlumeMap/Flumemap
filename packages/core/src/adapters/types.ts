@@ -32,6 +32,8 @@ export interface FrameworkEmitContext {
   unresolved: UnresolvedReference[];
   /** Mark a `RawCall` as consumed by this adapter so `call-linker` skips emitting an unresolved call. */
   claimCall?: (relPath: string, call: RawCall) => void;
+  /** Optional full repo file records for cross-workspace symbol resolution. */
+  allFileRecords?: ReadonlyMap<string, LinkableFileRecord>;
 }
 
 /**
