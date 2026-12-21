@@ -15,6 +15,7 @@ const UNPARSED_ASSET_EXTENSIONS = new Set([
   ".styl",
   ".pcss",
   // Data / config / text
+  ".json",
   ".yaml",
   ".yml",
   ".toml",

@@ -160,7 +160,12 @@ export function discoverSourceFiles(
         continue;
       }
 
-      if (!entry.isFile() || entry.name.endsWith(".d.ts")) {
+      if (
+        !entry.isFile() ||
+        entry.name.endsWith(".d.ts") ||
+        entry.name.endsWith(".d.mts") ||
+        entry.name.endsWith(".d.cts")
+      ) {
         continue;
       }
 

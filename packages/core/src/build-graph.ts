@@ -154,16 +154,25 @@ export async function buildGraph(
     absToRel.set(resolve(rootAbs, rel), rel);
   }
 
-  const resolver = new ResolverFactory({
-    tsconfig: "auto",
+  const baseResolverOptions = {
+    tsconfig: "auto" as const,
     builtinModules: true,
-    extensions: [...parserByExt.keys(), ".jsx", ".mjs", ".cjs", ".json"],
+    extensions: [...new Set([...parserByExt.keys(), ".jsx", ".mjs", ".cjs", ".json"])],
     extensionAlias: {
       ".js": [".ts", ".tsx", ".js"],
       ".jsx": [".tsx", ".jsx"],
       ".mjs": [".mts", ".mjs"],
       ".cjs": [".cts", ".cjs"],
     },
+  };
+  const esmResolver = new ResolverFactory({
+    ...baseResolverOptions,
+    conditionNames: ["node", "import", "default"],
+  });
+  // Derive CJS resolver via cloneWithOptions so both share the lookup cache.
+  const cjsResolver = esmResolver.cloneWithOptions({
+    ...baseResolverOptions,
+    conditionNames: ["node", "require", "default"],
   });
 
   const typesResolver = new ResolverFactory({
@@ -306,7 +315,10 @@ export async function buildGraph(
         continue;
       }
 
-      const res = resolver.resolveFileSync(absPath, imp.specifier);
+      const fileExt = extname(absPath);
+      const activeResolver =
+        fileExt === ".cjs" || fileExt === ".cts" ? cjsResolver : esmResolver;
+      const res = activeResolver.resolveFileSync(absPath, imp.specifier);
       const targetRel =
         (res.path ? absToRel.get(res.path) : undefined) ??
         workspaceResolver.resolveImport(imp.specifier, absToRel);
@@ -318,7 +330,11 @@ export async function buildGraph(
         });
         addEdge({ kind: "imports", from: fileId, to: `file:${targetRel}` });
       } else {
-        if (isUnparsedAssetSpecifier(imp.specifier, parserByExt)) {
+        if (
+          isUnparsedAssetSpecifier(imp.specifier, parserByExt) ||
+          (res.path !== undefined &&
+            isUnparsedAssetSpecifier(res.path, parserByExt))
+        ) {
           totalImports--;
           continue;
         }
