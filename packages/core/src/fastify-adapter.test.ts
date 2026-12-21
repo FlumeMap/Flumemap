@@ -1,0 +1,418 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  buildGraph,
+  fastifyAdapter,
+  type EntryPointNode,
+  type FileNode,
+  type FrameworkAdapter,
+} from "./index.js";
+
+const tempDirs: string[] = [];
+
+function createFixture(files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), "traceflow-fastify-"));
+  tempDirs.push(dir);
+  for (const [relPath, content] of Object.entries(files)) {
+    const absPath = join(dir, relPath);
+    mkdirSync(dirname(absPath), { recursive: true });
+    writeFileSync(absPath, content, "utf8");
+  }
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function entryLabels(graph: Awaited<ReturnType<typeof buildGraph>>): string[] {
+  return graph.nodes
+    .filter((n): n is EntryPointNode => n.kind === "entry_point")
+    .map((n) => n.label ?? "")
+    .sort();
+}
+
+function entryIds(graph: Awaited<ReturnType<typeof buildGraph>>): string[] {
+  return graph.nodes
+    .filter((n): n is EntryPointNode => n.kind === "entry_point")
+    .map((n) => n.id)
+    .sort();
+}
+
+function handlesTargetsFor(
+  graph: Awaited<ReturnType<typeof buildGraph>>,
+  entryId: string,
+): string[] {
+  return graph.edges
+    .filter((e) => e.kind === "handles" && e.from === entryId)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((e) => e.to);
+}
+
+function fileRole(
+  graph: Awaited<ReturnType<typeof buildGraph>>,
+  relPath: string,
+): string | undefined {
+  return graph.nodes.find(
+    (n): n is FileNode => n.kind === "file" && n.id === `file:${relPath}`,
+  )?.role;
+}
+
+describe("Fastify adapter", () => {
+  it("extracts shorthand methods with direct, 3rd-arg, and 2nd-arg opts.handler", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/server.ts": `
+        import Fastify from "fastify";
+        const app = Fastify({ logger: true });
+
+        function handleGet() { return "ok"; }
+        function handlePost() { return "created"; }
+        function handlePut() { return "updated"; }
+        function handlePatch() { return "patched"; }
+        function handleDelete() { return "deleted"; }
+        function handleHead() { return null; }
+        function handleOptions() { return null; }
+        function handleAll() { return "all"; }
+
+        app.get("/a", handleGet);
+        app.post("/b", { schema: {} }, handlePost);
+        app.put("/c", { schema: {}, handler: handlePut });
+        app.patch("/d", { handler: handlePatch });
+        app.delete("/e", handleDelete);
+        app.head("/f", handleHead);
+        app.options("/g", handleOptions);
+        app.all("/h", handleAll);
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(graph.metadata.frameworks).toEqual(["fastify"]);
+    expect(entryLabels(graph)).toEqual([
+      "ALL /h",
+      "DELETE /e",
+      "GET /a",
+      "HEAD /f",
+      "OPTIONS /g",
+      "PATCH /d",
+      "POST /b",
+      "PUT /c",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /a")).toEqual([
+      "fn:src/server.ts#handleGet",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:POST /b")).toEqual([
+      "fn:src/server.ts#handlePost",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:PUT /c")).toEqual([
+      "fn:src/server.ts#handlePut",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:PATCH /d")).toEqual([
+      "fn:src/server.ts#handlePatch",
+    ]);
+    expect(fileRole(graph, "src/server.ts")).toBe("api_endpoint");
+  });
+
+  it("extracts fastify.route({ method, url, handler }) for string and string[] methods", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/server.ts": `
+        import fastify from "fastify";
+        const server = fastify();
+
+        function singleHandler() { return "single"; }
+        function multiHandler() { return "multi"; }
+
+        server.route({
+          method: "GET",
+          url: "/single",
+          handler: singleHandler,
+        });
+
+        server.route({
+          method: ["POST", "PUT"],
+          url: "/multi",
+          handler: multiHandler,
+        });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(entryLabels(graph)).toEqual([
+      "GET /single",
+      "POST /multi",
+      "PUT /multi",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /single")).toEqual([
+      "fn:src/server.ts#singleHandler",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:POST /multi")).toEqual([
+      "fn:src/server.ts#multiHandler",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:PUT /multi")).toEqual([
+      "fn:src/server.ts#multiHandler",
+    ]);
+  });
+
+  it("tracks withTypeProvider aliases and typed FastifyInstance parameters", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/typed.ts": `
+        import fastify, { type FastifyInstance } from "fastify";
+        const app = fastify().withTypeProvider<{}>();
+        const alias = app.withTypeProvider<{}>();
+
+        function listHealth() { return { ok: true }; }
+        function listMetrics() { return {}; }
+        function listInfo() { return {}; }
+
+        app.get("/health", listHealth);
+        alias.get("/metrics", listMetrics);
+
+        export async function infoPlugin(instance: FastifyInstance) {
+          const typed = instance.withTypeProvider<{}>();
+          typed.get("/info", listInfo);
+        }
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(entryLabels(graph)).toEqual([
+      "GET /health",
+      "GET /info",
+      "GET /metrics",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /health")).toEqual([
+      "fn:src/typed.ts#listHealth",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /metrics")).toEqual([
+      "fn:src/typed.ts#listMetrics",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /info")).toEqual([
+      "fn:src/typed.ts#listInfo",
+    ]);
+  });
+
+  it("propagates prefixes across local, cross-file, and dynamic import() register() calls with slash normalization", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/plugins/items.ts": `
+        function listItems() { return []; }
+        function createItem() { return {}; }
+
+        export default async function itemsPlugin(instance: any) {
+          instance.get("/", listItems);
+          instance.post("/create", createItem);
+        }
+      `,
+      "src/plugins/admin.ts": `
+        function getStats() { return {}; }
+
+        export default async function adminPlugin(srv: any) {
+          srv.get("/stats", getStats);
+        }
+      `,
+      "src/server.ts": `
+        import fastify from "fastify";
+        import itemsPlugin from "./plugins/items.js";
+
+        const app = fastify();
+
+        async function localHealth(customName: any) {
+          customName.get("/health", function check() { return true; });
+        }
+
+        app.register(localHealth, { prefix: "/api/" });
+        app.register(itemsPlugin, { prefix: "/v1/items" });
+        app.register(itemsPlugin, { prefix: "/v2/items/" });
+        app.register(import("./plugins/admin.js"), { prefix: "/admin/" });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(entryLabels(graph)).toEqual([
+      "GET /admin/stats",
+      "GET /api/health",
+      "GET /v1/items",
+      "GET /v2/items",
+      "POST /v1/items/create",
+      "POST /v2/items/create",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /v1/items")).toEqual([
+      "fn:src/plugins/items.ts#listItems",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /v2/items")).toEqual([
+      "fn:src/plugins/items.ts#listItems",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /admin/stats")).toEqual([
+      "fn:src/plugins/admin.ts#getStats",
+    ]);
+  });
+
+  it("unwraps fp(...) to inspect its body and nested register() without applying caller prefix to fp plugin itself", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        dependencies: { fastify: "^5.0.0", "fastify-plugin": "^5.0.0" },
+      }),
+      "src/plugins/nested.ts": `
+        function getNested() { return "nested"; }
+        export default async function nestedRoutes(f: any) {
+          f.get("/data", getNested);
+        }
+      `,
+      "src/plugins/shared.ts": `
+        import fp from "fastify-plugin";
+        import nestedRoutes from "./nested.js";
+
+        function getRoot() { return "root"; }
+
+        export default fp(async function sharedPlugin(srv: any) {
+          srv.get("/global", getRoot);
+          srv.register(nestedRoutes, { prefix: "/nested" });
+        });
+      `,
+      "src/plugins/setup.ts": `
+        import fp from "fastify-plugin";
+        export default fp(async function setupOnly(srv: any) {
+          srv.decorate("version", "1.0");
+        });
+      `,
+      "src/server.ts": `
+        import fastify from "fastify";
+        import sharedPlugin from "./plugins/shared.js";
+        import setupPlugin from "./plugins/setup.js";
+
+        const app = fastify();
+        app.register(sharedPlugin, { prefix: "/ignored" });
+        app.register(setupPlugin, { prefix: "/also-ignored" });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(entryLabels(graph)).toEqual(["GET /global", "GET /nested/data"]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /global")).toEqual([
+      "fn:src/plugins/shared.ts#getRoot",
+    ]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /nested/data")).toEqual([
+      "fn:src/plugins/nested.ts#getNested",
+    ]);
+    expect(fileRole(graph, "src/plugins/shared.ts")).toBe("api_endpoint");
+    expect(fileRole(graph, "src/plugins/setup.ts")).toBe("plugin");
+  });
+
+  it("records dynamic/non-literal URLs and prefixes as unresolved route references", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/server.ts": `
+        import fastify from "fastify";
+        const app = fastify();
+        const dynamicPath = "/dyn";
+        const dynamicPrefix = "/pre";
+
+        function handler() { return "ok"; }
+        async function sub(f: any) { f.get("/x", handler); }
+
+        app.get(dynamicPath, handler);
+        app.route({ method: "GET", url: dynamicPath, handler });
+        app.register(sub, { prefix: dynamicPrefix });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const dynamicRoutes = (graph.unresolved ?? []).filter(
+      (u) => u.kind === "route" && u.reason === "dynamic",
+    );
+    expect(dynamicRoutes).toHaveLength(3);
+  });
+
+  it("supports a multi-workspace next + fastify monorepo with prefixed EntryPointIds and end-to-end flows", async () => {
+    const minimalNextAdapter: FrameworkAdapter = {
+      id: "next",
+      detect(ctx) {
+        return [...ctx.fileRecords.keys()].some((p) =>
+          p.includes("app/settings/page.tsx"),
+        );
+      },
+      emit(ctx) {
+        for (const rec of ctx.fileRecords.values()) {
+          if (rec.relPath.endsWith("app/settings/page.tsx")) {
+            const id: `entry:${string}` = "entry:page:/settings";
+            ctx.entryPointNodes.set(id, {
+              id,
+              kind: "entry_point",
+              parentId: rec.fileId,
+              label: "/settings",
+            });
+            ctx.addEdge({
+              kind: "handles",
+              from: id,
+              to: `fn:${rec.relPath}#SettingsPage`,
+              order: 0,
+            });
+          }
+        }
+      },
+    };
+
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        private: true,
+        workspaces: ["apps/*"],
+      }),
+      "apps/web/package.json": JSON.stringify({
+        name: "@repo/web",
+        dependencies: { next: "^15.0.0" },
+      }),
+      "apps/web/app/settings/page.tsx": `
+        export default function SettingsPage() {
+          return "settings";
+        }
+      `,
+      "apps/api/package.json": JSON.stringify({
+        name: "@repo/api",
+        dependencies: { fastify: "^5.0.0" },
+      }),
+      "apps/api/src/repo.ts": `
+        export function queryHealth() {
+          return { db: "ok" };
+        }
+      `,
+      "apps/api/src/server.ts": `
+        import fastify from "fastify";
+        import { queryHealth } from "./repo.js";
+
+        const app = fastify();
+        function getHealth() {
+          return queryHealth();
+        }
+        app.get("/health", getHealth);
+      `,
+    });
+
+    const graph = await buildGraph(repo, {
+      useCache: false,
+      adapters: [minimalNextAdapter, fastifyAdapter],
+    });
+
+    expect(graph.metadata.frameworks).toEqual(["fastify", "next"]);
+    expect(entryIds(graph)).toEqual([
+      "entry:http:apps/api:GET /health",
+      "entry:page:apps/web:/settings",
+    ]);
+    expect(
+      handlesTargetsFor(graph, "entry:http:apps/api:GET /health"),
+    ).toEqual(["fn:apps/api/src/server.ts#getHealth"]);
+    expect(
+      graph.edges.some(
+        (e) =>
+          e.kind === "calls" &&
+          e.from === "fn:apps/api/src/server.ts#getHealth" &&
+          e.to === "fn:apps/api/src/repo.ts#queryHealth",
+      ),
+    ).toBe(true);
+  });
+});

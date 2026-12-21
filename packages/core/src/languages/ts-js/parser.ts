@@ -17,6 +17,7 @@ import {
   extractExprRefs,
   extractLeadingDirectives,
   extractMemberCallChain,
+  extractSingleExprRef,
   extractStaticCalleeName,
   registerObjectPropertyNames,
   registerWrappedHandlerName,
@@ -96,6 +97,7 @@ export class OxcLanguageParser implements LanguageParser {
       null,
     );
     const varInits: Record<string, string> = {};
+    const callInits: Record<string, RawExprRef> = {};
     const instanceClasses: Record<string, string> = {};
     const bindingOrigins: Record<string, string> = {};
     const destructuredBindings: Record<
@@ -152,12 +154,39 @@ export class OxcLanguageParser implements LanguageParser {
       reserveSymbol,
       preassignedInlineSymbols,
       getCurrentClassName: () => classStack[classStack.length - 1],
+      getAssignedName: (node: object) => assignedFnNames.get(node),
+    };
+
+    const extractFirstParamName = (
+      params: readonly unknown[] | undefined,
+    ): string | undefined => {
+      const first = params?.[0] as
+        | {
+            type?: string;
+            name?: string;
+            left?: { type?: string; name?: string };
+            parameter?: {
+              type?: string;
+              name?: string;
+              left?: { type?: string; name?: string };
+            };
+          }
+        | undefined;
+      if (!first) return undefined;
+      const inner =
+        first.type === "TSParameterProperty" && first.parameter
+          ? first.parameter
+          : first;
+      const id =
+        inner.type === "AssignmentPattern" && inner.left ? inner.left : inner;
+      return id.type === "Identifier" && id.name ? id.name : undefined;
     };
 
     const registerFunction = (
       node: {
         start: number;
         end: number;
+        params?: readonly unknown[];
         body?: { start: number; type?: string; body?: unknown } | null;
       },
       explicitName?: string,
@@ -186,6 +215,7 @@ export class OxcLanguageParser implements LanguageParser {
         jsdocComments,
         jsdocTargetStart ?? outerStartMap.get(node) ?? node.start,
       );
+      const firstParam = extractFirstParamName(node.params);
       functions.push({
         symbol,
         hash: sha256Hex(source.slice(node.start, node.end)),
@@ -195,6 +225,7 @@ export class OxcLanguageParser implements LanguageParser {
         ...(className ? { className } : {}),
         ...(signature ? { signature } : {}),
         ...(jsdoc ? { jsdoc } : {}),
+        ...(firstParam ? { firstParam } : {}),
       });
       if (
         node.body?.type === "BlockStatement" &&
@@ -242,6 +273,10 @@ export class OxcLanguageParser implements LanguageParser {
             const origin = extractRootReceiverIdentifier(unwrapped.callee);
             if (origin) {
               bindingOrigins.default = origin;
+            }
+            const ref = extractSingleExprRef(unwrapped, exprCtx);
+            if (ref) {
+              callInits.default = ref;
             }
           } else if (
             unwrapped?.type === "FunctionDeclaration" ||
@@ -307,6 +342,12 @@ export class OxcLanguageParser implements LanguageParser {
               const calleeName = extractStaticCalleeName(unwrapped.callee);
               if (calleeName) {
                 varInits[node.id.name] = calleeName;
+              }
+              if (fnStack.length === 0) {
+                const ref = extractSingleExprRef(unwrapped, exprCtx);
+                if (ref) {
+                  callInits[node.id.name] = ref;
+                }
               }
             }
             registerObjectPropertyNames(
@@ -486,6 +527,7 @@ export class OxcLanguageParser implements LanguageParser {
       calls,
       ...(directives.length > 0 ? { directives } : {}),
       ...(Object.keys(varInits).length > 0 ? { varInits } : {}),
+      ...(Object.keys(callInits).length > 0 ? { callInits } : {}),
       ...(Object.keys(instanceClasses).length > 0 ? { instanceClasses } : {}),
       ...(Object.keys(bindingOrigins).length > 0 ? { bindingOrigins } : {}),
       ...(Object.keys(destructuredBindings).length > 0
