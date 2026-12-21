@@ -43,7 +43,11 @@ export interface FrameworkEmitContext {
 export interface FrameworkAdapter {
   /** Canonical framework ID (e.g. `"express"`, `"next"`, `"fastify"`). */
   readonly id: string;
-  /** Two-layer detection combining package/config presence with file-path or normalized AST-fact checks. */
+  /**
+   * Two-layer per-workspace detection combining package/config presence with file-path or normalized AST-fact checks.
+   * Skip empty workspaces (`ctx.fileRecords.size === 0`) to avoid false positives from hoisted root `package.json` deps;
+   * allow signal-only fallback when no `package.json` declares the framework.
+   */
   detect(ctx: FrameworkDetectionContext): boolean;
   /** Optional per-File role override returning a built-in or framework-specific role, or `undefined` to fall through. */
   classifyRole?(file: FileRoleContext): string | undefined;
