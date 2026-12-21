@@ -16,6 +16,7 @@ import {
   isUnparsedAssetSpecifier,
 } from "./import-reason.js";
 import { createWorkspaceResolver } from "./workspace-resolver.js";
+import { isCjsPath } from "./parser-cjs.js";
 import {
   OxcLanguageParser,
   type LanguageParser,
@@ -315,11 +316,8 @@ export async function buildGraph(
         continue;
       }
 
-      const fileExt = extname(absPath);
       const activeResolver =
-        imp.isRequire || fileExt === ".cjs" || fileExt === ".cts"
-          ? cjsResolver
-          : esmResolver;
+        imp.isRequire || isCjsPath(absPath) ? cjsResolver : esmResolver;
       const res = activeResolver.resolveFileSync(absPath, imp.specifier);
       const targetRel =
         (res.path ? absToRel.get(res.path) : undefined) ??

@@ -1,3 +1,4 @@
+import { isCjsPath } from "./parser-cjs.js";
 import type { ParsedFileFragment, RawFunction } from "./parser.js";
 
 export interface LinkableFileRecord {
@@ -365,12 +366,7 @@ export function resolveMemberHandlerToFunctionId(
       const targetRec = targetInfo?.targetRel
         ? fileRecords.get(targetInfo.targetRel)
         : undefined;
-      if (
-        targetRec &&
-        (binding.isRequire ||
-          targetRec.relPath.endsWith(".cjs") ||
-          targetRec.relPath.endsWith(".cts"))
-      ) {
+      if (targetRec && (binding.isRequire || isCjsPath(targetRec.relPath))) {
         return resolveExportMemberInRecord(fileRecords, targetRec, memberName);
       }
     }

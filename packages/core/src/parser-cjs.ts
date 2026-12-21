@@ -67,6 +67,11 @@ function asAstNode(value: unknown): AstNode | null {
   return value && typeof value === "object" ? (value as AstNode) : null;
 }
 
+/** Return whether a File path uses an explicit CommonJS extension (`.cjs` or `.cts`). */
+export function isCjsPath(filePath: string): boolean {
+  return filePath.endsWith(".cjs") || filePath.endsWith(".cts");
+}
+
 /** Check whether a call expression is `require(...)` and return its static string specifier (or `null` if dynamic). */
 export function matchRequireCall(
   node: unknown,
