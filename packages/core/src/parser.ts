@@ -59,9 +59,18 @@ function sha256Hex(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-/** Primary Phase 1 parser backed by `oxc-parser` for `.ts`, `.tsx`, and `.js`. */
+/** Primary parser backed by `oxc-parser` for JS/TS source extensions. */
 export class OxcLanguageParser implements LanguageParser {
-  readonly extensions = [".ts", ".tsx", ".js"] as const;
+  readonly extensions = [
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".mts",
+    ".cts",
+  ] as const;
 
   parseFile(filePath: string, source: string): ParsedFileFragment {
     const result = parseSync(filePath, source);
