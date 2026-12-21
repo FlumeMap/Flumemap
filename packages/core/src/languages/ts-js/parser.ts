@@ -5,6 +5,7 @@ import {
   collectConstructorPropTypes,
   collectDestructuredBindings,
   collectParamTypes,
+  extractFirstParamName,
   extractRootReceiverIdentifier,
   extractTypeReferenceName,
 } from "./parser-calls.js";
@@ -155,31 +156,6 @@ export class OxcLanguageParser implements LanguageParser {
       preassignedInlineSymbols,
       getCurrentClassName: () => classStack[classStack.length - 1],
       getAssignedName: (node: object) => assignedFnNames.get(node),
-    };
-
-    const extractFirstParamName = (
-      params: readonly unknown[] | undefined,
-    ): string | undefined => {
-      const first = params?.[0] as
-        | {
-            type?: string;
-            name?: string;
-            left?: { type?: string; name?: string };
-            parameter?: {
-              type?: string;
-              name?: string;
-              left?: { type?: string; name?: string };
-            };
-          }
-        | undefined;
-      if (!first) return undefined;
-      const inner =
-        first.type === "TSParameterProperty" && first.parameter
-          ? first.parameter
-          : first;
-      const id =
-        inner.type === "AssignmentPattern" && inner.left ? inner.left : inner;
-      return id.type === "Identifier" && id.name ? id.name : undefined;
     };
 
     const registerFunction = (

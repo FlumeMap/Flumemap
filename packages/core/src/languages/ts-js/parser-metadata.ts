@@ -94,7 +94,10 @@ export interface RawCall {
   codeSnippet: string;
 }
 
-/** Cached per-file parse output; bump `CACHE_VERSION` in `../../cache.ts` when changing this shape. */
+/**
+ * Cached per-file parse output; bump `CACHE_VERSION` in `../../cache.ts` and update
+ * `pinnedVersion`/`pinnedShapeHash` in `../../cache.test.ts` when changing this shape.
+ */
 export interface ParsedFileFragment {
   imports: RawImport[];
   importBindings: RawImportBinding[];

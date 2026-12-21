@@ -610,4 +610,34 @@ describe("nextjsAppRouterAdapter", () => {
     );
     expect(anonHandle?.to).toMatch(/^fn:app\/page\.tsx#anonymous@L19:C/);
   });
+
+  it("guards against mutual .bind() cycles and unwraps parenthesized/typed .bind() receivers", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-bind-edge-cases",
+        dependencies: { next: "15.0.0" },
+      }),
+      "app/actions.ts": [
+        `"use server";`,
+        `export async function updateCart(id: string) { return id; }`,
+      ].join("\n"),
+      "app/edge-cases.tsx": [
+        `"use client";`,
+        `import { updateCart } from "./actions";`,
+        `const a = b.bind(null);`,
+        `const b = a.bind(null);`,
+        `export function run() {`,
+        `  a();`,
+        `  (updateCart as typeof updateCart).bind(null, "1");`,
+        `}`,
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(graph.edges).toContainEqual({
+      kind: "calls",
+      from: "fn:app/edge-cases.tsx#run",
+      to: "fn:app/actions.ts#updateCart",
+    });
+  });
 });
