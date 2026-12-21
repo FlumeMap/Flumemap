@@ -211,14 +211,16 @@ describe("dual ESM/CJS resolver, JS/TS extensions & asset skipping (#27)", () =>
       "src/settings.json": JSON.stringify({ theme: "dark" }),
       "src/styles.css": "body { margin: 0; }\n",
       "src/logo.svg": "<svg></svg>\n",
+      "src/schema.proto": 'syntax = "proto3";\n',
       "src/helper.ts": "export function helper() { return 1; }\n",
       "src/main.ts": [
         'import data from "./data.json";',
         'import settings from "./settings";',
         'import "./styles.css";',
         'import logo from "./logo.svg";',
+        'import schema from "./schema.proto";',
         'import { helper } from "./helper";',
-        "export const out = { data, settings, logo, v: helper() };",
+        "export const out = { data, settings, logo, schema, v: helper() };",
       ].join("\n"),
     });
     created.push(repo);
@@ -235,7 +237,15 @@ describe("dual ESM/CJS resolver, JS/TS extensions & asset skipping (#27)", () =>
     );
 
     expect(fileIds).toEqual(["file:src/helper.ts", "file:src/main.ts"]);
-    expect(parsedPaths.every((p) => !p.endsWith(".json") && !p.endsWith(".css") && !p.endsWith(".svg"))).toBe(true);
+    expect(
+      parsedPaths.every(
+        (p) =>
+          !p.endsWith(".json") &&
+          !p.endsWith(".css") &&
+          !p.endsWith(".svg") &&
+          !p.endsWith(".proto"),
+      ),
+    ).toBe(true);
     expect(importUnresolved).toEqual([]);
     expect(graph.metadata.resolutionStats).toEqual({
       totalImports: 1,

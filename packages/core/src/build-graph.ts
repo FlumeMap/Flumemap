@@ -330,10 +330,17 @@ export async function buildGraph(
         });
         addEdge({ kind: "imports", from: fileId, to: `file:${targetRel}` });
       } else {
+        const resolvedExt =
+          res.path !== undefined ? extname(res.path).toLowerCase() : "";
+        const isDeclarationFile =
+          res.path !== undefined && /\.d\.[cm]?ts$/i.test(res.path);
+        const isUnparsedResolvedTarget =
+          resolvedExt.length > 0 &&
+          !parserByExt.has(resolvedExt) &&
+          !isDeclarationFile;
         if (
           isUnparsedAssetSpecifier(imp.specifier, parserByExt) ||
-          (res.path !== undefined &&
-            isUnparsedAssetSpecifier(res.path, parserByExt))
+          isUnparsedResolvedTarget
         ) {
           totalImports--;
           continue;

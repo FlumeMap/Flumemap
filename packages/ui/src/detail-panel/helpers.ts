@@ -176,8 +176,11 @@ export function computeRepoOverviewMetrics(
   };
 }
 
-export function formatFrameworkLabel(frameworks?: string[]): string {
-  if (!frameworks || frameworks.length === 0) return "No framework detected";
+export function formatFrameworkLabel(
+  frameworks?: string[],
+  emptyLabel = "No framework detected",
+): string {
+  if (!frameworks || frameworks.length === 0) return emptyLabel;
   const labels = [...new Set(frameworks)]
     .sort(compareAscii)
     .map((fw) => `${fw.charAt(0).toUpperCase()}${fw.slice(1)}`);
