@@ -13,6 +13,7 @@ export default defineConfig({
     },
   },
   test: {
+    globalSetup: ["./vitest.global-setup.ts"],
     include: ["packages/*/src/**/*.test.ts", "packages/*/src/**/*.test.tsx"],
   },
 });
