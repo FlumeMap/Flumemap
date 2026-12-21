@@ -301,6 +301,34 @@ function resolveExportMemberInRecord(
   return { isExternal: false };
 }
 
+/** Resolve a named or default export (including re-exports) in `record` to a Function Node ID. */
+export function resolveExportToFunctionId(
+  fileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  record: LinkableFileRecord,
+  exportedName: string,
+): { fnId?: `fn:${string}`; isExternal: boolean } {
+  const resolved = resolveExportInRecord(
+    fileRecords,
+    record,
+    exportedName,
+    new Set<string>(),
+  );
+  if (resolved.isExternal) {
+    return { isExternal: true };
+  }
+  if (
+    resolved.targetRecord &&
+    resolved.targetLocalName &&
+    resolved.targetRecord.fnBySymbol.has(resolved.targetLocalName)
+  ) {
+    return {
+      fnId: `fn:${resolved.targetRecord.relPath}#${resolved.targetLocalName}`,
+      isExternal: false,
+    };
+  }
+  return { isExternal: false };
+}
+
 /** Resolve a static `require(spec)` call (or `.member` access) directly to a Function Node ID. */
 export function resolveExportMemberToFunctionId(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,

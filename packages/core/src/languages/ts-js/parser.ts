@@ -17,6 +17,7 @@ import {
   extractExprRefs,
   extractLeadingDirectives,
   extractMemberCallChain,
+  extractSingleExprRef,
   extractStaticCalleeName,
   registerObjectPropertyNames,
   registerWrappedHandlerName,
@@ -96,6 +97,7 @@ export class OxcLanguageParser implements LanguageParser {
       null,
     );
     const varInits: Record<string, string> = {};
+    const varInitCalls: Record<string, RawExprRef> = {};
     const instanceClasses: Record<string, string> = {};
     const bindingOrigins: Record<string, string> = {};
     const destructuredBindings: Record<
@@ -284,7 +286,11 @@ export class OxcLanguageParser implements LanguageParser {
           } | null;
           if (unwrapped) {
             assignedFnNames.set(unwrapped, node.id.name);
-            registerWrappedHandlerName(unwrapped, node.id.name, assignedFnNames);
+            const wrappedInline = registerWrappedHandlerName(
+              unwrapped,
+              node.id.name,
+              assignedFnNames,
+            );
             // Restrict to module-level singletons so function-local `new Class()` stays `dynamic` for ts-morph-fallback.test.ts.
             if (
               fnStack.length === 0 &&
@@ -307,6 +313,14 @@ export class OxcLanguageParser implements LanguageParser {
               const calleeName = extractStaticCalleeName(unwrapped.callee);
               if (calleeName) {
                 varInits[node.id.name] = calleeName;
+              }
+              // Only record generic call refs when no inline handler was already assigned the variable name,
+              // so we never preassign an anonymous symbol over `registerWrappedHandlerName`.
+              if (fnStack.length === 0 && !wrappedInline) {
+                const callRef = extractSingleExprRef(unwrapped, exprCtx);
+                if (callRef) {
+                  varInitCalls[node.id.name] = callRef;
+                }
               }
             }
             registerObjectPropertyNames(
@@ -486,6 +500,7 @@ export class OxcLanguageParser implements LanguageParser {
       calls,
       ...(directives.length > 0 ? { directives } : {}),
       ...(Object.keys(varInits).length > 0 ? { varInits } : {}),
+      ...(Object.keys(varInitCalls).length > 0 ? { varInitCalls } : {}),
       ...(Object.keys(instanceClasses).length > 0 ? { instanceClasses } : {}),
       ...(Object.keys(bindingOrigins).length > 0 ? { bindingOrigins } : {}),
       ...(Object.keys(destructuredBindings).length > 0

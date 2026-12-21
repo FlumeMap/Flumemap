@@ -102,6 +102,8 @@ export interface ParsedFileFragment {
   directives?: RawDirective[];
   /** Local variable or `this.<prop>` names initialized by a call expression, mapped to the callee text (e.g. `"Router"`, `"express.Router"`). */
   varInits?: Record<string, string>;
+  /** Module-level variable names initialized by a call expression, stored as generic `RawExprRef` trees (e.g. HOF-wrapped handlers). */
+  varInitCalls?: Record<string, RawExprRef>;
   instanceClasses?: Record<string, string>;
   /** Local variable names initialized by a factory call or `new` expression, mapped to the root callee identifier. */
   bindingOrigins?: Record<string, string>;
