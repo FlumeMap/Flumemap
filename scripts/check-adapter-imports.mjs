@@ -2,7 +2,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
 const ROOT = process.cwd();
-const ADAPTERS_DIR = join(ROOT, "packages/core/src/adapters");
+const CORE_SRC_DIR = join(ROOT, "packages/core/src");
+const ADAPTERS_DIR = join(CORE_SRC_DIR, "adapters");
+const ALLOWED_TOP_LEVEL_FILES = new Set(["types.ts", "shared.ts"]);
 const FORBIDDEN_PACKAGES = new Set(["oxc-parser", "oxc-resolver"]);
 
 // Same regex + comment stripping as check-browser-imports.mjs (TypeScript 7 lacks ts.preProcessFile).
@@ -45,11 +47,20 @@ for (const name of existsSync(ADAPTERS_DIR) ? readdirSync(ADAPTERS_DIR) : []) {
   if (
     !statSync(full).isDirectory() &&
     /\.(ts|tsx)$/.test(name) &&
-    name !== "types.ts" &&
+    !ALLOWED_TOP_LEVEL_FILES.has(name) &&
     !/\.(test|spec)\.(ts|tsx)$/.test(name)
   ) {
     violations.push(
       `${relative(ROOT, full)}: framework adapters must live in packages/core/src/adapters/<framework>/index.ts`,
+    );
+  }
+}
+
+for (const name of existsSync(CORE_SRC_DIR) ? readdirSync(CORE_SRC_DIR) : []) {
+  const full = join(CORE_SRC_DIR, name);
+  if (!statSync(full).isDirectory() && /-adapter\.(test|spec)\.(ts|tsx)$/.test(name)) {
+    violations.push(
+      `${relative(ROOT, full)}: colocate adapter tests under packages/core/src/adapters/<framework>/`,
     );
   }
 }

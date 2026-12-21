@@ -1,6 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { RawExprRef } from "../../languages/ts-js/parser.js";
 import {
   compareAscii,
   type Edge,
@@ -10,9 +9,9 @@ import {
 import {
   resolveExportToFunctionId,
   resolveIdentifierToFunctionId,
-  resolveMemberHandlerToFunctionId,
   type LinkableFileRecord,
 } from "../../symbol-linker.js";
+import { hasPackageDependency, resolveHandlerRef } from "../shared.js";
 import type {
   FileRoleContext,
   FrameworkAdapter,
@@ -85,33 +84,6 @@ function formatSlotAffix(slots: readonly string[]): {
   return { prefix: `${joined}:`, suffix: ` (${joined})` };
 }
 
-function hasNextDependency(
-  repoRoot: string,
-  workspaceDirs: readonly string[],
-): boolean {
-  const dirs = workspaceDirs.length > 0 ? workspaceDirs : [""];
-  for (const relDir of dirs) {
-    const pkgPath = relDir
-      ? join(repoRoot, relDir, "package.json")
-      : join(repoRoot, "package.json");
-    if (!existsSync(pkgPath)) {
-      continue;
-    }
-    try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as {
-        dependencies?: Record<string, string>;
-        devDependencies?: Record<string, string>;
-      };
-      if (pkg.dependencies?.next || pkg.devDependencies?.next) {
-        return true;
-      }
-    } catch {
-      // Ignore unreadable package.json files during framework detection.
-    }
-  }
-  return false;
-}
-
 function hasNextConfig(
   repoRoot: string,
   workspaceDirs: readonly string[],
@@ -134,42 +106,6 @@ function hasNextConfig(
     }
   }
   return false;
-}
-
-function resolveHandlerExpr(
-  allFileRecords: ReadonlyMap<string, LinkableFileRecord>,
-  record: LinkableFileRecord,
-  ref: RawExprRef,
-): Array<{ fnId?: `fn:${string}`; isExternal: boolean }> {
-  if (ref.kind === "inline_fn") {
-    return record.fnBySymbol.has(ref.name)
-      ? [{ fnId: `fn:${record.relPath}#${ref.name}`, isExternal: false }]
-      : [{ isExternal: false }];
-  }
-  if (ref.kind === "identifier") {
-    return [resolveIdentifierToFunctionId(allFileRecords, record, ref.name)];
-  }
-  if (ref.kind === "member") {
-    return [
-      resolveMemberHandlerToFunctionId(
-        allFileRecords,
-        record,
-        ref.objectName,
-        ref.memberName,
-        ref.className,
-      ),
-    ];
-  }
-  if (ref.kind === "call") {
-    const resolvedArgs = ref.args
-      .flatMap((arg) => resolveHandlerExpr(allFileRecords, record, arg))
-      .filter((res) => res.fnId !== undefined);
-    if (resolvedArgs.length > 0) {
-      return resolvedArgs;
-    }
-    return resolveHandlerExpr(allFileRecords, record, ref.callee);
-  }
-  return [{ isExternal: false }];
 }
 
 function collectExportedHttpMethods(record: LinkableFileRecord): string[] {
@@ -199,7 +135,7 @@ function resolveRouteMethodHandlers(
     }
     const initCall = record.fragment.callInits?.[directLocal];
     if (initCall) {
-      return resolveHandlerExpr(allFileRecords, record, initCall);
+      return resolveHandlerRef(allFileRecords, record, initCall);
     }
     return [resolveIdentifierToFunctionId(allFileRecords, record, directLocal)];
   }
@@ -238,7 +174,7 @@ function emitPageEntryPoint(
   const defaultLocal = record.exportToLocal.get("default") ?? "default";
   const callInit = record.fragment.callInits?.[defaultLocal];
   if (callInit) {
-    const resolvedFromCall = resolveHandlerExpr(allFileRecords, record, callInit);
+    const resolvedFromCall = resolveHandlerRef(allFileRecords, record, callInit);
     let order = 0;
     for (const item of resolvedFromCall) {
       if (item.fnId) {
@@ -387,7 +323,7 @@ export const nextjsAppRouterAdapter: FrameworkAdapter = {
     }
     const wsDirs = ctx.workspaceDirs ?? [];
     if (
-      hasNextDependency(ctx.repoRoot, wsDirs) ||
+      hasPackageDependency(ctx.repoRoot, wsDirs, "next") ||
       hasNextConfig(ctx.repoRoot, wsDirs)
     ) {
       return true;
