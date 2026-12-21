@@ -8,20 +8,22 @@ import {
   discoverSourceFiles,
   resolveModuleId,
 } from "./discover.js";
+import { expressAdapter } from "./adapters/express.js";
+import { resolveFileRole, type FrameworkAdapter } from "./adapters/types.js";
 import { linkCallEdges } from "./call-linker.js";
-import { linkExpressRoutes } from "./express-linker.js";
 import type { LinkableFileRecord } from "./symbol-linker.js";
 import {
   createImportReasonClassifier,
   isUnparsedAssetSpecifier,
-} from "./import-reason.js";
-import { createWorkspaceResolver } from "./workspace-resolver.js";
-import { isCjsPath } from "./parser-cjs.js";
+} from "./languages/ts-js/import-reason.js";
+import { createWorkspaceResolver } from "./languages/ts-js/workspace-resolver.js";
+import { isCjsPath } from "./languages/ts-js/parser-cjs.js";
 import {
   OxcLanguageParser,
   type LanguageParser,
+  type RawCall,
   type RawFunction,
-} from "./parser.js";
+} from "./languages/ts-js/parser.js";
 import {
   compareAscii,
   parseGraph,
@@ -41,6 +43,9 @@ export { classifyFileRole, resolveModuleId };
 export interface BuildGraphOptions {
   includeTests?: boolean;
   parsers?: LanguageParser[];
+  adapters?: FrameworkAdapter[];
+  /** Optional user-configured per-File role overrides (highest precedence in role classification). */
+  fileRoles?: Readonly<Record<string, string>>;
   useCache?: boolean;
   resolveAmbiguous?: "none" | "ts-morph";
 }
@@ -234,13 +239,6 @@ export async function buildGraph(
     }
 
     const fileId: `file:${string}` = `file:${relPath}`;
-    fileNodes.push({
-      id: fileId,
-      kind: "file",
-      role: classifyFileRole(relPath, fragment.hasRouteSignals),
-      parentId: moduleId,
-      hash,
-    });
 
     const fnBySymbol = new Map<string, RawFunction>();
     for (const fn of fragment.functions) {
@@ -282,6 +280,35 @@ export async function buildGraph(
     writeCache(cachePath, nextCache);
   }
 
+  const workspaceResolver = createWorkspaceResolver(rootAbs);
+  const adapters = options.adapters ?? [expressAdapter];
+  const activeAdapters = adapters.filter((adapter) =>
+    adapter.detect({
+      repoRoot: rootAbs,
+      fileRecords,
+      workspaceDirs: workspaceResolver.workspaceDirs,
+    }),
+  );
+  const detectedFrameworks = [
+    ...new Set(activeAdapters.map((a) => a.id)),
+  ].sort(compareAscii);
+
+  for (const record of fileRecords.values()) {
+    const moduleId = resolveModuleId(record.relPath);
+    fileNodes.push({
+      id: record.fileId,
+      kind: "file",
+      role: resolveFileRole(
+        { relPath: record.relPath, fragment: record.fragment },
+        options.fileRoles?.[record.relPath],
+        activeAdapters,
+        classifyFileRole,
+      ),
+      parentId: moduleId,
+      hash: record.hash,
+    });
+  }
+
   const entryPointNodes = new Map<string, EntryPointNode>();
   const edgeKeys = new Set<string>();
   const edges: Edge[] = [];
@@ -299,7 +326,6 @@ export async function buildGraph(
   let totalImports = 0;
   let resolvedImports = 0;
   const classifyUnresolvedImportReason = createImportReasonClassifier(rootAbs);
-  const workspaceResolver = createWorkspaceResolver(rootAbs);
 
   for (const record of fileRecords.values()) {
     const { absPath, fileId, fragment, resolvedImportTargets } = record;
@@ -371,15 +397,34 @@ export async function buildGraph(
     }
   }
 
+  const claimedCalls = new Map<string, Set<RawCall>>();
+  const claimCall = (relPath: string, call: RawCall): void => {
+    let set = claimedCalls.get(relPath);
+    if (!set) {
+      set = new Set();
+      claimedCalls.set(relPath, set);
+    }
+    set.add(call);
+  };
+
+  for (const adapter of activeAdapters) {
+    adapter.emit({
+      fileRecords,
+      entryPointNodes,
+      addEdge,
+      unresolved,
+      claimCall,
+    });
+  }
+
   linkCallEdges(
     fileRecords,
     JS_GLOBALS,
     BUILTIN_PROTOTYPE_METHODS,
     addEdge,
     unresolved,
+    claimedCalls,
   );
-
-  linkExpressRoutes(fileRecords, entryPointNodes, addEdge, unresolved);
 
   const finalUnresolved =
     options.resolveAmbiguous === "ts-morph" &&
@@ -430,6 +475,9 @@ export async function buildGraph(
     metadata: {
       schemaVersion: SCHEMA_VERSION,
       generatedAt: new Date().toISOString(),
+      ...(detectedFrameworks.length > 0
+        ? { frameworks: detectedFrameworks }
+        : {}),
       resolutionStats: {
         totalImports,
         resolvedImports,

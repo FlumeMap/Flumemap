@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, extname, join, sep } from "node:path";
-import type { UnresolvedReason } from "./schema.js";
+import type { UnresolvedReason } from "../../schema.js";
 
 const UNPARSED_ASSET_EXTENSIONS = new Set([
   // Single-file components

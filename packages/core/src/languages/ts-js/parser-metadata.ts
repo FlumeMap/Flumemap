@@ -38,6 +38,35 @@ export interface RawFunction {
   jsdoc?: string;
 }
 
+export type RawExprRef =
+  | { kind: "string_literal"; value: string }
+  | { kind: "identifier"; name: string }
+  | { kind: "inline_fn"; name: string }
+  | {
+      kind: "member";
+      objectName: string;
+      memberName: string;
+      className?: string;
+    }
+  | {
+      kind: "call";
+      callee: RawExprRef;
+      args: RawExprRef[];
+    }
+  | { kind: "array"; elements: RawExprRef[] }
+  | { kind: "unknown"; name: string };
+
+export interface RawCallChainStep {
+  method: string;
+  args: RawExprRef[];
+}
+
+export interface RawDirective {
+  value: string;
+  /** Enclosing function symbol for a function-level directive prologue, or `null` for file-level. */
+  symbol: string | null;
+}
+
 export interface RawCall {
   fromSymbol: string | null;
   calleeKind:
@@ -52,44 +81,15 @@ export interface RawCall {
   objectTypeName?: string;
   /** Static `require(spec)` target for inline `require('./x')()` or `require('./x').foo()` calls. */
   requireSpecifier?: string;
+  /** Normalized call argument references for member/chained calls consumed by framework adapters. */
+  args?: RawExprRef[];
+  /** Root receiver and preceding chained method calls (e.g. `router.route("/x").get(...)`). */
+  chain?: RawCallChainStep[];
   line: number;
   codeSnippet: string;
 }
 
-export type RawExpressHandlerRef =
-  | { kind: "identifier"; name: string }
-  | { kind: "inline_fn"; name: string }
-  | {
-      kind: "member";
-      objectName: string;
-      memberName: string;
-      className?: string;
-    }
-  | {
-      kind: "call";
-      callee: RawExpressHandlerRef;
-      args: RawExpressHandlerRef[];
-    }
-  | { kind: "unknown"; name: string };
-
-export interface RawExpressRoute {
-  routerVar: string;
-  method: string;
-  path: string | null;
-  handlers: RawExpressHandlerRef[];
-  line: number;
-  codeSnippet: string;
-}
-
-export interface RawExpressMount {
-  parentRouterVar: string;
-  prefix: string | null;
-  targetRouterVars: string[];
-  line: number;
-  codeSnippet: string;
-}
-
-/** Cached per-file parse output; bump `CACHE_VERSION` in `./cache.ts` when changing this shape. */
+/** Cached per-file parse output; bump `CACHE_VERSION` in `../../cache.ts` when changing this shape. */
 export interface ParsedFileFragment {
   imports: RawImport[];
   importBindings: RawImportBinding[];
@@ -98,9 +98,10 @@ export interface ParsedFileFragment {
   reexports?: RawReexport[];
   functions: RawFunction[];
   calls: RawCall[];
-  expressRoutes: RawExpressRoute[];
-  expressMounts: RawExpressMount[];
-  hasRouteSignals: boolean;
+  /** Directive prologues (e.g. `"use server"`, `"use client"`) from file or function body starts. */
+  directives?: RawDirective[];
+  /** Local variable or `this.<prop>` names initialized by a call expression, mapped to the callee text (e.g. `"Router"`, `"express.Router"`). */
+  varInits?: Record<string, string>;
   instanceClasses?: Record<string, string>;
   /** Local variable names initialized by a factory call or `new` expression, mapped to the root callee identifier. */
   bindingOrigins?: Record<string, string>;

@@ -1,3 +1,4 @@
+import type { RawCall } from "./languages/ts-js/parser.js";
 import {
   resolveExportMemberToFunctionId,
   resolveIdentifierToFunctionId,
@@ -19,6 +20,7 @@ export function linkCallEdges(
   builtinPrototypeMethods: ReadonlySet<string>,
   addEdge: (edge: Edge) => void,
   unresolved: UnresolvedReference[],
+  claimedCalls?: ReadonlyMap<string, ReadonlySet<RawCall>>,
 ): void {
   for (const record of fileRecords.values()) {
     const {
@@ -105,7 +107,11 @@ export function linkCallEdges(
       return false;
     };
 
+    const fileClaimedCalls = claimedCalls?.get(relPath);
     for (const call of fragment.calls) {
+      if (fileClaimedCalls?.has(call)) {
+        continue;
+      }
       const fromNodeId: NodeId = call.fromSymbol
         ? `fn:${relPath}#${call.fromSymbol}`
         : fileId;

@@ -14,15 +14,13 @@ import {
   type CjsExtractionContext,
 } from "./parser-cjs.js";
 import {
-  EXPRESS_HTTP_METHODS,
-  extractChainedRouteCall,
-  extractExpressHandlerRefs,
-  extractMountTargetVars,
-  extractRouterVarName,
-  isRouterFactoryCall,
+  extractExprRefs,
+  extractLeadingDirectives,
+  extractMemberCallChain,
+  extractStaticCalleeName,
   registerObjectPropertyNames,
   registerWrappedHandlerName,
-} from "./parser-express.js";
+} from "./parser-exprs.js";
 import {
   buildLineStarts,
   extractLineSnippet,
@@ -36,10 +34,10 @@ import {
   type LanguageParser,
   type ParsedFileFragment,
   type RawCall,
+  type RawCallChainStep,
+  type RawDirective,
   type RawExport,
-  type RawExpressHandlerRef,
-  type RawExpressMount,
-  type RawExpressRoute,
+  type RawExprRef,
   type RawFunction,
   type RawImport,
   type RawImportBinding,
@@ -50,10 +48,10 @@ export type {
   LanguageParser,
   ParsedFileFragment,
   RawCall,
+  RawCallChainStep,
+  RawDirective,
   RawExport,
-  RawExpressHandlerRef,
-  RawExpressMount,
-  RawExpressRoute,
+  RawExprRef,
   RawFunction,
   RawImport,
   RawImportBinding,
@@ -93,10 +91,11 @@ export class OxcLanguageParser implements LanguageParser {
 
     const functions: RawFunction[] = [];
     const calls: RawCall[] = [];
-    const expressRoutes: RawExpressRoute[] = [];
-    const expressMounts: RawExpressMount[] = [];
-    const expressVars = new Set<string>();
-    const handledExpressCalls = new WeakSet<object>();
+    const directives: RawDirective[] = extractLeadingDirectives(
+      result.program.body,
+      null,
+    );
+    const varInits: Record<string, string> = {};
     const instanceClasses: Record<string, string> = {};
     const bindingOrigins: Record<string, string> = {};
     const destructuredBindings: Record<
@@ -148,8 +147,19 @@ export class OxcLanguageParser implements LanguageParser {
       return disambiguated;
     };
 
+    const exprCtx = {
+      lineStarts,
+      reserveSymbol,
+      preassignedInlineSymbols,
+      getCurrentClassName: () => classStack[classStack.length - 1],
+    };
+
     const registerFunction = (
-      node: { start: number; end: number; body?: { start: number } | null },
+      node: {
+        start: number;
+        end: number;
+        body?: { start: number; type?: string; body?: unknown } | null;
+      },
       explicitName?: string,
       className?: string,
       sigStart?: number,
@@ -186,19 +196,16 @@ export class OxcLanguageParser implements LanguageParser {
         ...(signature ? { signature } : {}),
         ...(jsdoc ? { jsdoc } : {}),
       });
+      if (
+        node.body?.type === "BlockStatement" &&
+        Array.isArray(node.body.body)
+      ) {
+        directives.push(...extractLeadingDirectives(node.body.body, symbol));
+      }
       recordFunctionExports(node, symbol, cjsCtx);
       fnStack.push({ symbol, ...(className ? { className } : {}) });
     };
 
-    const extractHandlerRefs = (args: readonly unknown[]): RawExpressHandlerRef[] =>
-      extractExpressHandlerRefs(args, {
-        lineStarts,
-        reserveSymbol,
-        preassignedInlineSymbols,
-        getCurrentClassName: () => classStack[classStack.length - 1],
-      });
-
-    let hasRouteSignals = false;
     const visitor = new Visitor({
       ClassDeclaration(node) {
         classStack.push(node.id?.name ?? "AnonymousClass");
@@ -296,15 +303,18 @@ export class OxcLanguageParser implements LanguageParser {
                 bindingOrigins[node.id.name] = origin;
               }
             }
+            if (unwrapped.type === "CallExpression") {
+              const calleeName = extractStaticCalleeName(unwrapped.callee);
+              if (calleeName) {
+                varInits[node.id.name] = calleeName;
+              }
+            }
             registerObjectPropertyNames(
               unwrapped,
               node.id.name,
               assignedFnNames,
               outerStartMap,
             );
-            if (isRouterFactoryCall(unwrapped)) {
-              expressVars.add(node.id.name);
-            }
           }
         } else if (node.id.type === "ObjectPattern" && node.init) {
           collectDestructuredBindings(
@@ -347,9 +357,11 @@ export class OxcLanguageParser implements LanguageParser {
             instanceClasses[propKey] = unwrapped.callee.name;
           } else if (unwrapped.type === "Identifier" && unwrapped.name) {
             instanceClasses[propKey] = unwrapped.name;
-          }
-          if (isRouterFactoryCall(unwrapped)) {
-            expressVars.add(`this.${keyName}`);
+          } else if (unwrapped.type === "CallExpression") {
+            const calleeName = extractStaticCalleeName(unwrapped.callee);
+            if (calleeName) {
+              varInits[`this.${keyName}`] = calleeName;
+            }
           }
         }
       },
@@ -421,104 +433,45 @@ export class OxcLanguageParser implements LanguageParser {
         fnStack.pop();
       },
       CallExpression(node) {
-        if (handledExpressCalls.has(node)) {
+        if (node.callee.type === "Super") {
           return;
         }
         const { line } = getLineCol(lineStarts, node.start);
         const codeSnippet = extractLineSnippet(source, node.start, node.end);
-
-        const chainedRoute = extractChainedRouteCall(node, EXPRESS_HTTP_METHODS);
-        if (chainedRoute) {
-          hasRouteSignals = true;
-          expressVars.add(chainedRoute.routerVar);
-          handledExpressCalls.add(chainedRoute.routeCallNode);
-          expressRoutes.push({
-            routerVar: chainedRoute.routerVar,
-            method: chainedRoute.method,
-            path: chainedRoute.path,
-            handlers: extractHandlerRefs(node.arguments),
-            line,
-            codeSnippet,
-          });
-          return;
-        }
-
-        const routerVar =
-          node.callee.type === "MemberExpression" &&
-          !node.callee.computed &&
-          node.callee.property.type === "Identifier" &&
-          EXPRESS_HTTP_METHODS.has(node.callee.property.name)
-            ? extractRouterVarName(node.callee.object)
-            : null;
-        if (
-          routerVar &&
-          node.callee.type === "MemberExpression" &&
-          node.callee.property.type === "Identifier" &&
-          (node.arguments.length >= 2 ||
-            (node.callee.property.name === "use" &&
-              node.arguments.length === 1 &&
-              expressVars.has(routerVar)))
-        ) {
-          const methodName = node.callee.property.name;
-          const firstArg = node.arguments[0];
-          const isLiteralSlashPath =
-            firstArg?.type === "Literal" &&
-            typeof firstArg.value === "string" &&
-            firstArg.value.startsWith("/");
-
-          if (expressVars.has(routerVar)) {
-            hasRouteSignals = true;
-            const pathValue = isLiteralSlashPath
-              ? (firstArg as { value: string }).value
-              : methodName === "use" && node.arguments.length === 1
-                ? "/"
-                : null;
-
-            if (methodName === "use") {
-              const targetArgs =
-                node.arguments.length === 1 && !isLiteralSlashPath
-                  ? node.arguments
-                  : node.arguments.slice(1);
-              expressMounts.push({
-                parentRouterVar: routerVar,
-                prefix: pathValue,
-                targetRouterVars: extractMountTargetVars(targetArgs),
-                line,
-                codeSnippet,
-              });
-            } else {
-              expressRoutes.push({
-                routerVar,
-                method: methodName.toUpperCase(),
-                path: pathValue,
-                handlers: extractHandlerRefs(node.arguments.slice(1)),
-                line,
-                codeSnippet,
-              });
-            }
-            return;
-          }
-        }
-
-        if (node.callee.type === "Super") {
-          return;
-        }
-
         const fromSymbol = fnStack[fnStack.length - 1]?.symbol ?? null;
         const cjsCall = handleCjsCallExpression(node, fromSymbol, line, codeSnippet, cjsCtx);
         if (cjsCall.handled) {
           if (cjsCall.call) calls.push(cjsCall.call);
           return;
         }
-        calls.push(
-          buildRawCall(
-            node.callee as Parameters<typeof buildRawCall>[0],
-            fromSymbol,
-            line,
-            codeSnippet,
-            lookupScopedType,
-          ),
+        const rawCall = buildRawCall(
+          node.callee as Parameters<typeof buildRawCall>[0],
+          fromSymbol,
+          line,
+          codeSnippet,
+          lookupScopedType,
         );
+        const isMemberCall =
+          node.callee.type === "MemberExpression" &&
+          !node.callee.computed &&
+          node.callee.property.type === "Identifier";
+        if (isMemberCall && node.arguments.length > 0) {
+          rawCall.args = extractExprRefs(node.arguments, exprCtx);
+        }
+        if (
+          isMemberCall &&
+          rawCall.calleeKind === "dynamic" &&
+          node.callee.type === "MemberExpression" &&
+          node.callee.property.type === "Identifier"
+        ) {
+          const chainInfo = extractMemberCallChain(node.callee.object, exprCtx);
+          if (chainInfo && chainInfo.steps.length > 0) {
+            rawCall.rootObjectName = chainInfo.rootName;
+            rawCall.calleeName = node.callee.property.name;
+            rawCall.chain = chainInfo.steps;
+          }
+        }
+        calls.push(rawCall);
       },
     });
     visitor.visit(result.program);
@@ -531,9 +484,8 @@ export class OxcLanguageParser implements LanguageParser {
       reexports,
       functions,
       calls,
-      expressRoutes,
-      expressMounts,
-      hasRouteSignals,
+      ...(directives.length > 0 ? { directives } : {}),
+      ...(Object.keys(varInits).length > 0 ? { varInits } : {}),
       ...(Object.keys(instanceClasses).length > 0 ? { instanceClasses } : {}),
       ...(Object.keys(bindingOrigins).length > 0 ? { bindingOrigins } : {}),
       ...(Object.keys(destructuredBindings).length > 0

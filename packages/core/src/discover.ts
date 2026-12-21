@@ -28,7 +28,7 @@ export function resolveModuleId(relFilePath: string): `module:${string}` {
 /** Classify a File's architectural role using path/filename patterns and AST signals. */
 export function classifyFileRole(
   relPath: string,
-  hasRouteSignals: boolean,
+  hasRouteSignals = false,
 ): BuiltInFileRole {
   const normalized = toPosixPath(relPath);
   if (

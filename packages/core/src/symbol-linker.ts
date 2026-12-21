@@ -1,5 +1,5 @@
-import { isCjsPath } from "./parser-cjs.js";
-import type { ParsedFileFragment, RawFunction } from "./parser.js";
+import { isCjsPath } from "./languages/ts-js/parser-cjs.js";
+import type { ParsedFileFragment, RawFunction } from "./languages/ts-js/parser.js";
 
 export interface LinkableFileRecord {
   relPath: string;

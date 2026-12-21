@@ -2,23 +2,12 @@ import {
   getLineCol,
   getStaticPropertyKeyName,
   unwrapTsExpression,
-  type RawExpressHandlerRef,
+  type RawCallChainStep,
+  type RawDirective,
+  type RawExprRef,
 } from "./parser-metadata.js";
 
-export const EXPRESS_HTTP_METHODS = new Set([
-  "get",
-  "post",
-  "put",
-  "patch",
-  "delete",
-  "options",
-  "head",
-  "search",
-  "all",
-  "use",
-]);
-
-export interface ExpressHandlerContext {
+export interface ExprExtractionContext {
   lineStarts: readonly number[];
   reserveSymbol: (base: string, startOffset: number) => string;
   preassignedInlineSymbols: WeakMap<object, string>;
@@ -28,8 +17,11 @@ export interface ExpressHandlerContext {
 interface AstLike {
   type?: string;
   name?: string;
+  value?: unknown;
   start?: number;
   computed?: boolean;
+  directive?: string;
+  expression?: unknown;
   id?: { name?: string };
   object?: unknown;
   property?: { type?: string; name?: string };
@@ -38,13 +30,63 @@ interface AstLike {
   elements?: readonly unknown[];
 }
 
-function extractSingleExpressHandlerRef(
+/** Resolve an identifier or `this.<prop>` receiver expression to a local key name. */
+export function extractReceiverName(rawObject: unknown): string | null {
+  const obj = unwrapTsExpression(rawObject) as AstLike | null;
+  if (!obj) {
+    return null;
+  }
+  if (obj.type === "Identifier" && obj.name) {
+    return obj.name;
+  }
+  if (
+    obj.type === "MemberExpression" &&
+    !obj.computed &&
+    obj.property?.type === "Identifier" &&
+    obj.property.name
+  ) {
+    const inner = unwrapTsExpression(obj.object) as AstLike | null;
+    if (inner?.type === "ThisExpression") {
+      return `this.${obj.property.name}`;
+    }
+  }
+  return null;
+}
+
+/** Resolve a static callee expression (`fn` or `obj.method`) to a dotted name. */
+export function extractStaticCalleeName(rawCallee: unknown): string | null {
+  const callee = unwrapTsExpression(rawCallee) as AstLike | null;
+  if (!callee) {
+    return null;
+  }
+  if (callee.type === "Identifier" && callee.name) {
+    return callee.name;
+  }
+  if (
+    callee.type === "MemberExpression" &&
+    !callee.computed &&
+    callee.property?.type === "Identifier" &&
+    callee.property.name
+  ) {
+    const obj = unwrapTsExpression(callee.object) as AstLike | null;
+    if (obj?.type === "Identifier" && obj.name) {
+      return `${obj.name}.${callee.property.name}`;
+    }
+  }
+  return null;
+}
+
+/** Extract a single normalized `RawExprRef` from an AST expression node. */
+export function extractSingleExprRef(
   rawNode: unknown,
-  ctx: ExpressHandlerContext,
-): RawExpressHandlerRef | null {
+  ctx: ExprExtractionContext,
+): RawExprRef | null {
   const node = unwrapTsExpression(rawNode) as AstLike | null;
   if (!node || typeof node !== "object") {
     return null;
+  }
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return { kind: "string_literal", value: node.value };
   }
   if (node.type === "Identifier" && node.name) {
     return { kind: "identifier", name: node.name };
@@ -54,11 +96,25 @@ function extractSingleExpressHandlerRef(
       node.type === "FunctionExpression") &&
     typeof node.start === "number"
   ) {
+    const existing = ctx.preassignedInlineSymbols.get(node);
+    if (existing) {
+      return { kind: "inline_fn", name: existing };
+    }
     const { line, col } = getLineCol(ctx.lineStarts, node.start);
     const base = node.id?.name ?? `anonymous@L${line}:C${col}`;
     const symbol = ctx.reserveSymbol(base, node.start);
     ctx.preassignedInlineSymbols.set(node, symbol);
     return { kind: "inline_fn", name: symbol };
+  }
+  if (node.type === "ArrayExpression") {
+    const elements: RawExprRef[] = [];
+    for (const el of node.elements ?? []) {
+      const ref = extractSingleExprRef(el, ctx);
+      if (ref) {
+        elements.push(ref);
+      }
+    }
+    return { kind: "array", elements };
   }
   if (
     node.type === "MemberExpression" &&
@@ -92,10 +148,10 @@ function extractSingleExpressHandlerRef(
       callee.property?.type === "Identifier" &&
       callee.property.name === "bind"
     ) {
-      return extractSingleExpressHandlerRef(callee.object, ctx);
+      return extractSingleExprRef(callee.object, ctx);
     }
-    const calleeRef = extractSingleExpressHandlerRef(node.callee, ctx);
-    const argRefs = extractExpressHandlerRefs(node.arguments ?? [], ctx);
+    const calleeRef = extractSingleExprRef(node.callee, ctx);
+    const argRefs = extractExprRefs(node.arguments ?? [], ctx);
     if (calleeRef) {
       return { kind: "call", callee: calleeRef, args: argRefs };
     }
@@ -106,22 +162,14 @@ function extractSingleExpressHandlerRef(
   return null;
 }
 
-/** Extract and flatten Express route handler references, unwrapping `.bind(...)` and arrays. */
-export function extractExpressHandlerRefs(
+/** Extract normalized `RawExprRef` entries for a call's argument list. */
+export function extractExprRefs(
   args: readonly unknown[],
-  ctx: ExpressHandlerContext,
-): RawExpressHandlerRef[] {
-  const refs: RawExpressHandlerRef[] = [];
+  ctx: ExprExtractionContext,
+): RawExprRef[] {
+  const refs: RawExprRef[] = [];
   for (const rawArg of args) {
-    const arg = unwrapTsExpression(rawArg) as AstLike | null;
-    if (!arg) {
-      continue;
-    }
-    if (arg.type === "ArrayExpression") {
-      refs.push(...extractExpressHandlerRefs(arg.elements ?? [], ctx));
-      continue;
-    }
-    const ref = extractSingleExpressHandlerRef(arg, ctx);
+    const ref = extractSingleExprRef(rawArg, ctx);
     if (ref) {
       refs.push(ref);
     }
@@ -129,125 +177,66 @@ export function extractExpressHandlerRefs(
   return refs;
 }
 
-/** Resolve a router receiver expression (`router` or `this.router`) to a file-local router variable key. */
-export function extractRouterVarName(rawObject: unknown): string | null {
-  const obj = unwrapTsExpression(rawObject) as AstLike | null;
-  if (!obj) {
-    return null;
-  }
-  if (obj.type === "Identifier" && obj.name) {
-    return obj.name;
-  }
-  if (
-    obj.type === "MemberExpression" &&
-    !obj.computed &&
-    obj.property?.type === "Identifier" &&
-    obj.property.name
-  ) {
-    const inner = unwrapTsExpression(obj.object) as AstLike | null;
-    if (inner?.type === "ThisExpression") {
-      return `this.${obj.property.name}`;
-    }
-  }
-  return null;
-}
-
-/** Detect chained `router.route("/path").get(...).post(...)` calls and return the root router & path. */
-export function extractChainedRouteCall(
-  rawCall: unknown,
-  httpMethods: ReadonlySet<string>,
-): {
-  routerVar: string;
-  method: string;
-  path: string | null;
-  routeCallNode: object;
-} | null {
-  const node = rawCall as AstLike | null;
-  const callee = node?.callee as AstLike | undefined;
-  if (
-    callee?.type !== "MemberExpression" ||
-    callee.computed ||
-    callee.property?.type !== "Identifier" ||
-    !callee.property.name
-  ) {
-    return null;
-  }
-  const methodName = callee.property.name;
-  if (!httpMethods.has(methodName) || methodName === "use") {
-    return null;
-  }
-
-  let cur = unwrapTsExpression(callee.object) as AstLike | null;
+/**
+ * Walk preceding chained member calls (`root.step1(...).step2(...).current(...)`)
+ * and return the root receiver name and ordered preceding steps.
+ */
+export function extractMemberCallChain(
+  rawCalleeObject: unknown,
+  ctx: ExprExtractionContext,
+): { rootName: string; steps: RawCallChainStep[] } | null {
+  const steps: RawCallChainStep[] = [];
+  let cur = unwrapTsExpression(rawCalleeObject) as AstLike | null;
   while (cur && cur.type === "CallExpression") {
-    const curCallee = cur.callee as AstLike | undefined;
+    const curCallee = unwrapTsExpression(cur.callee) as AstLike | null;
     if (
-      curCallee?.type !== "MemberExpression" ||
+      !curCallee ||
+      curCallee.type !== "MemberExpression" ||
       curCallee.computed ||
       curCallee.property?.type !== "Identifier" ||
       !curCallee.property.name
     ) {
       return null;
     }
-    const propName = curCallee.property.name;
-    if (propName === "route") {
-      const routerVar = extractRouterVarName(curCallee.object);
-      if (!routerVar) {
-        return null;
-      }
-      const firstArg = cur.arguments?.[0] as
-        | { type?: string; value?: unknown }
-        | undefined;
-      const path =
-        firstArg?.type === "Literal" && typeof firstArg.value === "string"
-          ? firstArg.value
-          : null;
-      return {
-        routerVar,
-        method: methodName.toUpperCase(),
-        path,
-        routeCallNode: cur,
-      };
+    steps.unshift({
+      method: curCallee.property.name,
+      args: extractExprRefs(cur.arguments ?? [], ctx),
+    });
+    const receiver = extractReceiverName(curCallee.object);
+    if (receiver) {
+      return { rootName: receiver, steps };
     }
-    if (httpMethods.has(propName) && propName !== "use") {
-      cur = unwrapTsExpression(curCallee.object) as AstLike | null;
-      continue;
-    }
-    return null;
+    cur = unwrapTsExpression(curCallee.object) as AstLike | null;
   }
   return null;
 }
 
-/** Collect identifier targets from `app.use(...)` mount arguments, flattening arrays. */
-export function extractMountTargetVars(args: readonly unknown[]): string[] {
-  const targets: string[] = [];
-  for (const rawArg of args) {
-    const arg = unwrapTsExpression(rawArg) as AstLike | null;
-    if (!arg) {
+/** Extract leading directive prologues (e.g. `"use server"`, `"use client"`) from a statement list. */
+export function extractLeadingDirectives(
+  statements: readonly unknown[] | undefined,
+  symbol: string | null,
+): RawDirective[] {
+  if (!statements || statements.length === 0) {
+    return [];
+  }
+  const directives: RawDirective[] = [];
+  for (const rawStmt of statements) {
+    const stmt = rawStmt as AstLike | null;
+    if (!stmt || stmt.type !== "ExpressionStatement") {
+      break;
+    }
+    if (typeof stmt.directive === "string") {
+      directives.push({ value: stmt.directive, symbol });
       continue;
     }
-    if (arg.type === "ArrayExpression") {
-      targets.push(...extractMountTargetVars(arg.elements ?? []));
-    } else if (arg.type === "Identifier" && arg.name) {
-      targets.push(arg.name);
+    const expr = unwrapTsExpression(stmt.expression) as AstLike | null;
+    if (expr?.type === "Literal" && typeof expr.value === "string") {
+      directives.push({ value: expr.value, symbol });
+      continue;
     }
+    break;
   }
-  return targets;
-}
-
-/** Return true when an unwrapped initializer is `express()`, `Router()`, or `express.Router()`. */
-export function isRouterFactoryCall(unwrapped: unknown): boolean {
-  const node = unwrapped as AstLike | null;
-  if (node?.type !== "CallExpression") {
-    return false;
-  }
-  const callee = node.callee as AstLike | undefined;
-  return Boolean(
-    (callee?.type === "Identifier" &&
-      (callee.name === "express" || callee.name === "Router")) ||
-      (callee?.type === "MemberExpression" &&
-        callee.property?.type === "Identifier" &&
-        callee.property.name === "Router"),
-  );
+  return directives;
 }
 
 /** Register `${ownerName}.${propKey}` names for object-literal function/arrow properties. */

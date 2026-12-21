@@ -6,7 +6,7 @@ import { CACHE_VERSION } from "./cache.js";
 
 function computeParsedFragmentShapeHash(): string {
   const metadataPath = fileURLToPath(
-    new URL("./parser-metadata.ts", import.meta.url),
+    new URL("./languages/ts-js/parser-metadata.ts", import.meta.url),
   );
   const src = readFileSync(metadataPath, "utf8");
   const start = src.indexOf("export interface RawImport");
@@ -27,9 +27,9 @@ function computeParsedFragmentShapeHash(): string {
 
 describe("CACHE_VERSION guard", () => {
   it("bumps CACHE_VERSION when ParsedFileFragment or Raw* types change", () => {
-    const pinnedVersion = 5;
+    const pinnedVersion = 6;
     const pinnedShapeHash =
-      "ce3494ae7d052db065f6c1b110a4dba661d4f593a485a9eb65e50bb7fce7ec39";
+      "08996eaf37389d933ae6d0e1fbf5b4e899a00bac0f47c0d806168c415f935cd7";
     const currentShapeHash = computeParsedFragmentShapeHash();
 
     if (currentShapeHash !== pinnedShapeHash) {

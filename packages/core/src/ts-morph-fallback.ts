@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { LinkableFileRecord } from "./symbol-linker.js";
-import { normalizeSignatureText } from "./parser-metadata.js";
+import { normalizeSignatureText } from "./languages/ts-js/parser-metadata.js";
 import {
   extractRelPathFromNodeId,
   type Edge,

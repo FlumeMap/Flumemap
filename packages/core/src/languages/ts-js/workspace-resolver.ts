@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
-import { compareAscii } from "./schema.js";
+import { compareAscii } from "../../schema.js";
 
 const SKIPPED_SCAN_DIRS = new Set([
   "node_modules",
@@ -42,6 +42,8 @@ interface WorkspacePackage {
 }
 
 export interface WorkspaceResolver {
+  /** Repo-relative POSIX paths (or `""` for root) of directories containing a `package.json`. */
+  readonly workspaceDirs: readonly string[];
   /**
    * Resolve a bare import specifier targeting a sibling workspace package
    * to a discovered repo-relative source File path, or `undefined` if unmatched.
@@ -279,8 +281,15 @@ function resolveWithDistFallback(
  */
 export function createWorkspaceResolver(rootAbs: string): WorkspaceResolver {
   const packages = discoverWorkspacePackages(rootAbs);
+  const workspaceDirs = [
+    ...(existsSync(join(rootAbs, "package.json")) ? [""] : []),
+    ...[...packages.values()]
+      .map((pkg) => pkg.dir.slice(rootAbs.length + 1).replace(/\\/g, "/"))
+      .sort(compareAscii),
+  ];
 
   return {
+    workspaceDirs,
     resolveImport(
       specifier: string,
       absToRel: ReadonlyMap<string, string>,
