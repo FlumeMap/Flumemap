@@ -212,7 +212,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             )}
             {module.unresolvedCount > 0 && (
               <span
-                title="Unresolved references"
+                title={`${module.unresolvedCount} Unresolvable Reference(s)`}
                 className="tf-lod-detail inline-flex items-center gap-1 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-rose-300"
               >
                 <AlertTriangle className="h-2.5 w-2.5" />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Copy, PanelLeft, Search, X } from "lucide-react";
 import { GraphCanvas } from "./GraphCanvas.js";
+import type { BlastPathHover } from "./graph-highlight.js";
 import { HeaderBar, extractInstallWarning } from "./HeaderBar.js";
 import { NavigatorSidebar, type NavigatorTab } from "./NavigatorPanel.js";
 import type { InsightItem } from "./rail-insights.js";
@@ -99,6 +100,11 @@ export function WorkspaceShell(props: VariantProps) {
     nodeId: string | null;
     fileId: string | null;
   }>({ nodeId: null, fileId: null });
+  const [hoveredBlastPath, setHoveredBlastPath] = useState<BlastPathHover | null>(null);
+
+  useEffect(() => {
+    setHoveredBlastPath(null);
+  }, [selectedNodeId, activeEntryPointId]);
 
   const handleCanvasHoverChange = useCallback(
     (nodeId: string | null, fileId: string | null) => {
@@ -255,6 +261,7 @@ export function WorkspaceShell(props: VariantProps) {
             onPaneClick={handlePaneClick}
             externalHoveredNodeId={hoveredFromPane.nodeId}
             externalHoveredFileId={hoveredFromPane.fileId}
+            externalBlastPath={hoveredBlastPath}
             onHoverChange={handleCanvasHoverChange}
           />
         </div>
@@ -272,6 +279,7 @@ export function WorkspaceShell(props: VariantProps) {
           onSelectNode={(id) => onSelectNode(id)}
           onSelectFile={handleNavigateToFile}
           onHoverFile={handlePaneHoverFile}
+          onHoverBlastTarget={setHoveredBlastPath}
           onSelectEntryPoint={handleSelectEntryPoint}
           onViewModeChange={onViewModeChange}
         />

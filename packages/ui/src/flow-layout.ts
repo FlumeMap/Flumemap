@@ -182,7 +182,6 @@ export async function layoutEntryPointFlow(
 
   const traversedEdges: Edge[] = [];
   const allReachable = new Set<string>([entryPointId]);
-  const cycleEdgeKeys = new Set<string>();
   const seenInBfs = new Set<string>([entryPointId]);
 
   while (queue.length > 0) {
@@ -199,9 +198,37 @@ export async function layoutEntryPointFlow(
         seenInBfs.add(edge.to);
         visitedDepth.set(edge.to, current.depth + 1);
         queue.push({ id: edge.to, depth: current.depth + 1 });
-      } else {
-        cycleEdgeKeys.add(`${edge.from}->${edge.to}`);
       }
+    }
+  }
+
+  // Detect real back-edges via 3-color iterative DFS on the traversed subgraph so diamond DAG cross-edges are not flagged as cycles.
+  const traversedAdj = new Map<string, Edge[]>();
+  for (const edge of traversedEdges) {
+    const list = traversedAdj.get(edge.from) ?? [];
+    list.push(edge);
+    traversedAdj.set(edge.from, list);
+  }
+  const cycleEdgeKeys = new Set<string>();
+  const color = new Map<string, 1 | 2>();
+  const stack: Array<{ nodeId: string; edgeIdx: number }> = [{ nodeId: entryPointId, edgeIdx: 0 }];
+  color.set(entryPointId, 1);
+
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    const outgoing = traversedAdj.get(frame.nodeId) ?? [];
+    if (frame.edgeIdx >= outgoing.length) {
+      color.set(frame.nodeId, 2);
+      stack.pop();
+      continue;
+    }
+    const edge = outgoing[frame.edgeIdx++];
+    const targetColor = color.get(edge.to);
+    if (targetColor === 1) {
+      cycleEdgeKeys.add(`${edge.from}->${edge.to}`);
+    } else if (targetColor === undefined) {
+      color.set(edge.to, 1);
+      stack.push({ nodeId: edge.to, edgeIdx: 0 });
     }
   }
 
@@ -329,9 +356,10 @@ export async function layoutEntryPointFlow(
     edges: elkEdges,
   });
 
-  // Pre-index unresolved counts by `from` and cycle membership for O(1) lookup per function node.
+  // Pre-index genuinely unresolvable counts by `from` (external/dynamic refs stay in the detail panel).
   const unresolvedCountByFrom = new Map<string, number>();
   for (const u of dataset.graph.unresolved ?? []) {
+    if (u.reason !== "unresolvable") continue;
     unresolvedCountByFrom.set(u.from, (unresolvedCountByFrom.get(u.from) ?? 0) + 1);
   }
   const cycleNodeIds = new Set<string>();
@@ -411,7 +439,7 @@ export async function layoutEntryPointFlow(
       animated: rec.isCycle,
       className: rec.isCycle ? "tf-edge-animated" : undefined,
       label,
-      data: { isCycle: rec.isCycle },
+      data: { isCycle: rec.isCycle, isFlowEdge: true },
       style: {
         stroke: rec.isCycle ? "#f59e0b" : rec.edge.kind === "handles" ? "#fb7185" : "#52525b",
         strokeWidth: rec.isCycle ? 2 : 1.5,

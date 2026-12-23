@@ -48,29 +48,43 @@ describe("Large-repo dataset & flow scaling", () => {
       hubs: { imports: [], calls: [] },
       cycles: { imports: [], calls: [] },
       unresolved: {
-        total: 3,
-        byKind: { call: 3 },
-        byReason: { dynamic: 3 },
+        total: 5,
+        byKind: { call: 5 },
+        byReason: { unresolvable: 3, dynamic: 1, external: 1 },
         items: [
           {
             kind: "call",
             from: "fn:src/a/route.ts#handler",
-            codeSnippet: "dyn1()",
-            reason: "dynamic",
+            codeSnippet: "missing1()",
+            reason: "unresolvable",
             line: 10,
           },
           {
             kind: "call",
             from: "fn:src/a/route.ts#handler",
-            codeSnippet: "dyn2()",
-            reason: "dynamic",
+            codeSnippet: "missing2()",
+            reason: "unresolvable",
             line: 11,
           },
           {
             kind: "call",
-            from: "fn:src/b/svc.ts#work1",
-            codeSnippet: "dyn3()",
+            from: "fn:src/a/route.ts#handler",
+            codeSnippet: "dyn1()",
             reason: "dynamic",
+            line: 12,
+          },
+          {
+            kind: "call",
+            from: "fn:src/a/route.ts#handler",
+            codeSnippet: "pkg.call()",
+            reason: "external",
+            line: 13,
+          },
+          {
+            kind: "call",
+            from: "fn:src/b/svc.ts#work1",
+            codeSnippet: "missing3()",
+            reason: "unresolvable",
             line: 20,
           },
         ],
@@ -148,6 +162,7 @@ describe("Large-repo dataset & flow scaling", () => {
     const modB = dataset.modules.find((m) => m.node.id === "module:src/b");
     expect(modA?.unresolvedCount).toBe(2);
     expect(modB?.unresolvedCount).toBe(1);
+    expect(dataset.issues.filter((i) => i.kind === "unresolved")).toHaveLength(5);
 
     const elkSpy = vi.spyOn(ELK.prototype, "layout");
     try {

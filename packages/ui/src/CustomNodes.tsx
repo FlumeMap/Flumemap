@@ -78,6 +78,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     highlightedNodeId,
     onToggleCollapse,
     onSelectFunction,
+    onHoverFunction,
   } = data as {
     file: FileNode;
     functions?: FileFunctionItem[];
@@ -90,6 +91,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     highlightedNodeId?: string | null;
     onToggleCollapse?: (fileId: string) => void;
     onSelectFunction?: (fnId: string) => void;
+    onHoverFunction?: (fnId: string | null) => void;
   };
 
   const relPath = file.id.replace("file:", "");
@@ -161,6 +163,8 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                   e.stopPropagation();
                   onSelectFunction?.(fn.id);
                 }}
+                onMouseEnter={() => onHoverFunction?.(fn.id)}
+                onMouseLeave={() => onHoverFunction?.(null)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
@@ -203,7 +207,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                     )}
                     {unresolvedCount > 0 && (
                       <span
-                        title={`${unresolvedCount} Unresolved Reference(s)`}
+                        title={`${unresolvedCount} Unresolvable Reference(s)`}
                         className="inline-flex items-center gap-0.5 rounded bg-rose-500/15 px-1 text-rose-300"
                       >
                         <AlertTriangle className="h-2.5 w-2.5" />
@@ -299,7 +303,7 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
           )}
           {unresolvedCount > 0 && (
             <span
-              title={`${unresolvedCount} Unresolved Reference(s)`}
+              title={`${unresolvedCount} Unresolvable Reference(s)`}
               className="inline-flex items-center gap-0.5 rounded border border-rose-500/35 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none tabular-nums text-rose-300"
             >
               <AlertTriangle className="h-2.5 w-2.5" />

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { BlastPathHover } from "../graph-highlight.js";
 import type { WalkDirection } from "../graph-walk.js";
 import type { PrototypeDataset, ViewMode } from "../types.js";
 import { answerFromDataset } from "./ask-helpers.js";
@@ -32,6 +33,7 @@ export interface DetailLedgerProps {
   onSelectNode: (nodeId: string) => void;
   onSelectFile: (fileId: string) => void;
   onHoverFile?: (fileId: string | null) => void;
+  onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
   onSelectEntryPoint: (entryPointId: string) => void;
   onViewModeChange: (mode: ViewMode) => void;
 }
@@ -51,6 +53,7 @@ export function DetailLedger({
   onSelectNode,
   onSelectFile,
   onHoverFile,
+  onHoverBlastTarget,
   onSelectEntryPoint,
   onViewModeChange,
 }: DetailLedgerProps) {
@@ -214,6 +217,7 @@ export function DetailLedger({
           onViewModeChange={onViewModeChange}
           onChangeReviewStatus={onChangeReviewStatus}
           onSelectNode={onSelectNode}
+          onHoverBlastTarget={onHoverBlastTarget}
         />
       )}
     </aside>

@@ -202,6 +202,65 @@ function reuseEdgeIfUnchanged(
   };
 }
 
+export interface BlastPathHover {
+  fromId: string;
+  toId: string;
+  direction: "upstream" | "downstream";
+}
+
+/**
+ * Returns every edge lying on a directed path between `blastPath.fromId` and
+ * `blastPath.toId` (respecting direction). Used to highlight intermediate
+ * call-chain hops when hovering a Blast Radius row in Entry Point Flow view.
+ */
+export function computeFlowPathEdgeIds(
+  edges: RFEdge[],
+  blastPath: BlastPathHover,
+  allNodesById: Record<string, { kind: string; parentId?: string }>,
+): Set<string> {
+  const endpoints = new Set<string>();
+  const adjOut = new Map<string, string[]>();
+  const adjIn = new Map<string, string[]>();
+
+  for (const e of edges) {
+    const u = e.sourceHandle ?? e.source;
+    const v = e.targetHandle ?? e.target;
+    endpoints.add(u).add(v);
+    adjOut.set(u, [...(adjOut.get(u) ?? []), v]);
+    adjIn.set(v, [...(adjIn.get(v) ?? []), u]);
+  }
+
+  // Fall back to parentId when the target function lives inside a collapsed container.
+  const resolveEndpoint = (id: string): string =>
+    endpoints.has(id) ? id : (allNodesById[id]?.parentId ?? id);
+  const start = resolveEndpoint(blastPath.direction === "downstream" ? blastPath.fromId : blastPath.toId);
+  const end = resolveEndpoint(blastPath.direction === "downstream" ? blastPath.toId : blastPath.fromId);
+
+  const reachable = (origin: string, adj: Map<string, string[]>): Set<string> => {
+    const visited = new Set<string>([origin]);
+    const queue = [origin];
+    for (let i = 0; i < queue.length; i++) {
+      for (const nxt of adj.get(queue[i]) ?? []) {
+        if (!visited.has(nxt)) {
+          visited.add(nxt);
+          queue.push(nxt);
+        }
+      }
+    }
+    return visited;
+  };
+
+  const forward = reachable(start, adjOut);
+  const backward = reachable(end, adjIn);
+  const result = new Set<string>();
+  for (const e of edges) {
+    if (forward.has(e.sourceHandle ?? e.source) && backward.has(e.targetHandle ?? e.target)) {
+      result.add(e.id);
+    }
+  }
+  return result;
+}
+
 export function styleEdgesForFocus(params: {
   edges: RFEdge[];
   dataset: PrototypeDataset;
@@ -210,6 +269,8 @@ export function styleEdgesForFocus(params: {
   selectedNodeId: string | null;
   hoveredNodeId: string | null;
   hoveredFileId: string | null;
+  hoveredFunctionId?: string | null;
+  blastPath?: BlastPathHover | null;
   hoveredEdgeId?: string | null;
   selectedEdgeId?: string | null;
   contextMenuEdgeIds?: Set<string> | null;
@@ -227,6 +288,8 @@ export function styleEdgesForFocus(params: {
     selectedNodeId,
     hoveredNodeId,
     hoveredFileId,
+    hoveredFunctionId = null,
+    blastPath = null,
     hoveredEdgeId = null,
     selectedEdgeId = null,
     contextMenuEdgeIds = null,
@@ -270,6 +333,10 @@ export function styleEdgesForFocus(params: {
 
   const hasContextMenu = contextMenuEdgeIds !== null && contextMenuEdgeIds.size >= 2;
   const anyEdgeFocus = hoveredEdgeId !== null || selectedEdgeId !== null || hasContextMenu;
+  const pathEdgeIds =
+    activeEntryPointId && blastPath
+      ? computeFlowPathEdgeIds(edges, blastPath, dataset.allNodesById)
+      : null;
 
   const computed: StyledEdgeEntry[] = edges.map((e) => {
     const edgeData = e.data as ArchEdgeData | undefined;
@@ -356,13 +423,38 @@ export function styleEdgesForFocus(params: {
       };
     }
 
+    if (pathEdgeIds && blastPath) {
+      const onPath = pathEdgeIds.has(e.id);
+      const isInbound = onPath && blastPath.direction === "upstream";
+      const isOutbound = onPath && blastPath.direction === "downstream";
+      const isDimmed = anyEdgeFocus ? dimmedByEdge : !onPath;
+      const isActive = onPath || isHovered || isSelected;
+      return {
+        original: e,
+        base: e,
+        hidden: undefined as boolean | undefined,
+        labelText,
+        isFlowEdge: true,
+        visual: { isInbound, isOutbound, isCycle, isHandles, isHovered, isSelected, isDimmed, isActive },
+        stroke: isCycle || isOutbound ? "#f59e0b" : isInbound || isSelected || isHovered ? "#34d399" : "#3f3f46",
+        strokeWidth: isActive ? 2 : 1.5,
+        opacity: isDimmed ? 0.25 : 1,
+      };
+    }
+
     const flowOut = (id: string | null) =>
       id !== null && (e.source === id || e.sourceHandle === id);
     const flowIn = (id: string | null) =>
       id !== null && (e.target === id || e.targetHandle === id);
     const touchesSelected = flowOut(selectedNodeId) || flowIn(selectedNodeId);
-    const isFlowHoverIn = flowIn(hoveredNodeId);
-    const isFlowHoverOut = flowOut(hoveredNodeId);
+    const isFlowHoverIn =
+      hoveredFunctionId !== null
+        ? e.targetHandle === hoveredFunctionId || e.target === hoveredFunctionId
+        : flowIn(hoveredNodeId);
+    const isFlowHoverOut =
+      hoveredFunctionId !== null
+        ? e.sourceHandle === hoveredFunctionId || e.source === hoveredFunctionId
+        : flowOut(hoveredNodeId);
     const isInbound = isFlowHoverIn || flowIn(selectedNodeId);
     const isOutbound = isFlowHoverOut || flowOut(selectedNodeId);
     const touchesFlowFocus = touchesSelected || isFlowHoverIn || isFlowHoverOut;

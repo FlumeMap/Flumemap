@@ -1,7 +1,6 @@
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getSmoothStepPath,
   type EdgeProps,
 } from "@xyflow/react";
 import { getOffsetBezierPath } from "./bidirectional-offset.js";
@@ -91,29 +90,18 @@ export function FlumeMapEdge({
 }: EdgeProps) {
   const edgeData = data as FlumeMapEdgeData | undefined;
   const visual = edgeData?.visual;
-  const isFlowEdge = Boolean(edgeData?.isFlowEdge);
   const offset = edgeData?.offset ?? 0;
 
-  const [edgePath, labelX, labelY] = isFlowEdge
-    ? getSmoothStepPath({
-        sourceX,
-        sourceY,
-        targetX,
-        targetY,
-        sourcePosition,
-        targetPosition,
-        borderRadius: 6,
-      })
-    : getOffsetBezierPath({
-        sourceX,
-        sourceY,
-        targetX,
-        targetY,
-        sourcePosition,
-        targetPosition,
-        curvature: 0.32,
-        offset,
-      });
+  const [edgePath, labelX, labelY] = getOffsetBezierPath({
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+    curvature: 0.32,
+    offset,
+  });
 
   const isHighlighted = Boolean(
     visual?.isActive || visual?.isHovered || visual?.isSelected || visual?.isCycle,

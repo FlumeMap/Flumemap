@@ -204,6 +204,16 @@ function linkFastifyRoutes(
     }
   }
 
+  // Collect candidate routes first so colliding `METHOD path` entries across
+  // distinct files (e.g., separate app.ts / admin-app.ts servers) are disambiguated.
+  const pendingRoutes: Array<{
+    record: LinkableFileRecord;
+    route: ExtractedFastifyRoute;
+    method: string;
+    label: string;
+  }> = [];
+  const filesByLabel = new Map<string, Set<string>>();
+
   for (const record of fileRecords.values()) {
     const extracted = extractedByFile.get(record.relPath);
     if (!extracted) continue;
@@ -224,50 +234,60 @@ function linkFastifyRoutes(
         const fullPath = joinRoutePaths(prefix, route.path);
         for (const method of route.methods) {
           const label = `${method} ${fullPath}`;
-          const entryPointId: `entry:${string}` = `entry:http:${label}`;
-          if (!entryPointNodes.has(entryPointId)) {
-            entryPointNodes.set(entryPointId, {
-              id: entryPointId,
-              kind: "entry_point",
-              parentId: record.fileId,
-              label,
-            });
-          }
-          if (!route.handler) {
-            unresolved.push({
-              kind: "route",
-              from: record.fileId,
-              codeSnippet: route.codeSnippet,
-              reason: "unresolvable",
-              line: route.line,
-            });
-            continue;
-          }
-          const resolvedList = resolveHandlerRef(
-            allFileRecords,
-            record,
-            route.handler,
-          );
-          let order = 0;
-          for (const resolved of resolvedList) {
-            if (resolved.fnId) {
-              addEdge({
-                kind: "handles",
-                from: entryPointId,
-                to: resolved.fnId,
-                order: order++,
-              });
-            } else {
-              unresolved.push({
-                kind: "route",
-                from: record.fileId,
-                codeSnippet: `${route.codeSnippet} [${formatHandlerRef(route.handler)}]`,
-                reason: resolved.isExternal ? "external" : "unresolvable",
-                line: route.line,
-              });
-            }
-          }
+          pendingRoutes.push({ record, route, method, label });
+          const files = filesByLabel.get(label) ?? new Set<string>();
+          files.add(record.relPath);
+          filesByLabel.set(label, files);
         }
+      }
+    }
+  }
+
+  for (const { record, route, label } of pendingRoutes) {
+    const hasMultiFileCollision = (filesByLabel.get(label)?.size ?? 0) > 1;
+    const entryPointId: `entry:${string}` = hasMultiFileCollision
+      ? `entry:http:${record.relPath}:${label}`
+      : `entry:http:${label}`;
+    if (!entryPointNodes.has(entryPointId)) {
+      entryPointNodes.set(entryPointId, {
+        id: entryPointId,
+        kind: "entry_point",
+        parentId: record.fileId,
+        label,
+      });
+    }
+    if (!route.handler) {
+      unresolved.push({
+        kind: "route",
+        from: record.fileId,
+        codeSnippet: route.codeSnippet,
+        reason: "unresolvable",
+        line: route.line,
+      });
+      continue;
+    }
+    const resolvedList = resolveHandlerRef(
+      allFileRecords,
+      record,
+      route.handler,
+    );
+    let order = 0;
+    for (const resolved of resolvedList) {
+      if (resolved.fnId) {
+        addEdge({
+          kind: "handles",
+          from: entryPointId,
+          to: resolved.fnId,
+          order: order++,
+        });
+      } else {
+        unresolved.push({
+          kind: "route",
+          from: record.fileId,
+          codeSnippet: `${route.codeSnippet} [${formatHandlerRef(route.handler)}]`,
+          reason: resolved.isExternal ? "external" : "unresolvable",
+          line: route.line,
+        });
       }
     }
   }

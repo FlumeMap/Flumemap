@@ -162,6 +162,75 @@ export function resolvePluginTarget(
     }
   }
 
+  if (ref.kind === "member") {
+    const visitKey = `${record.relPath}::${ref.objectName}.${ref.memberName}`;
+    if (visited.has(visitKey)) {
+      return null;
+    }
+    visited.add(visitKey);
+
+    // Covers direct `import * as routes from "./routes"`.
+    const binding = record.bindingsByLocal.get(ref.objectName);
+    if (binding?.importedName === "*") {
+      const targetInfo = record.resolvedImportTargets.get(binding.specifier);
+      const targetRecord = targetInfo?.targetRel
+        ? allFileRecords.get(targetInfo.targetRel)
+        : undefined;
+      if (targetRecord) {
+        return resolveExportedPluginInRecord(
+          allFileRecords,
+          targetRecord,
+          ref.memberName,
+          isFpWrapped,
+          visited,
+        );
+      }
+    }
+
+    // Covers barrel `export * as routes from "./routes"`.
+    const nsResolved = resolveImportBindingTarget(
+      allFileRecords,
+      record,
+      ref.objectName,
+    );
+    if (nsResolved.targetRecord && nsResolved.targetLocalName === "*") {
+      return resolveExportedPluginInRecord(
+        allFileRecords,
+        nsResolved.targetRecord,
+        ref.memberName,
+        isFpWrapped,
+        visited,
+      );
+    }
+
+    const memberResolved = resolveImportBindingTarget(
+      allFileRecords,
+      record,
+      ref.objectName,
+      ref.memberName,
+    );
+    if (memberResolved.targetRecord && memberResolved.targetLocalName) {
+      if (memberResolved.targetRecord.fnBySymbol.has(memberResolved.targetLocalName)) {
+        return {
+          targetRecord: memberResolved.targetRecord,
+          fnSymbol: memberResolved.targetLocalName,
+          isFpWrapped,
+        };
+      }
+      const targetCallInit =
+        memberResolved.targetRecord.fragment.callInits?.[memberResolved.targetLocalName];
+      if (targetCallInit) {
+        return resolvePluginTarget(
+          allFileRecords,
+          memberResolved.targetRecord,
+          targetCallInit,
+          isFpWrapped,
+          visited,
+        );
+      }
+    }
+  }
+
   return null;
 }
 
@@ -180,9 +249,7 @@ function resolveExportedPluginInRecord(
 
   const localName = targetRecord.exportToLocal.get(exportName);
   if (localName) {
-    if (targetRecord.fnBySymbol.has(localName)) {
-      return { targetRecord, fnSymbol: localName, isFpWrapped };
-    }
+    // Check `callInits` before `fnBySymbol` so `export const p = fp(fn)` unwraps `fp(...)`.
     const localInit = targetRecord.fragment.callInits?.[localName];
     if (localInit) {
       return resolvePluginTarget(
@@ -192,6 +259,9 @@ function resolveExportedPluginInRecord(
         isFpWrapped,
         visited,
       );
+    }
+    if (targetRecord.fnBySymbol.has(localName)) {
+      return { targetRecord, fnSymbol: localName, isFpWrapped };
     }
   }
 

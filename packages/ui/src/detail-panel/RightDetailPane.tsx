@@ -6,6 +6,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import type { BlastPathHover } from "../graph-highlight.js";
 import type { PrototypeDataset, ViewMode } from "../types.js";
 import { DetailLedger } from "./DetailLedger.js";
 import { applyRoleOverrides, type ReviewStatus } from "./helpers.js";
@@ -26,6 +27,7 @@ export interface RightDetailPaneProps {
   onSelectNode: (nodeId: string) => void;
   onSelectFile: (fileId: string) => void;
   onHoverFile?: (fileId: string | null) => void;
+  onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
   onSelectEntryPoint: (entryPointId: string) => void;
   onViewModeChange: (mode: ViewMode) => void;
 }
@@ -46,6 +48,7 @@ export function RightDetailPane({
   onSelectNode,
   onSelectFile,
   onHoverFile,
+  onHoverBlastTarget,
   onSelectEntryPoint,
   onViewModeChange,
 }: RightDetailPaneProps) {
@@ -142,6 +145,7 @@ export function RightDetailPane({
         onSelectNode={handleSelectNode}
         onSelectFile={onSelectFile}
         onHoverFile={onHoverFile}
+        onHoverBlastTarget={onHoverBlastTarget}
         onSelectEntryPoint={onSelectEntryPoint}
         onViewModeChange={onViewModeChange}
       />

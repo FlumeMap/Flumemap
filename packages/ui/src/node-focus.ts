@@ -6,6 +6,7 @@ import type { PrototypeDataset } from "./types.js";
 export interface NodeFocusCallbacks {
   onSelectFile: (fileId: string) => void;
   onHoverFile: (fileId: string | null) => void;
+  onHoverFunction?: (fnId: string | null) => void;
   onCollapse: () => void;
   onScrollWindowChange: (window: ExpandedScrollWindow) => void;
 }
@@ -115,7 +116,8 @@ export function updateNodesForFocus(params: {
         n.data.isSelected === nextIsSelected &&
         n.data.isDimmed === nextIsDimmed &&
         n.data.selectedNodeId === selectedNodeId &&
-        n.data.highlightedNodeId === highlightedNodeId
+        n.data.highlightedNodeId === highlightedNodeId &&
+        n.data.onHoverFunction === callbacks.onHoverFunction
       ) {
         return n;
       }
@@ -128,6 +130,7 @@ export function updateNodesForFocus(params: {
           isDimmed: nextIsDimmed,
           selectedNodeId,
           highlightedNodeId,
+          onHoverFunction: callbacks.onHoverFunction,
         },
       };
     }

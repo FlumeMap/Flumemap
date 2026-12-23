@@ -286,7 +286,8 @@ export function buildDatasetFromApi(
       counts = { unresolved: 0, cycle: 0 };
       issueCountsByModule.set(issue.moduleId, counts);
     }
-    if (issue.kind === "unresolved") {
+    if (issue.kind === "unresolved" && issue.ref.reason === "unresolvable") {
+      // Only unresolvable refs count toward module warning badges; external/dynamic remain in `issues` for insights.
       counts.unresolved++;
     } else if (issue.kind === "cycle") {
       counts.cycle++;

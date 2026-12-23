@@ -45,6 +45,7 @@ import {
   applyScrollWindowHandles,
   computeArchFocusContext,
   styleEdgesForFocus,
+  type BlastPathHover,
   type ExpandedScrollWindow,
 } from "./graph-highlight.js";
 import { updateNodesForFocus } from "./node-focus.js";
@@ -90,6 +91,7 @@ export interface GraphCanvasProps {
   onPaneClick?: () => void;
   externalHoveredNodeId?: string | null;
   externalHoveredFileId?: string | null;
+  externalBlastPath?: BlastPathHover | null;
   onHoverChange?: (nodeId: string | null, fileId: string | null) => void;
 }
 
@@ -112,6 +114,7 @@ function GraphCanvasInner({
   onPaneClick,
   externalHoveredNodeId = null,
   externalHoveredFileId = null,
+  externalBlastPath = null,
   onHoverChange,
 }: GraphCanvasProps) {
   const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges } = canvasSettings;
@@ -125,6 +128,7 @@ function GraphCanvasInner({
   const [fileCollapseOverrides, setFileCollapseOverrides] = useState<Record<string, boolean>>({});
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredFileId, setHoveredFileId] = useState<string | null>(null);
+  const [hoveredFunctionId, setHoveredFunctionId] = useState<string | null>(null);
   const [expandedScrollWindow, setExpandedScrollWindow] =
     useState<ExpandedScrollWindow | null>(null);
   const [flowMeta, setFlowMeta] = useState<{
@@ -140,9 +144,7 @@ function GraphCanvasInner({
   const onHoverChangeRef = useRef(onHoverChange);
   onHoverChangeRef.current = onHoverChange;
 
-  useEffect(() => {
-    onHoverChangeRef.current?.(hoveredNodeId, hoveredFileId);
-  }, [hoveredNodeId, hoveredFileId]);
+  useEffect(() => { onHoverChangeRef.current?.(hoveredNodeId, hoveredFileId); }, [hoveredNodeId, hoveredFileId]);
 
   const effectiveHoveredNodeId = hoveredNodeId ?? externalHoveredNodeId;
   const effectiveHoveredFileId = hoveredFileId ?? externalHoveredFileId;
@@ -198,16 +200,10 @@ function GraphCanvasInner({
     activeEntryPointId: string | null;
   } | null>(null);
 
-  useEffect(() => {
-    setFileCollapseOverrides({});
-  }, [activeEntryPointId]);
+  useEffect(() => { setFileCollapseOverrides({}); setHoveredFunctionId(null); }, [activeEntryPointId]);
 
-  const handleSelectNodeStable = useCallback((id: string) => {
-    onSelectNodeRef.current(id);
-  }, []);
-  const handleCollapseStable = useCallback(() => {
-    onPaneClickRef.current?.();
-  }, []);
+  const handleSelectNodeStable = useCallback((id: string) => { onSelectNodeRef.current(id); }, []);
+  const handleCollapseStable = useCallback(() => { onPaneClickRef.current?.(); }, []);
 
   const handleToggleCollapse = useCallback((fileId: string) => {
     setFileCollapseOverrides((prev) => {
@@ -219,16 +215,19 @@ function GraphCanvasInner({
     });
   }, [flowMeta?.autoCollapsed]);
 
+  const focusRef = useRef({ activeModuleId, selectedNodeId, highlightedNodeId, hoveredNodeId: externalHoveredNodeId, hoveredFileId: externalHoveredFileId, hoveredFunctionId, blastPath: externalBlastPath, activeRoleFilter, edgeAnimationMode, bundleOverflowEdges });
+  focusRef.current = { activeModuleId, selectedNodeId, highlightedNodeId, hoveredNodeId: externalHoveredNodeId, hoveredFileId: externalHoveredFileId, hoveredFunctionId, blastPath: externalBlastPath, activeRoleFilter, edgeAnimationMode, bundleOverflowEdges };
+
   // Re-run ELK layout ONLY when graph structure or view/depth changes (never on click/select!)
   useEffect(() => {
     let cancelled = false;
 
     async function compute() {
-      setHoveredNodeId(null);
-      setHoveredFileId(null);
+      setHoveredNodeId(null); setHoveredFileId(null); setHoveredFunctionId(null);
       resetEdgeInteraction();
       setExpandedScrollWindow(null);
       let expandedNodeRect: NodeRect | null = null;
+      let rawEdges: RFEdge[] = [];
       if (!activeEntryPointId) {
         const res = await layoutArchitectureMap({ dataset, expandedModuleId });
         if (cancelled) return;
@@ -252,8 +251,7 @@ function GraphCanvasInner({
               : n,
           ),
         );
-        const rawEdges = updateDynamicEdgeHandles(res.edges, rectById).map((e) => ({ ...e, type: "flumemapEdge" }));
-        setEdges(applyBidirectionalOffsets(rawEdges, true));
+        rawEdges = updateDynamicEdgeHandles(res.edges, rectById).map((e) => ({ ...e, type: "flumemapEdge" }));
         setFlowMeta(null);
       } else {
         const res = await layoutEntryPointFlow({
@@ -273,19 +271,19 @@ function GraphCanvasInner({
                     ...n.data,
                     onToggleCollapse: handleToggleCollapse,
                     onSelectFunction: handleSelectNodeStable,
+                    onHoverFunction: setHoveredFunctionId,
                   },
                 }
               : n,
           ),
         );
-        const rawEdges = res.edges.map((e) => ({ ...e, type: "flumemapEdge" }));
-        setEdges(applyBidirectionalOffsets(rawEdges, true));
-        setFlowMeta({
-          reachableCount: res.reachableCount,
-          truncatedCount: res.truncatedCount,
-          autoCollapsed: res.autoCollapsed,
-        });
+        rawEdges = res.edges.map((e) => ({ ...e, type: "flumemapEdge" }));
+        setFlowMeta({ reachableCount: res.reachableCount, truncatedCount: res.truncatedCount, autoCollapsed: res.autoCollapsed });
       }
+      // Style edges immediately so visual state and isFlowEdge apply on first paint without waiting for hover.
+      const f = focusRef.current;
+      const archFocus = !activeEntryPointId ? computeArchFocusContext(dataset, f.activeModuleId, f.selectedNodeId, f.highlightedNodeId) : { connectedModules: new Set<string>(), hasModuleDimming: false, hasSelection: false, archSelectId: null, selectedFileId: null };
+      setEdges(styleEdgesForFocus({ edges: applyBidirectionalOffsets(rawEdges, true), dataset, activeEntryPointId, archFocus, selectedNodeId: f.selectedNodeId, hoveredNodeId: f.hoveredNodeId, hoveredFileId: f.hoveredFileId, hoveredFunctionId: f.hoveredFunctionId, blastPath: f.blastPath, activeRoleFilter: f.activeRoleFilter, expandedModuleId, expandedScrollWindow: null, edgeAnimationMode: f.edgeAnimationMode, bundleOverflowEdges: f.bundleOverflowEdges }));
 
       const prevContext = prevFitContextRef.current;
       const contextChanged =
@@ -363,6 +361,7 @@ function GraphCanvasInner({
         callbacks: {
           onSelectFile: handleSelectNodeStable,
           onHoverFile: setHoveredFileId,
+          onHoverFunction: setHoveredFunctionId,
           onCollapse: handleCollapseStable,
           onScrollWindowChange: handleScrollWindowChange,
         },
@@ -378,6 +377,8 @@ function GraphCanvasInner({
         selectedNodeId,
         hoveredNodeId: effectiveHoveredNodeId,
         hoveredFileId: effectiveHoveredFileId,
+        hoveredFunctionId,
+        blastPath: externalBlastPath,
         hoveredEdgeId,
         selectedEdgeId,
         contextMenuEdgeIds,
@@ -390,7 +391,7 @@ function GraphCanvasInner({
     );
   }, [
     dataset, activeModuleId, activeEntryPointId, expandedModuleId, expandedScrollWindow,
-    selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId,
+    selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId, hoveredFunctionId, externalBlastPath,
     hoveredEdgeId, selectedEdgeId, contextMenu,
     highlightedNodeId, highlightedFileId, activeRoleFilter,
     edgeAnimationMode, bundleOverflowEdges,

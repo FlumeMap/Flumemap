@@ -7,6 +7,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { extractSymbolFromNodeId, type FileNode, type FunctionNode, type Node as GraphNode } from "@flumemap/core/schema";
+import type { BlastPathHover } from "../graph-highlight.js";
 import { computeBlastRadius, projectFileEdges } from "../graph-queries.js";
 import {
   getFileExtensionLabel,
@@ -268,6 +269,7 @@ export function NodeInspector({
   onViewModeChange,
   onChangeReviewStatus,
   onSelectNode,
+  onHoverBlastTarget,
 }: {
   dataset: PrototypeDataset;
   selectedNode: GraphNode;
@@ -282,6 +284,7 @@ export function NodeInspector({
   onViewModeChange: (mode: ViewMode) => void;
   onChangeReviewStatus: (nodeId: string, status: ReviewStatus) => void;
   onSelectNode: (nodeId: string) => void;
+  onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
 }) {
   const fnMeta = selectedNode.kind === "function" ? dataset.functionMeta[selectedNode.id] : undefined;
   const title =
@@ -358,11 +361,11 @@ export function NodeInspector({
         <SectionHeading title="Blast radius" meta={`${blast.upstream.length} up · ${blast.downstream.length} down`} />
         {(
           [
-            { label: "Callers", ids: blast.upstream, Icon: ArrowUpRight },
-            { label: "Dependencies", ids: blast.downstream, Icon: ArrowDownRight },
+            { label: "Callers", direction: "upstream", ids: blast.upstream, Icon: ArrowUpRight },
+            { label: "Dependencies", direction: "downstream", ids: blast.downstream, Icon: ArrowDownRight },
           ] as const
         ).map(
-          ({ label, ids, Icon }) =>
+          ({ label, direction, ids, Icon }) =>
             ids.length > 0 && (
               <div key={label} className="border-b border-white/[0.06] px-4 py-2">
                 <div className="mb-1.5 flex items-center gap-1 text-[0.6875rem] text-zinc-500">
@@ -373,7 +376,14 @@ export function NodeInspector({
                     <button
                       key={id}
                       type="button"
-                      onClick={() => onSelectNode(id)}
+                      onClick={() => {
+                        onHoverBlastTarget?.(null);
+                        onSelectNode(id);
+                      }}
+                      onMouseEnter={() =>
+                        onHoverBlastTarget?.({ fromId: selectedNode.id, toId: id, direction })
+                      }
+                      onMouseLeave={() => onHoverBlastTarget?.(null)}
                       className="rounded border border-white/[0.08] px-1.5 py-0.5 font-mono text-xs text-zinc-300 transition-colors hover:border-emerald-400/50 active:scale-[0.98]"
                     >
                       {id.includes("#") ? id.split("#")[1] : id.replace("entry:", "")}

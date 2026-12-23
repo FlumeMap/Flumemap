@@ -60,6 +60,28 @@ function fileRole(
   )?.role;
 }
 
+function assertNoEntryCollisions(
+  graph: Awaited<ReturnType<typeof buildGraph>>,
+): void {
+  const rootHandlers = new Map<string, string[]>();
+  for (const edge of graph.edges) {
+    if (
+      edge.kind !== "handles" ||
+      (edge.order ?? 0) !== 0 ||
+      !edge.from.startsWith("entry:http:")
+    ) {
+      continue;
+    }
+    const list = rootHandlers.get(edge.from) ?? [];
+    list.push(edge.to);
+    rootHandlers.set(edge.from, list);
+  }
+  const collisions = [...rootHandlers.entries()].filter(
+    ([, targets]) => targets.length > 1,
+  );
+  expect(collisions).toEqual([]);
+}
+
 describe("Fastify adapter", () => {
   it("extracts shorthand methods with direct, 3rd-arg, and 2nd-arg opts.handler", async () => {
     const repo = createFixture({
@@ -431,5 +453,105 @@ describe("Fastify adapter", () => {
           e.to === "fn:apps/api/src/repo.ts#queryHealth",
       ),
     ).toBe(true);
+  });
+
+  it("resolves member-expression register() calls via namespace imports and export * as barrels", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        dependencies: { fastify: "^5.0.0", "fastify-plugin": "^5.0.0" },
+      }),
+      "src/http/plugins/ctx.ts": `
+        import fp from "fastify-plugin";
+        export const requestCtx = fp(async (instance) => {
+          instance.get("/ctx-ping", () => "pong");
+        });
+      `,
+      "src/http/plugins/index.ts": `
+        export * from "./ctx.js";
+      `,
+      "src/http/routes/cdn/index.ts": `
+        import type { FastifyInstance } from "fastify";
+        function purgeBucket() { return "purged"; }
+        export default async function cdnRoutes(fastify: FastifyInstance) {
+          fastify.delete("/:bucketName", purgeBucket);
+        }
+      `,
+      "src/http/routes/object/index.ts": `
+        import type { FastifyInstance } from "fastify";
+        function deleteObjects() { return "deleted"; }
+        export default async function objectRoutes(fastify: FastifyInstance) {
+          fastify.delete("/:bucketName", deleteObjects);
+        }
+      `,
+      "src/http/routes/index.ts": `
+        export { default as cdn } from "./cdn/index.js";
+        export { default as object } from "./object/index.js";
+      `,
+      "src/http/index.ts": `
+        export * as plugins from "./plugins/index.js";
+        export * as routes from "./routes/index.js";
+      `,
+      "src/app.ts": `
+        import fastify from "fastify";
+        import { plugins, routes } from "./http/index.js";
+        import * as directRoutes from "./http/routes/index.js";
+
+        const app = fastify();
+        app.register(plugins.requestCtx, { prefix: "ignored" });
+        app.register(routes.cdn, { prefix: "cdn" });
+        app.register(directRoutes.object, { prefix: "object" });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    expect(entryIds(graph)).toEqual([
+      "entry:http:DELETE /cdn/:bucketName",
+      "entry:http:DELETE /object/:bucketName",
+      "entry:http:GET /ctx-ping",
+    ]);
+    expect(
+      handlesTargetsFor(graph, "entry:http:DELETE /cdn/:bucketName"),
+    ).toEqual(["fn:src/http/routes/cdn/index.ts#purgeBucket"]);
+    expect(
+      handlesTargetsFor(graph, "entry:http:DELETE /object/:bucketName"),
+    ).toEqual(["fn:src/http/routes/object/index.ts#deleteObjects"]);
+    expect((graph.unresolved ?? []).filter((u) => u.kind === "route")).toEqual([]);
+    assertNoEntryCollisions(graph);
+  });
+
+  it("disambiguates colliding routes defined on separate Fastify server files", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/app.ts": `
+        import fastify from "fastify";
+        const app = fastify();
+        function publicStatus() { return "ok"; }
+        function uniqueRoute() { return "unique"; }
+        app.get("/status", publicStatus);
+        app.get("/unique", uniqueRoute);
+      `,
+      "src/admin-app.ts": `
+        import fastify from "fastify";
+        const app = fastify();
+        function adminStatus() { return "ok"; }
+        app.get("/status", adminStatus);
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+
+    expect(entryIds(graph)).toEqual([
+      "entry:http:GET /unique",
+      "entry:http:src/admin-app.ts:GET /status",
+      "entry:http:src/app.ts:GET /status",
+    ]);
+    expect(
+      handlesTargetsFor(graph, "entry:http:src/app.ts:GET /status"),
+    ).toEqual(["fn:src/app.ts#publicStatus"]);
+    expect(
+      handlesTargetsFor(graph, "entry:http:src/admin-app.ts:GET /status"),
+    ).toEqual(["fn:src/admin-app.ts#adminStatus"]);
+    assertNoEntryCollisions(graph);
   });
 });
