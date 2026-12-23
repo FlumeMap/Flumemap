@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_VERSION, parseGraph, safeParseGraph } from "@traceflow/core/schema";
+import { SCHEMA_VERSION, parseGraph, safeParseGraph } from "@flumemap/core/schema";
 
-describe("@traceflow/cli", () => {
-  it("validates a sample graph from @traceflow/core/schema", () => {
+describe("@flumemap/cli", () => {
+  it("validates a sample graph from @flumemap/core/schema", () => {
     const sampleGraph = {
       metadata: {
         schemaVersion: SCHEMA_VERSION,
@@ -21,7 +21,7 @@ describe("@traceflow/cli", () => {
           parentId: "module:src",
         },
         {
-          id: "entry:cli:traceflow",
+          id: "entry:cli:flumemap",
           kind: "entry_point",
           parentId: "file:src/cli.ts",
         },

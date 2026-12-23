@@ -20,7 +20,7 @@ importers:
 
   packages/cli:
     dependencies:
-      '@traceflow/core':
+      '@flumemap/core':
         specifier: workspace:*
         version: link:../core
 
@@ -44,7 +44,7 @@ importers:
 
   packages/ui:
     dependencies:
-      '@traceflow/core':
+      '@flumemap/core':
         specifier: workspace:*
         version: link:../core
       '@xyflow/react':

@@ -1,5 +1,5 @@
 import type { Edge } from "@xyflow/react";
-import type { EdgeFileMeta } from "./TraceFlowEdge.js";
+import type { EdgeFileMeta } from "./FlumeMapEdge.js";
 
 const DEFAULT_RADIUS_PX = 48;
 const DIRECT_HIT_MAX_PX = 4;

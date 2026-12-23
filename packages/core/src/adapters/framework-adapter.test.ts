@@ -12,7 +12,7 @@ import {
 const tempDirs: string[] = [];
 
 function createTempRepo(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-adapter-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-adapter-test-"));
   tempDirs.push(dir);
   for (const [relPath, content] of Object.entries(files)) {
     const fullPath = join(dir, relPath);

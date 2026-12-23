@@ -7,9 +7,9 @@ const fromRoot = (relPath: string) =>
 export default defineConfig({
   resolve: {
     alias: {
-      "@traceflow/core/schema": fromRoot("./packages/core/src/schema.ts"),
-      "@traceflow/core/graph-math": fromRoot("./packages/core/src/graph-math.ts"),
-      "@traceflow/core": fromRoot("./packages/core/src/index.ts"),
+      "@flumemap/core/schema": fromRoot("./packages/core/src/schema.ts"),
+      "@flumemap/core/graph-math": fromRoot("./packages/core/src/graph-math.ts"),
+      "@flumemap/core": fromRoot("./packages/core/src/index.ts"),
     },
   },
   test: {

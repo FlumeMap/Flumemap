@@ -22,9 +22,33 @@ export interface ImportResolutionSummary {
   totalImports: number;
   externalImports: number;
   unresolvableImports: number;
+  dynamicImports: number;
   internalTotal: number;
   internalPct: number;
   hasInternalWarning: boolean;
+}
+
+export interface InstallWarning {
+  message: string;
+  command: string;
+}
+
+/**
+ * Extracts a structured install prompt from `graph.metadata.warnings` when
+ * `node_modules` is missing, without changing the string-array schema.
+ */
+export function extractInstallWarning(
+  warnings: readonly string[] | undefined,
+): InstallWarning | null {
+  if (!warnings) return null;
+  for (const warning of warnings) {
+    if (!warning.includes("node_modules not found")) continue;
+    const match = warning.match(/"([^"]+\s+install)"/);
+    if (match?.[1]) {
+      return { message: warning, command: match[1] };
+    }
+  }
+  return null;
 }
 
 /**
@@ -38,10 +62,12 @@ export function computeImportResolutionSummary(
   const unresolved = dataset.graph.unresolved ?? [];
   let externalImports = 0;
   let unresolvableImports = 0;
+  let dynamicImports = 0;
   for (const ref of unresolved) {
     if (ref.kind !== "import") continue;
     if (ref.reason === "external") externalImports += 1;
     else if (ref.reason === "unresolvable") unresolvableImports += 1;
+    else if (ref.reason === "dynamic") dynamicImports += 1;
   }
   const internalTotal = Math.max(resolvedImports, totalImports - externalImports);
   const roundedPct = Math.round((resolvedImports / Math.max(1, internalTotal)) * 1000) / 10;
@@ -53,6 +79,7 @@ export function computeImportResolutionSummary(
     totalImports,
     externalImports,
     unresolvableImports,
+    dynamicImports,
     internalTotal,
     internalPct,
     hasInternalWarning,
@@ -87,6 +114,7 @@ export function HeaderBar({
 }: HeaderBarProps) {
   const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, zoomLodEnabled, minimapEnabled } = canvasSettings;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [resolutionHoverOpen, setResolutionHoverOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -114,10 +142,13 @@ export function HeaderBar({
     totalImports,
     externalImports,
     unresolvableImports,
+    dynamicImports,
     internalTotal,
     internalPct,
     hasInternalWarning,
   } = computeImportResolutionSummary(dataset);
+  const installWarning = extractInstallWarning(dataset.graph.metadata.warnings);
+  const unresolvedCount = Math.max(unresolvableImports, internalTotal - resolvedImports);
   const filesSkipped = dataset.graph.metadata.filesSkipped ?? [];
   const skippedFilesTitle =
     filesSkipped.length > 0
@@ -135,7 +166,7 @@ export function HeaderBar({
       {/* Left zone: repo identity */}
       <div className="flex h-full shrink-0 items-center gap-2 pr-3">
         <div className="flex items-center gap-2">
-          <img src="/final-symbol-dark.svg" alt="TraceFlow" className="h-8 w-8 shrink-0" />
+          <img src="/final-symbol-dark.svg" alt="FlumeMap" className="h-8 w-8 shrink-0" />
           <span className="font-sans text-[0.8125rem] font-medium text-zinc-100">{dataset.repoName}</span>
           <span className="inline-flex shrink-0 rounded border border-white/[0.08] bg-white/[0.02] px-1.5 py-0.5 font-mono text-[0.6875rem] text-zinc-400">
             {frameworkLabel}
@@ -210,34 +241,98 @@ export function HeaderBar({
         )}
 
         {(resolvedImports < totalImports || hasInternalWarning) && (
-          <button
-            type="button"
-            onClick={onOpenNavigatorInsights}
-            className={`hidden h-7 items-center gap-1.5 rounded border px-2 font-mono text-xs tabular-nums transition-colors duration-150 active:scale-[0.98] lg:inline-flex ${
-              hasInternalWarning
-                ? "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:border-amber-400/60 hover:bg-amber-500/15"
-                : "border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/[0.16] hover:text-zinc-100"
-            }`}
-            title={
-              hasInternalWarning
-                ? `Partial graph: ${resolvedImports}/${internalTotal} internal imports resolved (${internalPct}%)${unresolvableImports > 0 ? `, ${unresolvableImports} unresolvable` : ""}. Inspect unresolved refs.`
-                : `${resolvedImports}/${internalTotal} internal imports resolved (${internalPct}%)${externalImports > 0 ? ` · ${externalImports} external` : ""}. Inspect insights.`
-            }
+          <div
+            className="relative hidden lg:inline-flex"
+            onMouseEnter={() => setResolutionHoverOpen(true)}
+            onMouseLeave={() => setResolutionHoverOpen(false)}
+            onFocus={() => setResolutionHoverOpen(true)}
+            onBlur={() => setResolutionHoverOpen(false)}
           >
-            {hasInternalWarning ? (
-              <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
-            ) : (
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-            )}
-            <span>
-              {resolvedImports}/{internalTotal} internal ({internalPct}%)
-            </span>
-            {externalImports > 0 && (
-              <span className={hasInternalWarning ? "text-amber-300/75" : "text-zinc-500"}>
-                · {externalImports} ext
+            <button
+              type="button"
+              onClick={onOpenNavigatorInsights}
+              aria-describedby={resolutionHoverOpen ? "import-resolution-popover" : undefined}
+              className={`inline-flex h-7 items-center gap-1.5 rounded border px-2 font-mono text-xs tabular-nums transition-colors duration-150 active:scale-[0.98] ${
+                hasInternalWarning
+                  ? "border-amber-500/40 bg-amber-500/10 text-amber-200 hover:border-amber-400/60 hover:bg-amber-500/15"
+                  : "border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/[0.16] hover:text-zinc-100"
+              }`}
+            >
+              {hasInternalWarning ? (
+                <AlertTriangle className="h-3 w-3 shrink-0 text-amber-400" />
+              ) : (
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+              )}
+              <span>
+                {hasInternalWarning
+                  ? `${unresolvedCount} unresolved import${unresolvedCount === 1 ? "" : "s"}`
+                  : `${resolvedImports} imports mapped`}
               </span>
+            </button>
+
+            {resolutionHoverOpen && (
+              <div
+                id="import-resolution-popover"
+                role="tooltip"
+                className="absolute right-0 top-full z-50 mt-2 w-72 rounded-md border border-white/[0.1] bg-[#0b0d11] p-3 text-xs shadow-lg shadow-black/50"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[0.6875rem] font-medium uppercase tracking-wider text-zinc-400">
+                    Import Resolution
+                  </span>
+                  <span className="font-mono text-[0.6875rem] tabular-nums text-zinc-500">
+                    {internalPct}% internal
+                  </span>
+                </div>
+
+                <dl className="space-y-1.5 font-mono text-[0.6875rem]">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-zinc-400">Resolved</dt>
+                    <dd className="tabular-nums text-emerald-300">{resolvedImports}</dd>
+                  </div>
+                  {unresolvableImports > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-amber-200/90">
+                        Unresolvable
+                        {installWarning && (
+                          <span className="ml-1 font-sans text-amber-300/70">
+                            (missing deps?)
+                          </span>
+                        )}
+                      </dt>
+                      <dd className="tabular-nums text-amber-300">{unresolvableImports}</dd>
+                    </div>
+                  )}
+                  {dynamicImports > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-zinc-400">Dynamic imports</dt>
+                      <dd className="tabular-nums text-zinc-300">{dynamicImports}</dd>
+                    </div>
+                  )}
+                  {externalImports > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <dt className="text-zinc-500">External (skipped)</dt>
+                      <dd className="tabular-nums text-zinc-400">{externalImports}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                {installWarning && (
+                  <div className="mt-2.5 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 font-sans text-[0.6875rem] leading-snug text-amber-200">
+                    <code>node_modules</code> not found. Run{" "}
+                    <code className="font-mono font-medium text-amber-100">
+                      {installWarning.command}
+                    </code>{" "}
+                    and re-scan.
+                  </div>
+                )}
+
+                <div className="mt-2 border-t border-white/[0.08] pt-1.5 font-sans text-[0.6875rem] text-zinc-500">
+                  Click to inspect in Insights
+                </div>
+              </div>
             )}
-          </button>
+          </div>
         )}
 
         <div ref={settingsRef} className="relative">

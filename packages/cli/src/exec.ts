@@ -12,8 +12,8 @@ import {
   type Graph,
   type HubsResult,
   type Node,
-} from "@traceflow/core";
-import { loadOrParseGraph, TRACEFLOW_DTS } from "./parse.js";
+} from "@flumemap/core";
+import { loadOrParseGraph, FLUMEMAP_DTS } from "./parse.js";
 
 export interface RunExecOptions {
   cwd: string;
@@ -60,7 +60,7 @@ function typecheckAndTranspile(
     },
   });
   project.createSourceFile("sandbox.d.ts", SANDBOX_CONSOLE_DTS);
-  project.createSourceFile("traceflow.d.ts", dtsContent);
+  project.createSourceFile("flumemap.d.ts", dtsContent);
   const queryFile = project.createSourceFile("query.ts", code);
 
   const diagnostics = project.getPreEmitDiagnostics();
@@ -317,7 +317,7 @@ function formatTruncatedOutput(
   return { output: joined, truncated: false };
 }
 
-/** Auto-parse if needed, type-check against `.traceflow/traceflow.d.ts`, transpile, and execute in a read-only `node:vm` sandbox. */
+/** Auto-parse if needed, type-check against `.flumemap/flumemap.d.ts`, transpile, and execute in a read-only `node:vm` sandbox. */
 export async function runExec(options: RunExecOptions): Promise<RunExecResult> {
   const timeoutMs = options.timeoutMs ?? 2000;
   const maxOutput = options.maxOutput ?? 4000;
@@ -325,7 +325,7 @@ export async function runExec(options: RunExecOptions): Promise<RunExecResult> {
 
   const { graph } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
 
-  const { jsCode, hasTrailingExpr } = typecheckAndTranspile(options.code, TRACEFLOW_DTS);
+  const { jsCode, hasTrailingExpr } = typecheckAndTranspile(options.code, FLUMEMAP_DTS);
 
   const outputItems: string[] = [];
   const sandbox = Object.assign(Object.create(null) as Record<string, unknown>, {
@@ -340,7 +340,7 @@ export async function runExec(options: RunExecOptions): Promise<RunExecResult> {
   const context = vm.createContext(sandbox, {
     codeGeneration: { strings: false, wasm: false },
   });
-  const script = new vm.Script(jsCode, { filename: "traceflow-exec.js" });
+  const script = new vm.Script(jsCode, { filename: "flumemap-exec.js" });
   const evalResult: unknown = script.runInContext(context, { timeout: timeoutMs });
   if (hasTrailingExpr && evalResult !== undefined) {
     outputItems.push(format(evalResult));

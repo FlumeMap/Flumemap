@@ -73,7 +73,7 @@ function createValidGraph(): Graph {
   };
 }
 
-describe("@traceflow/core/schema", () => {
+describe("@flumemap/core/schema", () => {
   it("exports built-in file role constants", () => {
     expect(BUILT_IN_FILE_ROLES).toEqual([
       "page_route",

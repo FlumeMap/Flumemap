@@ -72,7 +72,7 @@ function writeUrlState(next: {
 }
 
 /**
- * TraceFlow Phase 2 workspace (Architecture Map + Entry Points/Issues + Flow Canvas),
+ * FlumeMap Phase 2 workspace (Architecture Map + Entry Points/Issues + Flow Canvas),
  * wired to live `/api/overview`, `/api/entries`, and lazy `/api/flow?entry=...`.
  */
 export function App() {
@@ -233,7 +233,7 @@ export function App() {
   }, []);
 
   const handleSelectModule = useCallback(
-    (moduleId: string) => {
+    (moduleId: string, opts?: { preserveHistory?: boolean }) => {
       const mod = dataset?.modules.find((m) => m.node.id === moduleId);
       setActiveModuleId(moduleId);
       setActiveEntryPointId(null);
@@ -241,8 +241,10 @@ export function App() {
       setHighlightedNodeId(null);
       setHighlightedFileId(null);
       setActiveIssueId(null);
-      setInspectorHistory([]);
-      setSelectedNodeId(moduleId);
+      if (!opts?.preserveHistory) {
+        setInspectorHistory([]);
+        setSelectedNodeId(moduleId);
+      }
       writeUrlState({ moduleId, entryId: null, depthCap });
     },
     [dataset, depthCap],
@@ -304,7 +306,7 @@ export function App() {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-[#090B0F] p-6 text-zinc-100">
         <div className="max-w-md rounded-md border border-rose-500/40 bg-rose-500/10 p-4 font-mono text-xs text-rose-200">
-          <div className="mb-1 font-semibold text-rose-100">TraceFlow failed to load</div>
+          <div className="mb-1 font-semibold text-rose-100">FlumeMap failed to load</div>
           <div>{loadError}</div>
         </div>
       </div>

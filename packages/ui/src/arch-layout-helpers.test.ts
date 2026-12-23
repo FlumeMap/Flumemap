@@ -11,7 +11,7 @@ import {
   computeArchFocusContext,
   styleEdgesForFocus,
 } from "./graph-highlight.js";
-import type { TraceFlowEdgeVisualState } from "./edges/index.js";
+import type { FlumeMapEdgeVisualState } from "./edges/index.js";
 import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 
 function makeEdge(
@@ -234,7 +234,7 @@ describe("styleEdgesForFocus animation cap", () => {
 
     expect(styled).toHaveLength(MAX_ANIMATED_EDGES);
     for (const edge of styled) {
-      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      const visual = (edge.data as { visual?: FlumeMapEdgeVisualState } | undefined)?.visual;
       expect(edge.animated).toBe(true);
       expect(edge.className).toBe("tf-edge-animated");
       expect(visual?.isActive).toBe(true);
@@ -269,7 +269,7 @@ describe("styleEdgesForFocus animation cap", () => {
     });
 
     for (const edge of styled) {
-      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      const visual = (edge.data as { visual?: FlumeMapEdgeVisualState } | undefined)?.visual;
       const shouldAnimate = edge.id === "e-2" || edge.id === "e-7";
       expect(visual?.isActive).toBe(true);
       expect(edge.animated).toBe(shouldAnimate);
@@ -305,7 +305,7 @@ describe("styleEdgesForFocus animation cap", () => {
       edgeAnimationMode: "auto",
     });
     for (const edge of autoStyled) {
-      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      const visual = (edge.data as { visual?: FlumeMapEdgeVisualState } | undefined)?.visual;
       expect(edge.animated).toBe(edge.id === "e-1");
       expect(visual?.isAnimated).toBe(edge.id === "e-1");
     }
@@ -322,7 +322,7 @@ describe("styleEdgesForFocus animation cap", () => {
       edgeAnimationMode: "always",
     });
     for (const edge of alwaysStyled) {
-      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      const visual = (edge.data as { visual?: FlumeMapEdgeVisualState } | undefined)?.visual;
       expect(visual?.isActive).toBe(true);
       expect(edge.animated).toBe(true);
       expect(edge.className).toBe("tf-edge-animated");
@@ -345,7 +345,7 @@ describe("styleEdgesForFocus animation cap", () => {
       edgeAnimationMode: "off",
     });
     for (const edge of offStyled) {
-      const visual = (edge.data as { visual?: TraceFlowEdgeVisualState } | undefined)?.visual;
+      const visual = (edge.data as { visual?: FlumeMapEdgeVisualState } | undefined)?.visual;
       expect(visual?.isActive).toBe(true);
       expect(edge.animated).toBe(false);
       expect(edge.className).toBeUndefined();
@@ -510,7 +510,7 @@ describe("overflow edge bundling in styleEdgesForFocus", () => {
     const bundled = styled[0]!;
     const data = bundled.data as ArchEdgeData & {
       label?: string;
-      visual?: TraceFlowEdgeVisualState;
+      visual?: FlumeMapEdgeVisualState;
     };
     expect(data.label).toBe(String(count));
     expect(data.visual?.isCycle).toBe(true);
@@ -534,7 +534,7 @@ describe("overflow edge bundling in styleEdgesForFocus", () => {
       activeRoleFilter: null,
     });
     const hoveredVisual = (
-      hoveredStyled[0]?.data as { visual?: TraceFlowEdgeVisualState } | undefined
+      hoveredStyled[0]?.data as { visual?: FlumeMapEdgeVisualState } | undefined
     )?.visual;
     expect(hoveredVisual?.isHovered).toBe(true);
     expect(hoveredVisual?.isActive).toBe(true);

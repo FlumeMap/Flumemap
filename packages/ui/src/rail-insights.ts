@@ -1,4 +1,4 @@
-import type { FileNode, FunctionNode } from "@traceflow/core/schema";
+import type { FileNode, FunctionNode } from "@flumemap/core/schema";
 import { findFileCycles, getFileIdForNode, projectFileEdges } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 
@@ -64,7 +64,7 @@ export function isExcludedFromZeroImport(
 }
 
 /**
- * Computes graph-derived insight signals and merges TraceFlow's own static-analysis
+ * Computes graph-derived insight signals and merges FlumeMap's own static-analysis
  * `dataset.issues` signals (`dynamic`, `unresolvable`, `external`, and `cycle`):
  * 1. Import cycles
  * 2. Zero-import files (excluding framework entry points and test files)
@@ -236,7 +236,7 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
       metric: `${loc}L`,
     }));
 
-  // 5. TraceFlow static-analysis signals separated into 3 tiers and grouped per file;
+  // 5. FlumeMap static-analysis signals separated into 3 tiers and grouped per file;
   // external boundaries are excluded from the warning/insight totalCount.
   type GroupedBucket = Map<string, { fileId: string; nodeId: string; count: number }>;
   const buckets: Record<"unresolvable" | "dynamic" | "external", GroupedBucket> = {

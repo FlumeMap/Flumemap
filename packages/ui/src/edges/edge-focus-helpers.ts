@@ -1,6 +1,6 @@
 import type { Edge as RFEdge } from "@xyflow/react";
 import { computeBidirectionalOffsets } from "./bidirectional-offset.js";
-import type { TraceFlowEdgeData } from "./TraceFlowEdge.js";
+import type { FlumeMapEdgeData } from "./FlumeMapEdge.js";
 
 export interface EdgeContextMenuState {
   position: { x: number; y: number };
@@ -18,7 +18,7 @@ export function applyBidirectionalOffsets(
   if (!enabled) {
     let changed = false;
     const next = edges.map((edge) => {
-      const data = edge.data as TraceFlowEdgeData | undefined;
+      const data = edge.data as FlumeMapEdgeData | undefined;
       if (!data || data.offset === undefined || data.offset === 0) {
         return edge;
       }
@@ -37,7 +37,7 @@ export function applyBidirectionalOffsets(
   const offsets = computeBidirectionalOffsets(edges);
   return edges.map((edge) => {
     const nextOffset = offsets.get(edge.id) ?? 0;
-    const data = (edge.data as TraceFlowEdgeData | undefined) ?? {};
+    const data = (edge.data as FlumeMapEdgeData | undefined) ?? {};
     if (data.offset === nextOffset) {
       return edge;
     }
@@ -78,7 +78,7 @@ export function resolveEdgeFocusContext(
 
   if (focusedEdgeId) {
     const activeEdge = edges.find((e) => e.id === focusedEdgeId);
-    const activeEdgeData = activeEdge?.data as TraceFlowEdgeData | undefined;
+    const activeEdgeData = activeEdge?.data as FlumeMapEdgeData | undefined;
     return {
       edgeEndpoints: activeEdge ? new Set([activeEdge.source, activeEdge.target]) : null,
       highlightFileIds: activeEdgeData

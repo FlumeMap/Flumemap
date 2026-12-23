@@ -4,7 +4,7 @@ import type {
   FileNode,
   FunctionNode,
   Graph,
-} from "@traceflow/core/schema";
+} from "@flumemap/core/schema";
 import { buildDatasetFromGraph, buildPrototypeDataset } from "./mock-data.js";
 import type { FunctionMeta, PrototypeDataset } from "../types.js";
 

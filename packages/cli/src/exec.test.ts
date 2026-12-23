@@ -10,7 +10,7 @@ import { runExec } from "./exec.js";
 const tempDirs: string[] = [];
 
 function createFixtureRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-cli-exec-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-cli-exec-"));
   tempDirs.push(dir);
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe("runExec", () => {
-  it("auto-parses when .traceflow/graph.json is missing and runs -e TypeScript", async () => {
+  it("auto-parses when .flumemap/graph.json is missing and runs -e TypeScript", async () => {
     const cwd = createFixtureRepo();
     const result = await runExec({
       cwd,
@@ -56,8 +56,8 @@ describe("runExec", () => {
 console.log(fns.map((f) => f.id).join(","));`,
     });
 
-    expect(existsSync(join(cwd, ".traceflow", "graph.json"))).toBe(true);
-    expect(existsSync(join(cwd, ".traceflow", "traceflow.d.ts"))).toBe(true);
+    expect(existsSync(join(cwd, ".flumemap", "graph.json"))).toBe(true);
+    expect(existsSync(join(cwd, ".flumemap", "flumemap.d.ts"))).toBe(true);
     expect(result.output).toBe("fn:src/math.ts#add");
   });
 
@@ -242,7 +242,7 @@ console.log("block-2-a\\n" + "x".repeat(120));`,
     // Verify real CLI binary with -e, stdin, type error, and timeout
     const binPath = resolve(process.cwd(), "packages", "cli", "dist", "bin.js");
     if (!existsSync(binPath)) {
-      execFileSync("pnpm", ["--filter", "@traceflow/cli", "build"], { stdio: "pipe" });
+      execFileSync("pnpm", ["--filter", "@flumemap/cli", "build"], { stdio: "pipe" });
     }
 
     const okRes = spawnSync(process.execPath, [binPath, "exec", "-e", `console.log("ok");`], {
@@ -318,13 +318,13 @@ console.log("block-2-a\\n" + "x".repeat(120));`,
     expect(res.output).toContain("pass --full");
   });
 
-  it("prefers bundled TRACEFLOW_DTS (including GraphNode.hash) over stale .traceflow/traceflow.d.ts", async () => {
+  it("prefers bundled FLUMEMAP_DTS (including GraphNode.hash) over stale .flumemap/flumemap.d.ts", async () => {
     const cwd = createFixtureRepo();
     await runExec({ cwd, code: `g.entries()` });
 
-    // Overwrite on-disk traceflow.d.ts with a stale/incomplete declaration.
+    // Overwrite on-disk flumemap.d.ts with a stale/incomplete declaration.
     writeFileSync(
-      join(cwd, ".traceflow", "traceflow.d.ts"),
+      join(cwd, ".flumemap", "flumemap.d.ts"),
       `interface GraphNode { id: string; }\ndeclare const g: { find(p: string): GraphNode[] };\n`,
       "utf8",
     );

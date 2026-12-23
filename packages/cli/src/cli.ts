@@ -1,4 +1,4 @@
-import { buildGraph } from "@traceflow/core";
+import { buildGraph } from "@flumemap/core";
 import { runExec } from "./exec.js";
 import { parseRepo } from "./parse.js";
 import { startServer, type RunningServer } from "./server.js";
@@ -58,7 +58,7 @@ function readFlagValue(
   return { value: next, nextIndex: index + 1 };
 }
 
-/** Parse CLI arguments for `traceflow [parse|serve|exec|help] ...`. */
+/** Parse CLI arguments for `flumemap [parse|serve|exec|help] ...`. */
 export function parseCliArgs(argv: readonly string[]): CliArgs {
   let command: CliCommand | undefined;
   let port = 4310;
@@ -126,25 +126,25 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     };
   }
   if (dryRun && resolvedCommand !== "parse") {
-    throw new Error("--dry-run is only valid with `traceflow parse`");
+    throw new Error("--dry-run is only valid with `flumemap parse`");
   }
   if (hasPort && resolvedCommand !== "serve") {
-    throw new Error("--port is only valid with `traceflow serve`");
+    throw new Error("--port is only valid with `flumemap serve`");
   }
   if (hasNoOpen && resolvedCommand !== "serve") {
-    throw new Error("--no-open is only valid with `traceflow serve`");
+    throw new Error("--no-open is only valid with `flumemap serve`");
   }
   if (code !== undefined && resolvedCommand !== "exec") {
-    throw new Error("-e is only valid with `traceflow exec`");
+    throw new Error("-e is only valid with `flumemap exec`");
   }
   if (hasTimeout && resolvedCommand !== "exec") {
-    throw new Error("--timeout is only valid with `traceflow exec`");
+    throw new Error("--timeout is only valid with `flumemap exec`");
   }
   if (hasMaxOutput && resolvedCommand !== "exec") {
-    throw new Error("--max-output is only valid with `traceflow exec`");
+    throw new Error("--max-output is only valid with `flumemap exec`");
   }
   if (full && resolvedCommand !== "exec") {
-    throw new Error("--full is only valid with `traceflow exec`");
+    throw new Error("--full is only valid with `flumemap exec`");
   }
   if (resolvedCommand === "parse") {
     return {
@@ -184,7 +184,7 @@ function formatHelp(useColor: boolean): string {
 
   const logo = [
     `    ╭─────╮`,
-    `${rose("●──")} │ ${emerald("01")}  │${emerald("──▶")}  ${bold("TraceFlow")}`,
+    `${rose("●──")} │ ${emerald("01")}  │${emerald("──▶")}  ${bold("FlumeMap")}`,
     `    │ ${rose("10")}  │     ${dim("Local-first codebase flow explorer")}`,
     `    ╰───╲─╯`,
   ].join("\n");
@@ -192,21 +192,21 @@ function formatHelp(useColor: boolean): string {
   return `${logo}
 
 Usage:
-  traceflow [command] [options]
+  flumemap [command] [options]
 
 Commands:
   serve              Start the local UI server and open the browser (default)
-  parse              Parse the repo and write .traceflow/graph.json + traceflow.d.ts
+  parse              Parse the repo and write .flumemap/graph.json + flumemap.d.ts
   exec               Run a TypeScript query against the graph (\`g\`) in a sandbox
   help               Show this help message
 
 Options (serve):
   --port <n>         Port to listen on (default: 4310, 0 for random)
   --no-open          Do not open the browser automatically
-  --refresh          Re-parse the repo instead of reusing .traceflow/graph.json
+  --refresh          Re-parse the repo instead of reusing .flumemap/graph.json
 
 Options (parse):
-  --dry-run          Parse in memory and report timing without writing .traceflow/
+  --dry-run          Parse in memory and report timing without writing .flumemap/
 
 Options (exec):
   -e <code>          Inline TypeScript to execute (otherwise reads from stdin)
@@ -219,11 +219,11 @@ General:
   -h, --help         Show this help message
 
 Examples:
-  traceflow
-  traceflow serve --port 4310 --no-open
-  traceflow parse --dry-run
-  traceflow exec -e "g.entries()"
-  echo "g.hubs()" | traceflow exec --full`;
+  flumemap
+  flumemap serve --port 4310 --no-open
+  flumemap parse --dry-run
+  flumemap exec -e "g.entries()"
+  echo "g.hubs()" | flumemap exec --full`;
 }
 
 async function readStreamUtf8(stream: NodeJS.ReadableStream): Promise<string> {
@@ -239,7 +239,7 @@ function formatDuration(ms: number): string {
   return rounded < 1000 ? `${rounded}ms` : `${(rounded / 1000).toFixed(2)}s`;
 }
 
-/** Execute a TraceFlow CLI command (`parse`, `serve`, `exec`, or `help`). */
+/** Execute a FlumeMap CLI command (`parse`, `serve`, `exec`, or `help`). */
 export async function runCli(
   argv: readonly string[],
   options: RunCliOptions = {},
@@ -259,6 +259,9 @@ export async function runCli(
     const startMs = performance.now();
     if (args.dryRun) {
       const graph = await buildGraph(cwd, { useCache: false });
+      for (const warning of graph.metadata.warnings ?? []) {
+        console.warn(warning);
+      }
       const elapsed = formatDuration(performance.now() - startMs);
       const { filesFound, filesParsed } = graph.metadata;
       log(
@@ -270,7 +273,7 @@ export async function runCli(
     const elapsed = formatDuration(performance.now() - startMs);
     const { filesFound, filesParsed } = result.graph.metadata;
     log(
-      `Parsed ${filesParsed ?? 0}/${filesFound ?? 0} files in ${elapsed} -> .traceflow/graph.json & .traceflow/traceflow.d.ts`,
+      `Parsed ${filesParsed ?? 0}/${filesFound ?? 0} files in ${elapsed} -> .flumemap/graph.json & .flumemap/flumemap.d.ts`,
     );
     return { command: "parse" };
   }
@@ -306,6 +309,6 @@ export async function runCli(
     open: args.open,
     refresh: args.refresh,
   });
-  log(`TraceFlow UI listening on ${server.url} (port ${server.port})`);
+  log(`FlumeMap UI listening on ${server.url} (port ${server.port})`);
   return { command: "serve", server };
 }

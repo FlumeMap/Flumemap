@@ -1,4 +1,4 @@
-// Browser-safe contract imported by @traceflow/ui; keep free of node:* imports.
+// Browser-safe contract imported by @flumemap/ui; keep free of node:* imports.
 import { z } from "zod";
 
 export const SCHEMA_VERSION = 1 as const;
@@ -98,6 +98,7 @@ export const GraphMetadataSchema = z.object({
   filesFound: z.number().int().nonnegative().optional(),
   filesParsed: z.number().int().nonnegative().optional(),
   filesSkipped: z.array(SkippedFileSchema).optional(),
+  warnings: z.array(z.string().min(1)).optional(),
 });
 
 export type GraphMetadata = z.infer<typeof GraphMetadataSchema>;
@@ -205,19 +206,19 @@ export const GraphSchema = z.object({
 
 export type Graph = z.infer<typeof GraphSchema>;
 
-/** Parse and validate an unknown value as a v1 TraceFlow graph, throwing on error. */
+/** Parse and validate an unknown value as a v1 FlumeMap graph, throwing on error. */
 export function parseGraph(input: unknown): Graph {
   return GraphSchema.parse(input);
 }
 
-/** Validate an unknown value as a v1 TraceFlow graph without throwing. */
+/** Validate an unknown value as a v1 FlumeMap graph without throwing. */
 export function safeParseGraph(input: unknown) {
   return GraphSchema.safeParse(input);
 }
 
 export const DEFAULT_MAX_ITEMS_PER_FILE = 25 as const;
 
-/** Resolve the collision-free `.traceflow/maps/<rel-module-path>.md` path for a Module. */
+/** Resolve the collision-free `.flumemap/maps/<rel-module-path>.md` path for a Module. */
 export function getModuleMapRelPath(modulePath: string): string {
   const normalized =
     modulePath.length > 1 && modulePath.endsWith("/")
@@ -299,10 +300,10 @@ function formatTruncationFallback(
   total: number,
   noun: string,
 ): string {
-  return `> Showing ${shown} of ${total} ${noun}. Run \`npx traceflow exec\` to query the full graph.`;
+  return `> Showing ${shown} of ${total} ${noun}. Run \`npx flumemap exec\` to query the full graph.`;
 }
 
-/** Render the root `.traceflow/MAP.md` Module-grouped table of contents. */
+/** Render the root `.flumemap/MAP.md` Module-grouped table of contents. */
 export function renderRootMap(
   map: RootMap,
   options?: MapRenderOptions,
@@ -315,7 +316,7 @@ export function renderRootMap(
   );
   const visible = sorted.slice(0, maxItemsPerFile);
 
-  const lines: string[] = ["# TraceFlow Map"];
+  const lines: string[] = ["# FlumeMap Map"];
   if (parsedMap.frameworks && parsedMap.frameworks.length > 0) {
     const sortedFrameworks = [...new Set(parsedMap.frameworks)].sort(compareAscii);
     lines.push(`Frameworks: ${sortedFrameworks.join(", ")}`);
@@ -346,7 +347,7 @@ export function renderRootMap(
   return `${lines.join("\n")}\n`;
 }
 
-/** Render a per-Module `.traceflow/maps/<rel-module-path>.md` detail file. */
+/** Render a per-Module `.flumemap/maps/<rel-module-path>.md` detail file. */
 export function renderModuleMap(
   map: ModuleMap,
   options?: MapRenderOptions,

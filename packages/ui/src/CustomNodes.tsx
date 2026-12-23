@@ -8,7 +8,7 @@ import {
   FileCode2,
   GitFork,
 } from "lucide-react";
-import type { EntryPointNode, FileNode, FunctionNode } from "@traceflow/core/schema";
+import type { EntryPointNode, FileNode, FunctionNode } from "@flumemap/core/schema";
 import { roleBadgeClass } from "./rail-taxonomy.js";
 import type { FunctionMeta, ViewMode } from "./types.js";
 

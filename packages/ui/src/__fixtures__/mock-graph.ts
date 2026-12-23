@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type Graph } from "@traceflow/core/schema";
+import { SCHEMA_VERSION, type Graph } from "@flumemap/core/schema";
 
 export const mockGraph: Graph = {
   metadata: {

@@ -1,6 +1,6 @@
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { Edge as RFEdge, Node as RFNode } from "@xyflow/react";
-import type { Edge, FileNode, FunctionNode } from "@traceflow/core/schema";
+import type { Edge, FileNode, FunctionNode } from "@flumemap/core/schema";
 import {
   buildArchitectureEdges,
   computeFileInOut,

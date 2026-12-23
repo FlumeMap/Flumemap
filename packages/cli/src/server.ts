@@ -15,7 +15,7 @@ import {
   type Graph,
   type NodeId,
   type OverviewResponse,
-} from "@traceflow/core";
+} from "@flumemap/core";
 import { loadOrParseGraph } from "./parse.js";
 
 export interface StartServerOptions {
@@ -245,7 +245,7 @@ function serveStatic(res: ServerResponse, uiDistDir: string, pathname: string): 
   const indexPath = join(uiDistDir, "index.html");
   if (!existsSync(indexPath)) {
     res.writeHead(503, { "content-type": "text/plain; charset=utf-8" });
-    res.end("TraceFlow UI bundle not found. Run `pnpm --filter @traceflow/ui build:app` first.");
+    res.end("FlumeMap UI bundle not found. Run `pnpm --filter @flumemap/ui build:app` first.");
     return;
   }
 
@@ -388,7 +388,7 @@ function openBrowser(url: string): void {
   }
 }
 
-/** Load or parse `.traceflow/graph.json`, bind the HTTP server, and serve the UI + lazy `/api/*` endpoints. */
+/** Load or parse `.flumemap/graph.json`, bind the HTTP server, and serve the UI + lazy `/api/*` endpoints. */
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
   const { graph } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
   const uiDistDir = options.uiDistDir ?? defaultUiDistDir();

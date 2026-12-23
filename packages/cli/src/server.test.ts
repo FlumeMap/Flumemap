@@ -10,7 +10,7 @@ const tempDirs: string[] = [];
 const runningServers: RunningServer[] = [];
 
 function createExpressFixture(): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-cli-server-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-cli-server-"));
   tempDirs.push(dir);
   mkdirSync(join(dir, "src", "routes"), { recursive: true });
   mkdirSync(join(dir, "src", "lib"), { recursive: true });
@@ -59,8 +59,8 @@ describe("startServer", () => {
     runningServers.push(server);
 
     expect(server.port).toBeGreaterThan(0);
-    expect(existsSync(join(repoDir, ".traceflow", "graph.json"))).toBe(true);
-    expect(existsSync(join(repoDir, ".traceflow", "traceflow.d.ts"))).toBe(true);
+    expect(existsSync(join(repoDir, ".flumemap", "graph.json"))).toBe(true);
+    expect(existsSync(join(repoDir, ".flumemap", "flumemap.d.ts"))).toBe(true);
 
     const uiRes = await fetch(`${server.url}/`);
     expect(uiRes.status).toBe(200);
@@ -158,12 +158,12 @@ describe("startServer", () => {
     expect(entries1).toBe(entries2);
   });
 
-  it("reuses existing .traceflow/graph.json unless refresh is true", async () => {
+  it("reuses existing .flumemap/graph.json unless refresh is true", async () => {
     const repoDir = createExpressFixture();
     const first = await startServer({ cwd: repoDir, port: 0, open: false });
     await first.close();
 
-    const graphPath = join(repoDir, ".traceflow", "graph.json");
+    const graphPath = join(repoDir, ".flumemap", "graph.json");
     const before = readFileSync(graphPath, "utf8");
 
     const second = await startServer({ cwd: repoDir, port: 0, open: false });

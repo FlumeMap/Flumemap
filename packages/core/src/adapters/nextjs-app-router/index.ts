@@ -33,7 +33,24 @@ const TEMPLATE_FILE_RE = /^template\.(tsx?|jsx?|mjs|mts)$/;
 const LOADING_FILE_RE = /^loading\.(tsx?|jsx?|mjs|mts)$/;
 const ERROR_FILE_RE = /^(global-)?error\.(tsx?|jsx?|mjs|mts)$/;
 const NOT_FOUND_FILE_RE = /^not-found\.(tsx?|jsx?|mjs|mts)$/;
-const MIDDLEWARE_FILE_RE = /(?:^|\/)(?:src\/)?(?:middleware|proxy)\.(tsx?|jsx?|mjs|mts)$/;
+const MIDDLEWARE_FILE_RE = /^(?:src\/)?(?:middleware|proxy)\.(tsx?|jsx?|mjs|mts)$/;
+const PROXY_FILE_RE = /(?:^|\/)proxy\.(tsx?|jsx?|mjs|mts)$/;
+const MIDDLEWARE_EXPORT_CANDIDATES = ["default", "middleware", "proxy"] as const;
+
+function isWorkspaceMiddlewareFile(
+  relPath: string,
+  workspaceDir?: string,
+): boolean {
+  const wsRelative = workspaceDir
+    ? relPath.startsWith(`${workspaceDir}/`)
+      ? relPath.slice(workspaceDir.length + 1)
+      : null
+    : relPath;
+  if (wsRelative === null) {
+    return false;
+  }
+  return MIDDLEWARE_FILE_RE.test(wsRelative);
+}
 
 const HTTP_METHODS = new Set([
   "GET",
@@ -249,16 +266,99 @@ function emitRouteEntryPoints(
   }
 }
 
+function emitMiddlewareEntryPoint(
+  record: LinkableFileRecord,
+  allFileRecords: ReadonlyMap<string, LinkableFileRecord>,
+  entryPointNodes: Map<string, EntryPointNode>,
+  addEdge: (edge: Edge) => void,
+  unresolved: UnresolvedReference[],
+): void {
+  const entryPointId: `entry:${string}` = `entry:middleware:${record.relPath}`;
+  if (!entryPointNodes.has(entryPointId)) {
+    entryPointNodes.set(entryPointId, {
+      id: entryPointId,
+      kind: "entry_point",
+      parentId: record.fileId,
+      label: `MIDDLEWARE ${record.relPath}`,
+    });
+  }
+
+  let firstDeclared: (typeof MIDDLEWARE_EXPORT_CANDIDATES)[number] | undefined;
+  let firstDeclaredIsExternal = false;
+
+  for (const exportName of MIDDLEWARE_EXPORT_CANDIDATES) {
+    const isDeclared =
+      record.exportToLocal.has(exportName) ||
+      (record.fragment.reexports?.some((r) => r.exportedName === exportName) ?? false);
+    const resolved = resolveExportToFunctionId(allFileRecords, record, exportName);
+    if (resolved.fnId) {
+      addEdge({
+        kind: "handles",
+        from: entryPointId,
+        to: resolved.fnId,
+        order: 0,
+      });
+      return;
+    }
+    const localName = record.exportToLocal.get(exportName) ?? exportName;
+    const callInit = record.fragment.callInits?.[localName];
+    if (callInit) {
+      const resolvedFromCall = resolveHandlerRef(allFileRecords, record, callInit);
+      let order = 0;
+      for (const item of resolvedFromCall) {
+        if (item.fnId) {
+          addEdge({
+            kind: "handles",
+            from: entryPointId,
+            to: item.fnId,
+            order: order++,
+          });
+        }
+      }
+      if (order > 0) {
+        return;
+      }
+    }
+    if (isDeclared && firstDeclared === undefined) {
+      firstDeclared = exportName;
+      firstDeclaredIsExternal = resolved.isExternal;
+    }
+  }
+
+  const codeSnippet =
+    firstDeclared === "default"
+      ? "export default"
+      : (firstDeclared ?? (PROXY_FILE_RE.test(record.relPath) ? "proxy" : "middleware"));
+  unresolved.push({
+    kind: "route",
+    from: record.fileId,
+    codeSnippet,
+    reason: firstDeclaredIsExternal ? "external" : "unresolvable",
+  });
+}
+
 function emitNextjsEntryPoints(
   fileRecords: ReadonlyMap<string, LinkableFileRecord>,
   allFileRecords: ReadonlyMap<string, LinkableFileRecord>,
   entryPointNodes: Map<string, EntryPointNode>,
   addEdge: (edge: Edge) => void,
   unresolved: UnresolvedReference[],
+  workspaceDir?: string,
 ): void {
   for (const record of fileRecords.values()) {
     // Emit Server Actions for all files, including `lib/` and `_`-prefixed private folders.
     emitServerActionEntryPoints(record, allFileRecords, entryPointNodes, addEdge);
+
+    if (isWorkspaceMiddlewareFile(record.relPath, workspaceDir)) {
+      emitMiddlewareEntryPoint(
+        record,
+        allFileRecords,
+        entryPointNodes,
+        addEdge,
+        unresolved,
+      );
+      continue;
+    }
 
     const parsed = parseAppRouterPath(record.relPath);
     if (!parsed || parsed.isPrivate) {
@@ -287,11 +387,11 @@ function emitNextjsEntryPoints(
 }
 
 function classifyNextjsFileRole(file: FileRoleContext): string | undefined {
-  const { relPath, fragment } = file;
+  const { relPath, fragment, workspaceDir } = file;
   if (hasFileLevelUseServer(fragment)) {
     return "server_action";
   }
-  if (MIDDLEWARE_FILE_RE.test(relPath)) {
+  if (isWorkspaceMiddlewareFile(relPath, workspaceDir)) {
     return "middleware";
   }
   const parsed = parseAppRouterPath(relPath);
@@ -363,6 +463,7 @@ export const nextjsAppRouterAdapter: FrameworkAdapter = {
       ctx.entryPointNodes,
       ctx.addEdge,
       ctx.unresolved,
+      ctx.workspaceDir,
     );
   },
 };

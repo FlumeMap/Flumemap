@@ -7,7 +7,7 @@ import { buildGraph } from "./index.js";
 const tempDirs: string[] = [];
 
 function createTempRepo(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-express-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-express-test-"));
   tempDirs.push(dir);
   for (const [relPath, content] of Object.entries(files)) {
     const fullPath = join(dir, relPath);

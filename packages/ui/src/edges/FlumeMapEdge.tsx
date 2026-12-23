@@ -6,7 +6,7 @@ import {
 } from "@xyflow/react";
 import { getOffsetBezierPath } from "./bidirectional-offset.js";
 
-export interface TraceFlowEdgeVisualState {
+export interface FlumeMapEdgeVisualState {
   isInbound: boolean;
   isOutbound: boolean;
   isCycle: boolean;
@@ -26,11 +26,11 @@ export interface EdgeFileMeta {
   targetFiles?: string[];
 }
 
-export interface TraceFlowEdgeData extends EdgeFileMeta {
+export interface FlumeMapEdgeData extends EdgeFileMeta {
   label?: string;
   isFlowEdge?: boolean;
   offset?: number;
-  visual?: TraceFlowEdgeVisualState;
+  visual?: FlumeMapEdgeVisualState;
 }
 
 const ARROW_STYLES = {
@@ -46,7 +46,7 @@ const ARROW_MARKERS = Object.values(ARROW_STYLES).flatMap(({ color, id }) => [
 ]);
 
 /** Shared SVG arrow markers rendered once per canvas instead of inside every edge. */
-export function TraceFlowEdgeMarkerDefs() {
+export function FlumeMapEdgeMarkerDefs() {
   return (
     <svg
       width="0"
@@ -79,7 +79,7 @@ export function TraceFlowEdgeMarkerDefs() {
   );
 }
 
-export function TraceFlowEdge({
+export function FlumeMapEdge({
   id,
   sourceX,
   sourceY,
@@ -89,7 +89,7 @@ export function TraceFlowEdge({
   targetPosition,
   data,
 }: EdgeProps) {
-  const edgeData = data as TraceFlowEdgeData | undefined;
+  const edgeData = data as FlumeMapEdgeData | undefined;
   const visual = edgeData?.visual;
   const isFlowEdge = Boolean(edgeData?.isFlowEdge);
   const offset = edgeData?.offset ?? 0;

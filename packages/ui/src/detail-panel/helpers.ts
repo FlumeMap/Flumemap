@@ -1,4 +1,4 @@
-import { BUILT_IN_FILE_ROLES, compareAscii, type FileNode } from "@traceflow/core/schema";
+import { BUILT_IN_FILE_ROLES, compareAscii, type FileNode } from "@flumemap/core/schema";
 import { getFileIdForNode } from "../graph-queries.js";
 import type { ModuleSummary, PrototypeDataset } from "../types.js";
 

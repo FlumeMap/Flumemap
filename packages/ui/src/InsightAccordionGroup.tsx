@@ -63,11 +63,11 @@ export function InsightAccordionGroup({
               type="button"
               title={item.label}
               onClick={() => onSelectInsight(item)}
-              className={`flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] px-4 text-left transition-colors active:scale-[0.98] ${
+              className={`group flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] px-4 text-left transition-colors active:scale-[0.98] ${
                 isSelected ? "bg-emerald-500/10 text-zinc-100" : "text-zinc-300 hover:bg-white/[0.04]"
               }`}
             >
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">
+              <span className="tf-scroll-x-hover min-w-0 flex-1 font-mono text-xs">
                 {folder && <span className="text-zinc-500">{folder}/</span>}
                 <span className="text-zinc-200">{fileName}</span>
               </span>

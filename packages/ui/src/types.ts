@@ -6,7 +6,7 @@ import type {
   Graph,
   ModuleNode,
   UnresolvedReference,
-} from "@traceflow/core/schema";
+} from "@flumemap/core/schema";
 import type {
   AmbientPresetId,
   SignalLatticeConfig,
@@ -49,7 +49,7 @@ export interface VariantProps {
   canvasSettings: CanvasSettings;
   ambientPreset?: AmbientPresetId;
   latticeConfig?: SignalLatticeConfig;
-  onSelectModule: (moduleId: string) => void;
+  onSelectModule: (moduleId: string, opts?: { preserveHistory?: boolean }) => void;
   onClearModuleFilter: () => void;
   onSelectEntryPoint: (entryPointId: string) => void;
   onBackToArchitectureMap: () => void;

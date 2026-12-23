@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_VERSION, type UnresolvedReference } from "@traceflow/core/schema";
-import { computeImportResolutionSummary } from "./HeaderBar.js";
+import { SCHEMA_VERSION, type UnresolvedReference } from "@flumemap/core/schema";
+import { computeImportResolutionSummary, extractInstallWarning } from "./HeaderBar.js";
 import type { PrototypeDataset } from "./types.js";
 
 function makeUnresolved(
@@ -54,6 +54,7 @@ describe("computeImportResolutionSummary", () => {
       totalImports: 65,
       externalImports: 36,
       unresolvableImports: 0,
+      dynamicImports: 0,
       internalTotal: 29,
       internalPct: 100,
       hasInternalWarning: false,
@@ -72,6 +73,7 @@ describe("computeImportResolutionSummary", () => {
       totalImports: 65,
       externalImports: 36,
       unresolvableImports: 1,
+      dynamicImports: 0,
       internalTotal: 29,
       internalPct: 96.6,
       hasInternalWarning: true,
@@ -89,6 +91,7 @@ describe("computeImportResolutionSummary", () => {
 
     expect(summary.externalImports).toBe(2);
     expect(summary.unresolvableImports).toBe(0);
+    expect(summary.dynamicImports).toBe(2);
     expect(summary.internalTotal).toBe(10);
     expect(summary.internalPct).toBe(100);
     expect(summary.hasInternalWarning).toBe(false);
@@ -103,6 +106,7 @@ describe("computeImportResolutionSummary", () => {
       totalImports: 5,
       externalImports: 0,
       unresolvableImports: 0,
+      dynamicImports: 0,
       internalTotal: 5,
       internalPct: 100,
       hasInternalWarning: false,
@@ -122,6 +126,7 @@ describe("computeImportResolutionSummary", () => {
       totalImports: 9150,
       externalImports: 2249,
       unresolvableImports: 12,
+      dynamicImports: 9,
       internalTotal: 6901,
       internalPct: 99.7,
       hasInternalWarning: true,
@@ -129,5 +134,21 @@ describe("computeImportResolutionSummary", () => {
 
     const nearlyComplete = makeDataset(9999, 10000, makeUnresolved(1, "unresolvable"));
     expect(computeImportResolutionSummary(nearlyComplete).internalPct).toBe(99.9);
+  });
+});
+
+describe("extractInstallWarning", () => {
+  it("extracts the quoted package manager install command when node_modules is missing", () => {
+    const warning =
+      'node_modules not found — resolution may be incomplete. Run "pnpm install" and re-scan.';
+    expect(extractInstallWarning([warning])).toEqual({
+      message: warning,
+      command: "pnpm install",
+    });
+  });
+
+  it("returns null when warnings are absent or unrelated", () => {
+    expect(extractInstallWarning(undefined)).toBeNull();
+    expect(extractInstallWarning(["some other warning"])).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { buildGraph } from "../../build-graph.js";
 const tempDirs: string[] = [];
 
 function createFixture(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-next-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-next-"));
   tempDirs.push(dir);
   for (const [relPath, content] of Object.entries(files)) {
     const absPath = join(dir, relPath);
@@ -327,6 +327,8 @@ describe("nextjsAppRouterAdapter", () => {
     expect(roleOf("proxy.ts")).toBe("middleware");
 
     expect(graph.nodes.filter((n) => n.kind === "entry_point").map((n) => n.id)).toEqual([
+      "entry:middleware:middleware.ts",
+      "entry:middleware:proxy.ts",
       "entry:page:/",
     ]);
 
@@ -611,6 +613,68 @@ describe("nextjsAppRouterAdapter", () => {
     expect(anonHandle?.to).toMatch(/^fn:app\/page\.tsx#anonymous@L19:C/);
   });
 
+  it("emits entry:middleware for src/proxy.ts default export and middleware.ts named export", async () => {
+    const proxyRepo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-proxy-entry",
+        dependencies: { next: "16.0.0" },
+      }),
+      "src/proxy.ts": `export default function proxy() { return null; }\n`,
+    });
+
+    const proxyGraph = await buildGraph(proxyRepo, { useCache: false });
+    expect(
+      proxyGraph.nodes
+        .filter((n) => n.kind === "entry_point")
+        .map((n) => ({ id: n.id, kind: n.kind, label: n.label, parentId: n.parentId })),
+    ).toEqual([
+      {
+        id: "entry:middleware:src/proxy.ts",
+        kind: "entry_point",
+        label: "MIDDLEWARE src/proxy.ts",
+        parentId: "file:src/proxy.ts",
+      },
+    ]);
+    expect(proxyGraph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:middleware:src/proxy.ts",
+        to: "fn:src/proxy.ts#proxy",
+        order: 0,
+      },
+    ]);
+
+    const middlewareRepo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-middleware-entry",
+        dependencies: { next: "15.0.0" },
+      }),
+      "middleware.ts": `export function middleware() { return null; }\n`,
+    });
+
+    const middlewareGraph = await buildGraph(middlewareRepo, { useCache: false });
+    expect(
+      middlewareGraph.nodes
+        .filter((n) => n.kind === "entry_point")
+        .map((n) => ({ id: n.id, kind: n.kind, label: n.label, parentId: n.parentId })),
+    ).toEqual([
+      {
+        id: "entry:middleware:middleware.ts",
+        kind: "entry_point",
+        label: "MIDDLEWARE middleware.ts",
+        parentId: "file:middleware.ts",
+      },
+    ]);
+    expect(middlewareGraph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:middleware:middleware.ts",
+        to: "fn:middleware.ts#middleware",
+        order: 0,
+      },
+    ]);
+  });
+
   it("guards against mutual .bind() cycles and unwraps parenthesized/typed .bind() receivers", async () => {
     const repo = createFixture({
       "package.json": JSON.stringify({
@@ -639,5 +703,53 @@ describe("nextjsAppRouterAdapter", () => {
       from: "fn:app/edge-cases.tsx#run",
       to: "fn:app/actions.ts#updateCart",
     });
+  });
+
+  it("anchors middleware/proxy files to workspace root in monorepos", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "mono-middleware",
+        private: true,
+        workspaces: ["apps/*", "packages/*"],
+      }),
+      "apps/web/package.json": JSON.stringify({
+        name: "web",
+        dependencies: { next: "15.0.0" },
+      }),
+      "apps/web/middleware.ts": `export function middleware() { return null; }\n`,
+      "apps/web/lib/middleware.ts": `export function helper() { return null; }\n`,
+      "apps/admin/package.json": JSON.stringify({
+        name: "admin",
+        dependencies: { next: "16.0.0" },
+      }),
+      "apps/admin/src/proxy.ts": `export default function proxy() { return null; }\n`,
+      "packages/utils/package.json": JSON.stringify({
+        name: "@mono/utils",
+        peerDependencies: { next: "15.0.0" },
+      }),
+      "packages/utils/src/constants/middleware.ts": `export const RESERVED_PATHS = ["/api"];\n`,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const roleOf = (relPath: string): string | undefined => {
+      const node = graph.nodes.find((n) => n.id === `file:${relPath}`);
+      return node?.kind === "file" ? node.role : undefined;
+    };
+
+    expect(roleOf("apps/web/middleware.ts")).toBe("middleware");
+    expect(roleOf("apps/admin/src/proxy.ts")).toBe("middleware");
+    expect(roleOf("apps/web/lib/middleware.ts")).not.toBe("middleware");
+    expect(roleOf("packages/utils/src/constants/middleware.ts")).not.toBe(
+      "middleware",
+    );
+
+    expect(
+      graph.nodes
+        .filter((n) => n.kind === "entry_point" && n.id.startsWith("entry:middleware:"))
+        .map((n) => n.id),
+    ).toEqual([
+      "entry:middleware:apps/admin/src/proxy.ts",
+      "entry:middleware:apps/web/middleware.ts",
+    ]);
   });
 });

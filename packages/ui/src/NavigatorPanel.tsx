@@ -37,6 +37,7 @@ interface NavigatorPanelProps {
   activeEntryPointId: string | null;
   activeRoleFilter: string | null;
   selectedNodeId: string | null;
+  insightsRequestKey?: number;
   onTabChange: (tab: NavigatorTab) => void;
   onSearchChange: (value: string) => void;
   onOpenChange: (open: boolean) => void;
@@ -133,20 +134,25 @@ function EntryRow({ ep, displayPath, isActive, indented, onSelect }: {
   indented?: boolean;
   onSelect: (id: string) => void;
 }) {
-  const chipClass = METHOD_CHIP_CLASSES[ep.method.toUpperCase()] ?? "bg-white/[0.06] text-zinc-300";
+  const methodKey = ep.method.toUpperCase();
+  const chipClass = METHOD_CHIP_CLASSES[methodKey] ?? "bg-white/[0.06] text-zinc-300";
+  const chipLabel = methodKey === "MIDDLEWARE" ? "MW" : ep.method;
   return (
     <button
       type="button"
       title={ep.path}
       onClick={() => onSelect(ep.id)}
-      className={`flex h-8 w-full items-center gap-2.5 border-b border-white/[0.06] text-left transition-colors active:scale-[0.98] ${
+      className={`group flex h-8 w-full items-center gap-2.5 border-b border-white/[0.06] text-left transition-colors active:scale-[0.98] ${
         indented ? "pl-7 pr-4" : "px-4"
       } ${isActive ? "bg-emerald-500/10 text-zinc-100" : "text-zinc-300 hover:bg-white/[0.04]"}`}
     >
-      <span className={`w-11 shrink-0 rounded-sm py-0.5 text-center font-mono text-[0.6875rem] font-medium uppercase ${chipClass}`}>
-        {ep.method}
+      <span
+        title={ep.method}
+        className={`min-w-11 shrink-0 rounded-sm px-1.5 py-0.5 text-center font-mono text-[0.6875rem] font-medium uppercase ${chipClass}`}
+      >
+        {chipLabel}
       </span>
-      <span className="min-w-0 flex-1 truncate font-mono text-xs">{displayPath ?? ep.path}</span>
+      <span className="tf-scroll-x-hover min-w-0 flex-1 font-mono text-xs">{displayPath ?? ep.path}</span>
       {isActive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />}
     </button>
   );
@@ -166,6 +172,7 @@ export function NavigatorSidebar({
   activeEntryPointId,
   activeRoleFilter,
   selectedNodeId,
+  insightsRequestKey = 0,
   onTabChange,
   onSearchChange,
   onOpenChange,
@@ -185,6 +192,12 @@ export function NavigatorSidebar({
   useEffect(() => {
     setShowInsights(false);
   }, [tab]);
+
+  useEffect(() => {
+    if (insightsRequestKey > 0) {
+      setShowInsights(true);
+    }
+  }, [insightsRequestKey]);
 
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -305,8 +318,8 @@ export function NavigatorSidebar({
           </div>
 
           {activeModuleId && (
-            <div className="flex h-8 shrink-0 items-center justify-between border-b border-emerald-500/25 bg-emerald-500/[0.07] px-4 font-mono text-xs text-emerald-300">
-              <span className="truncate">Module: {activeModuleId.replace(/^module:/, "")}</span>
+            <div className="group flex h-8 shrink-0 items-center justify-between border-b border-emerald-500/25 bg-emerald-500/[0.07] px-4 font-mono text-xs text-emerald-300">
+              <span className="tf-scroll-x-hover min-w-0">Module: {activeModuleId.replace(/^module:/, "")}</span>
               <button
                 type="button"
                 onClick={onClearModuleFilter}
@@ -368,12 +381,12 @@ export function NavigatorSidebar({
                       <button
                         type="button"
                         onClick={() => setCollapsedFolders((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))}
-                        className="flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] bg-white/[0.015] px-4 text-left transition-colors hover:bg-white/[0.04] active:scale-[0.98]"
+                        className="group flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] bg-white/[0.015] px-4 text-left transition-colors hover:bg-white/[0.04] active:scale-[0.98]"
                       >
                         <span className="flex min-w-0 items-center gap-1.5">
                           <ChevronRight className={`h-3 w-3 shrink-0 text-zinc-500 transition-transform duration-150 ${isExpanded ? "rotate-90" : ""}`} />
                           <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                          <span className="truncate font-mono text-xs text-zinc-200">{groupKey}</span>
+                          <span className="tf-scroll-x-hover min-w-0 font-mono text-xs text-zinc-200">{groupKey}</span>
                         </span>
                         <span className="shrink-0 font-mono text-[0.6875rem] tabular-nums text-zinc-500">{eps.length}</span>
                       </button>

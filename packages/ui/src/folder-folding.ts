@@ -1,4 +1,4 @@
-import type { Edge, EntryPointNode, FileNode } from "@traceflow/core/schema";
+import type { Edge, EntryPointNode, FileNode } from "@flumemap/core/schema";
 import type { ModuleSummary, PrototypeDataset } from "./types.js";
 
 export interface ModuleEdgeSummary {

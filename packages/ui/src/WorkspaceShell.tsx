@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-import { PanelLeft, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Check, Copy, PanelLeft, Search, X } from "lucide-react";
 import { GraphCanvas } from "./GraphCanvas.js";
-import { HeaderBar } from "./HeaderBar.js";
+import { HeaderBar, extractInstallWarning } from "./HeaderBar.js";
 import { NavigatorSidebar, type NavigatorTab } from "./NavigatorPanel.js";
 import type { InsightItem } from "./rail-insights.js";
 import { RightDetailPane } from "./detail-panel/index.js";
@@ -44,10 +44,53 @@ export function WorkspaceShell(props: VariantProps) {
   // TODO(settings): allow user to pick sidebar vs. floating navigator mode inside Settings
   const [navigatorOpen, setNavigatorOpen] = useState(true);
   const [hudTab, setHudTab] = useState<NavigatorTab>("entries");
+  const [insightsRequestKey, setInsightsRequestKey] = useState(0);
   const [search, setSearch] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [paletteIssueLimit, setPaletteIssueLimit] = useState(PALETTE_PAGE_SIZE);
+  const installWarning = useMemo(
+    () => extractInstallWarning(dataset.graph.metadata.warnings),
+    [dataset.graph.metadata.warnings],
+  );
+  const installDismissStorageKey = `flumemap:dismiss-install:${dataset.repoName}`;
+  const [installToastDismissed, setInstallToastDismissed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(installDismissStorageKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [installCommandCopied, setInstallCommandCopied] = useState(false);
+
+  useEffect(() => {
+    try {
+      setInstallToastDismissed(window.localStorage.getItem(installDismissStorageKey) === "1");
+    } catch {
+      setInstallToastDismissed(false);
+    }
+    setInstallCommandCopied(false);
+  }, [installDismissStorageKey]);
+
+  const handleDismissInstallToast = () => {
+    setInstallToastDismissed(true);
+    try {
+      window.localStorage.setItem(installDismissStorageKey, "1");
+    } catch {
+      // Ignore storage errors (e.g., private mode or sandboxed iframes).
+    }
+  };
+
+  const handleCopyInstallCommand = async () => {
+    if (!installWarning) return;
+    try {
+      await navigator.clipboard.writeText(installWarning.command);
+      setInstallCommandCopied(true);
+      window.setTimeout(() => setInstallCommandCopied(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors.
+    }
+  };
   const [hoveredFromPane, setHoveredFromPane] = useState<{
     nodeId: string | null;
     fileId: string | null;
@@ -120,7 +163,7 @@ export function WorkspaceShell(props: VariantProps) {
         activeEntryPointId !== null ||
         (mod.files.length > 6 && expandedModuleId !== mod.node.id);
       if (needsModuleSwitch) {
-        onSelectModule(mod.node.id);
+        onSelectModule(mod.node.id, { preserveHistory: true });
       }
     }
     onSelectNode(fileId);
@@ -149,6 +192,7 @@ export function WorkspaceShell(props: VariantProps) {
     activeEntryPointId,
     activeRoleFilter,
     selectedNodeId,
+    insightsRequestKey,
     onTabChange: setHudTab,
     onSearchChange: setSearch,
     onOpenChange: setNavigatorOpen,
@@ -165,7 +209,10 @@ export function WorkspaceShell(props: VariantProps) {
         activeEntryPointId={activeEntryPointId}
         depthCap={depthCap}
         canvasSettings={canvasSettings}
-        onOpenNavigatorInsights={() => setNavigatorOpen(true)}
+        onOpenNavigatorInsights={() => {
+          setNavigatorOpen(true);
+          setInsightsRequestKey((k) => k + 1);
+        }}
         onBackToArchitectureMap={handleBackToMap}
         onDepthCapChange={onDepthCapChange}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -229,6 +276,62 @@ export function WorkspaceShell(props: VariantProps) {
           onViewModeChange={onViewModeChange}
         />
       </div>
+
+      {/* Missing node_modules install popup */}
+      {installWarning && !installToastDismissed && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-30 w-80 rounded-lg border border-amber-500/35 bg-[#0e1219]/95 p-3.5 text-zinc-100 shadow-lg shadow-black/50 backdrop-blur-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-sans text-xs font-medium text-amber-200">
+                  Dependencies not installed
+                </p>
+                <button
+                  type="button"
+                  onClick={handleDismissInstallToast}
+                  aria-label="Dismiss install notice"
+                  className="-mr-1 -mt-1 rounded p-1 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <p className="mt-1 font-sans text-[0.6875rem] leading-snug text-zinc-400">
+                <code>node_modules</code> was not found, so some imports may stay unresolved. Run:
+              </p>
+              <div className="mt-2 flex items-center gap-1.5">
+                <code className="min-w-0 flex-1 truncate rounded border border-white/[0.08] bg-black/40 px-2 py-1 font-mono text-[0.6875rem] text-zinc-100">
+                  {installWarning.command}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleCopyInstallCommand();
+                  }}
+                  aria-label={`Copy ${installWarning.command}`}
+                  className="inline-flex h-[26px] shrink-0 items-center gap-1 rounded border border-white/[0.1] bg-white/[0.04] px-2 font-mono text-[0.6875rem] text-zinc-200 transition-colors hover:border-white/[0.2] hover:bg-white/[0.08] active:scale-[0.98]"
+                >
+                  {installCommandCopied ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3 text-zinc-400" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Command Palette Modal */}
       {paletteOpen && (

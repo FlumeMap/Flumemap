@@ -203,10 +203,10 @@ export function ModuleInspector({
                   key={ep.id}
                   type="button"
                   onClick={() => onSelectEntryPoint(ep.id)}
-                  className="flex h-8 w-full items-center justify-between border-b border-white/[0.06] px-4 text-left transition-colors hover:bg-white/[0.04] active:scale-[0.98]"
+                  className="group flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] px-4 text-left transition-colors hover:bg-white/[0.04] active:scale-[0.98]"
                 >
-                  <span className="truncate font-mono text-xs text-zinc-200">{ep.label ?? ep.id}</span>
-                  <span className="font-mono text-xs text-emerald-400">Open Flow</span>
+                  <span className="tf-scroll-x-hover min-w-0 font-mono text-xs text-zinc-200">{ep.label ?? ep.id}</span>
+                  <span className="shrink-0 font-mono text-xs text-emerald-400">Open Flow</span>
                 </button>
               ))}
             </>

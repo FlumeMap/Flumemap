@@ -6,7 +6,7 @@ import {
   GitFork,
   Terminal,
 } from "lucide-react";
-import { extractSymbolFromNodeId, type FileNode, type FunctionNode, type Node as GraphNode } from "@traceflow/core/schema";
+import { extractSymbolFromNodeId, type FileNode, type FunctionNode, type Node as GraphNode } from "@flumemap/core/schema";
 import { computeBlastRadius, projectFileEdges } from "../graph-queries.js";
 import {
   getFileExtensionLabel,
@@ -171,9 +171,9 @@ export function FileInspector({
                   key={fn.id}
                   type="button"
                   onClick={() => onSelectNode(fn.id)}
-                  className="flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] px-4 text-left transition-colors hover:bg-white/[0.04] active:scale-[0.98]"
+                  className="group flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] px-4 text-left transition-colors hover:bg-white/[0.04] active:scale-[0.98]"
                 >
-                  <span className="truncate font-mono text-xs text-zinc-200">{fnName}</span>
+                  <span className="tf-scroll-x-hover min-w-0 font-mono text-xs text-zinc-200">{fnName}</span>
                   {lineRange && (
                     <span className="shrink-0 font-mono text-[0.6875rem] tabular-nums text-zinc-500">
                       {lineRange}
@@ -349,7 +349,7 @@ export function NodeInspector({
                   )}
                 </div>
               )}
-              <code className="block overflow-x-auto font-mono text-xs text-emerald-300">
+              <code className="tf-scroll-x-hover block pb-0.5 font-mono text-xs text-emerald-300">
                 {fnMeta?.signature ?? title}
               </code>
             </div>

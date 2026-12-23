@@ -13,7 +13,7 @@ import {
   type ModuleNode,
   type OverviewResponse,
   type UnresolvedReference,
-} from "@traceflow/core/schema";
+} from "@flumemap/core/schema";
 import type {
   FunctionMeta,
   IssueItem,
@@ -25,11 +25,21 @@ export type { EntriesResponse, FlowResponse, OverviewResponse };
 
 function parseEntryMethodAndPath(tag: string, label: string): { method: string; path: string } {
   const spaceIdx = label.indexOf(" ");
-  if (tag === "http" && spaceIdx > 0) {
-    return {
-      method: label.slice(0, spaceIdx).toUpperCase(),
-      path: label.slice(spaceIdx + 1).trim() || "/",
-    };
+  if (spaceIdx > 0) {
+    const prefix = label.slice(0, spaceIdx).toUpperCase();
+    const rest = label.slice(spaceIdx + 1).trim();
+    if (tag === "http") {
+      return {
+        method: prefix,
+        path: rest || "/",
+      };
+    }
+    if (prefix === tag.toUpperCase() && rest) {
+      return {
+        method: prefix,
+        path: rest,
+      };
+    }
   }
   return {
     method: tag.toUpperCase(),
@@ -342,7 +352,7 @@ export function buildDatasetFromApi(
   };
 
   return {
-    repoName: overview.repoName ?? "traceflow",
+    repoName: overview.repoName ?? "flumemap",
     graph,
     modules,
     moduleEdges,

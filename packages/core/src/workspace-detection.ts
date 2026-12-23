@@ -137,6 +137,7 @@ export function emitWorkspaceEntryPoints(
         addEdge: (edge) => edges.push(edge),
         unresolved,
         claimCall,
+        workspaceDir: wsDir,
       });
     }
     const entries: Array<{ node: EntryPointNode; owningWs: string }> = [];

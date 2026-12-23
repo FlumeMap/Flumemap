@@ -1,5 +1,5 @@
 {
-  "name": "@traceflow/ui",
+  "name": "@flumemap/ui",
   "version": "0.0.1",
   "type": "module",
   "engines": {
@@ -20,7 +20,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@traceflow/core": "workspace:*",
+    "@flumemap/core": "workspace:*",
     "@xyflow/react": "^13.1.0",
     "elkjs": "^0.12.2",
     "lucide-react": "^1.92.0",

@@ -1,5 +1,5 @@
 import type { Edge as RFEdge, Node as RFNode } from "@xyflow/react";
-import type { Edge, FileNode } from "@traceflow/core/schema";
+import type { Edge, FileNode } from "@flumemap/core/schema";
 import type { PrototypeDataset } from "./types.js";
 import { projectFileEdges, type NodeLookup } from "./graph-queries.js";
 import type { EdgeFileMeta } from "./edges/index.js";

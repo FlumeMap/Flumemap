@@ -1,4 +1,4 @@
-import type { FileNode } from "@traceflow/core/schema";
+import type { FileNode } from "@flumemap/core/schema";
 import { computeFileInOut } from "../arch-layout-helpers.js";
 import { walkFileGraph } from "../graph-walk.js";
 import type { PrototypeDataset } from "../types.js";

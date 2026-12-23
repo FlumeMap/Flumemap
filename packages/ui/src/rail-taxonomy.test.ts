@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_VERSION, type Graph } from "@traceflow/core/schema";
+import { SCHEMA_VERSION, type Graph } from "@flumemap/core/schema";
 import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 import { computeGraphInsights } from "./rail-insights.js";
 import {
@@ -153,7 +153,7 @@ describe("rail-insights", () => {
     // All zero-import files in mockGraph are routes/middleware (framework entries), so none flagged
     expect(insights.zeroImportFiles).toEqual([]);
 
-    // TraceFlow's static-analysis unresolved signals are split into 3 tiers;
+    // FlumeMap's static-analysis unresolved signals are split into 3 tiers;
     // external boundaries are excluded from totalCount.
     expect(insights.unresolvableRefs.map((u) => [u.kind, u.fileId, u.nodeId])).toEqual([
       [

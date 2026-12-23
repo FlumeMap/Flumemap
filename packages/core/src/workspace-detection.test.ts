@@ -7,7 +7,7 @@ import { buildGraph, expressAdapter, type FrameworkAdapter } from "./index.js";
 const tempDirs: string[] = [];
 
 function createTempRepo(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-ws-detect-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-ws-detect-"));
   tempDirs.push(dir);
   for (const [relPath, content] of Object.entries(files)) {
     const fullPath = join(dir, relPath);

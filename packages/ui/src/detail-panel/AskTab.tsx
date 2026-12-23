@@ -58,7 +58,7 @@ export function AskTab({
             {messages.map((msg) => (
               <div key={msg.id} className="px-4 py-3 text-xs">
                 <div className="mb-1 text-[0.6875rem] font-medium text-zinc-500">
-                  {msg.role === "user" ? "You" : "TraceFlow"}
+                  {msg.role === "user" ? "You" : "FlumeMap"}
                 </div>
                 {msg.role === "assistant" ? (
                   <RichProse

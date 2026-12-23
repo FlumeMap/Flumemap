@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_VERSION, parseGraph, safeParseGraph } from "@traceflow/core/schema";
+import { SCHEMA_VERSION, parseGraph, safeParseGraph } from "@flumemap/core/schema";
 
-describe("@traceflow/ui", () => {
-  it("validates a sample graph from @traceflow/core/schema", () => {
+describe("@flumemap/ui", () => {
+  it("validates a sample graph from @flumemap/core/schema", () => {
     const sampleGraph = {
       metadata: {
         schemaVersion: SCHEMA_VERSION,

@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-GitLab issues via `glab` (`HamzaVim/traceflow`). See `docs/agents/issue-tracker.md`.
+GitLab issues via `glab` (`FlumeMap/flumemap`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

@@ -10,7 +10,7 @@ const SKIPPED_SCAN_DIRS = new Set([
   "out",
   ".next",
   ".git",
-  ".traceflow",
+  ".flumemap",
 ]);
 
 const SOURCE_EXTENSIONS = [

@@ -11,7 +11,7 @@ import {
 const tempDirs: string[] = [];
 
 function createFixture(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-fastify-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-fastify-"));
   tempDirs.push(dir);
   for (const [relPath, content] of Object.entries(files)) {
     const absPath = join(dir, relPath);

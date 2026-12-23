@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Edge } from "@xyflow/react";
-import type { TraceFlowEdgeData } from "./TraceFlowEdge.js";
+import type { FlumeMapEdgeData } from "./FlumeMapEdge.js";
 
 const VIEWPORT_MARGIN_PX = 8;
 
@@ -25,7 +25,7 @@ interface IndicatorStyle {
 }
 
 function getEdgeIndicator(edge: Edge, isSelected: boolean): IndicatorStyle {
-  const data = edge.data as TraceFlowEdgeData | undefined;
+  const data = edge.data as FlumeMapEdgeData | undefined;
   const visual = data?.visual;
 
   if (visual?.isCycle) {
@@ -45,7 +45,7 @@ function getEdgeIndicator(edge: Edge, isSelected: boolean): IndicatorStyle {
 }
 
 function getEdgeLabel(edge: Edge): string | null {
-  const data = edge.data as TraceFlowEdgeData | undefined;
+  const data = edge.data as FlumeMapEdgeData | undefined;
   const raw = data?.label ?? edge.label;
   if (typeof raw === "string" && raw.trim().length > 0) return raw;
   if (typeof raw === "number") return String(raw);
@@ -148,7 +148,7 @@ export function EdgeContextMenu({
           const isSelected = edge.id === selectedEdgeId;
           const indicator = getEdgeIndicator(edge, isSelected);
           const edgeLabel = getEdgeLabel(edge);
-          const edgeData = edge.data as TraceFlowEdgeData | undefined;
+          const edgeData = edge.data as FlumeMapEdgeData | undefined;
           const sourceText = formatModuleFile(
             edge.source,
             edgeData?.sourceFiles,

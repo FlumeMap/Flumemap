@@ -6,4 +6,5 @@ export { nextjsAppRouterAdapter } from "./adapters/nextjs-app-router/index.js";
 export { fastifyAdapter } from "./adapters/fastify/index.js";
 export * from "./build-graph.js";
 export * from "./graph-math.js";
+export * from "./package-manager.js";
 export { Project, ts } from "ts-morph";

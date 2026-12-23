@@ -9,12 +9,12 @@ export interface CacheEntry {
   fragment: ParsedFileFragment;
 }
 
-interface TraceFlowCache {
+interface FlumeMapCache {
   cacheVersion: typeof CACHE_VERSION;
   files: Record<string, CacheEntry>;
 }
 
-/** Load `.traceflow/cache.json`, returning an empty map if missing or incompatible. */
+/** Load `.flumemap/cache.json`, returning an empty map if missing or incompatible. */
 export function readCache(cachePath: string): Record<string, CacheEntry> {
   if (!existsSync(cachePath)) {
     return {};
@@ -30,7 +30,7 @@ export function readCache(cachePath: string): Record<string, CacheEntry> {
       typeof (raw as { files: unknown }).files === "object" &&
       (raw as { files: unknown }).files !== null
     ) {
-      return (raw as TraceFlowCache).files;
+      return (raw as FlumeMapCache).files;
     }
   } catch {
     // Corrupt or unreadable cache falls back to a clean full parse.
@@ -38,12 +38,12 @@ export function readCache(cachePath: string): Record<string, CacheEntry> {
   return {};
 }
 
-/** Persist per-file content hashes and local parse fragments to `.traceflow/cache.json`. */
+/** Persist per-file content hashes and local parse fragments to `.flumemap/cache.json`. */
 export function writeCache(
   cachePath: string,
   files: Record<string, CacheEntry>,
 ): void {
   mkdirSync(dirname(cachePath), { recursive: true });
-  const payload: TraceFlowCache = { cacheVersion: CACHE_VERSION, files };
+  const payload: FlumeMapCache = { cacheVersion: CACHE_VERSION, files };
   writeFileSync(cachePath, JSON.stringify(payload), "utf8");
 }

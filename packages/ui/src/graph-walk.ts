@@ -1,4 +1,4 @@
-import type { Edge, FileNode, FunctionNode } from "@traceflow/core/schema";
+import type { Edge, FileNode, FunctionNode } from "@flumemap/core/schema";
 import { getFileIdForNode, projectFileEdges } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 

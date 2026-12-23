@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 884 256" width="884" height="256">
-  <title>TraceFlow — Horizontal Lockup</title>
+  <title>FlumeMap — Horizontal Lockup</title>
   <style>
     .tf-muted { fill: #D4D4D8; }
     .tf-red { fill: #E11D48; }

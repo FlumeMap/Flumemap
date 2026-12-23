@@ -1,4 +1,4 @@
-import type { RawCall } from "./languages/ts-js/parser.js";
+import type { RawCall, RawExprRef } from "./languages/ts-js/parser.js";
 import {
   resolveExportMemberToFunctionId,
   resolveIdentifierToFunctionId,
@@ -79,6 +79,28 @@ export function linkCallEdges(
         return isExternalBinding(currentRecord, originRoot, visited);
       }
 
+      const callInit = currentRecord.fragment.callInits?.[name];
+      if (callInit && isExternalExprRef(currentRecord, callInit, visited)) {
+        return true;
+      }
+
+      return false;
+    };
+
+    const isExternalExprRef = (
+      currentRecord: LinkableFileRecord,
+      ref: RawExprRef,
+      visited: Set<string>,
+    ): boolean => {
+      if (ref.kind === "identifier") {
+        return isExternalBinding(currentRecord, ref.name, visited);
+      }
+      if (ref.kind === "member") {
+        return isExternalBinding(currentRecord, ref.objectName, visited);
+      }
+      if (ref.kind === "call") {
+        return isExternalExprRef(currentRecord, ref.callee, visited);
+      }
       return false;
     };
 
@@ -144,7 +166,10 @@ export function linkCallEdges(
         if (jsGlobals.has(call.calleeName)) {
           continue;
         }
-        if (resolved.isExternal) {
+        if (
+          resolved.isExternal ||
+          isExternalBinding(record, call.calleeName, new Set())
+        ) {
           reason = "external";
         }
       } else if (call.calleeKind === "this_member" && call.calleeName) {

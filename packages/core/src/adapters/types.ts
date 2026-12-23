@@ -22,6 +22,8 @@ export interface FrameworkDetectionContext {
 export interface FileRoleContext {
   relPath: string;
   fragment: ParsedFileFragment;
+  /** Repo-relative workspace directory (POSIX path, `""` for root). */
+  workspaceDir?: string;
 }
 
 /** Context passed to `FrameworkAdapter.emit` to register Entry Points, `handles` Edges, and Unresolved References. */
@@ -34,6 +36,8 @@ export interface FrameworkEmitContext {
   claimCall?: (relPath: string, call: RawCall) => void;
   /** Optional full repo file records for cross-workspace symbol resolution. */
   allFileRecords?: ReadonlyMap<string, LinkableFileRecord>;
+  /** Repo-relative workspace directory (POSIX path, `""` for root). */
+  workspaceDir?: string;
 }
 
 /**

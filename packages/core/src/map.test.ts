@@ -9,7 +9,7 @@ import {
   RootMapSchema,
 } from "./schema.js";
 
-describe("@traceflow/core/schema map contract", () => {
+describe("@flumemap/core/schema map contract", () => {
   it("resolves collision-free nested relative paths for Modules and rejects unsafe paths", () => {
     expect(DEFAULT_MAX_ITEMS_PER_FILE).toBe(25);
 
@@ -119,10 +119,10 @@ describe("@traceflow/core/schema map contract", () => {
     expect(a).toContain(
       "- [packages/api/auth](maps/packages/api/auth.md) — 5 files, 2 entry points | hub: packages/api/auth/service.ts | cycles: 1",
     );
-    expect(a).not.toContain("npx traceflow exec");
+    expect(a).not.toContain("npx flumemap exec");
   });
 
-  it("bounds renderRootMap to maxItemsPerFile (default 25) and emits a 1-line npx traceflow exec fallback", () => {
+  it("bounds renderRootMap to maxItemsPerFile (default 25) and emits a 1-line npx flumemap exec fallback", () => {
     const modules = Array.from({ length: 30 }, (_, index) => ({
       modulePath: `packages/mod-${String(index).padStart(2, "0")}`,
       fileCount: 1,
@@ -136,7 +136,7 @@ describe("@traceflow/core/schema map contract", () => {
     expect(defaultModuleLines).toHaveLength(25);
     const fallbackLine = defaultRendered
       .split("\n")
-      .find((line) => line.includes("npx traceflow exec"));
+      .find((line) => line.includes("npx flumemap exec"));
     expect(fallbackLine).toBeDefined();
     expect(fallbackLine).toContain("25 of 30");
 
@@ -146,7 +146,7 @@ describe("@traceflow/core/schema map contract", () => {
       .filter((line) => line.startsWith("- ["));
     expect(customModuleLines).toHaveLength(3);
     expect(customRendered).toContain("3 of 30");
-    expect(customRendered).toContain("npx traceflow exec");
+    expect(customRendered).toContain("npx flumemap exec");
   });
 
   it("renders a deterministic per-Module map with Entry Points, hubs, and cycles", () => {
@@ -201,7 +201,7 @@ describe("@traceflow/core/schema map contract", () => {
       "- `packages/api/auth/service.ts` (service, 7 edges)",
     );
     expect(a).toContain("- service.ts -> repo.ts -> service.ts");
-    expect(a).not.toContain("npx traceflow exec");
+    expect(a).not.toContain("npx flumemap exec");
   });
 
   it("bounds renderModuleMap to maxItemsPerFile (default 25) across items and emits a 1-line fallback", () => {
@@ -227,7 +227,7 @@ describe("@traceflow/core/schema map contract", () => {
     expect(defaultItemLines).toHaveLength(25);
     const fallbackLine = defaultRendered
       .split("\n")
-      .find((line) => line.includes("npx traceflow exec"));
+      .find((line) => line.includes("npx flumemap exec"));
     expect(fallbackLine).toBeDefined();
     expect(fallbackLine).toContain("25 of 30");
 
@@ -245,6 +245,6 @@ describe("@traceflow/core/schema map contract", () => {
       .filter((line) => line.startsWith("- `"));
     expect(customItemLines).toHaveLength(4);
     expect(customRendered).toContain("4 of 30");
-    expect(customRendered).toContain("npx traceflow exec");
+    expect(customRendered).toContain("npx flumemap exec");
   });
 });

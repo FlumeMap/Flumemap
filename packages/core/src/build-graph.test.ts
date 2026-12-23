@@ -20,7 +20,7 @@ import {
 const tempDirs: string[] = [];
 
 function createTempRepo(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-test-"));
   tempDirs.push(dir);
   for (const [relPath, content] of Object.entries(files)) {
     const fullPath = join(dir, relPath);
@@ -559,7 +559,7 @@ describe("buildGraph", () => {
     ]);
   });
 
-  it("caches per-file hashes/fragments in .traceflow/cache.json, skips unchanged files, evicts deleted files, and re-links cross-file edges", async () => {
+  it("caches per-file hashes/fragments in .flumemap/cache.json, skips unchanged files, evicts deleted files, and re-links cross-file edges", async () => {
     const repo = createTempRepo({
       "src/a.ts": [
         'import { foo } from "./b.js";',
@@ -581,8 +581,8 @@ describe("buildGraph", () => {
 
     const g1 = await buildGraph(repo, { parsers: [countingParser] });
     expect(parsedPaths).toHaveLength(3);
-    expect(existsSync(join(repo, ".traceflow", "cache.json"))).toBe(true);
-    expect(existsSync(join(repo, ".traceflow", "graph.json"))).toBe(false);
+    expect(existsSync(join(repo, ".flumemap", "cache.json"))).toBe(true);
+    expect(existsSync(join(repo, ".flumemap", "graph.json"))).toBe(false);
     expect(g1.edges.filter((e) => e.kind === "calls")).toEqual([
       { kind: "calls", from: "fn:src/a.ts#run", to: "fn:src/b.ts#foo" },
     ]);
@@ -606,7 +606,7 @@ describe("buildGraph", () => {
     expect(parsedPaths).toEqual([join(repo, "src/b.ts")]);
 
     const cacheJson = JSON.parse(
-      readFileSync(join(repo, ".traceflow", "cache.json"), "utf8"),
+      readFileSync(join(repo, ".flumemap", "cache.json"), "utf8"),
     ) as { files: Record<string, unknown> };
     expect(Object.keys(cacheJson.files).sort()).toEqual([
       "src/a.ts",
@@ -843,5 +843,48 @@ describe("buildGraph", () => {
       { line: 1, reason: "external" },
       { line: 2, reason: "external" },
     ]);
+  });
+
+  it("ignores local imports whose target exists in repo but was skipped by includeTests: false", async () => {
+    const repo = createTempRepo({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: {
+            "@/*": ["apps/web/*"],
+          },
+        },
+      }),
+      "apps/web/lib/e2e/test-ids.ts": `export const TEST_IDS = { submit: "submit" };\n`,
+      "apps/web/components/form.tsx": [
+        `import { TEST_IDS } from "@/lib/e2e/test-ids";`,
+        `import { missing } from "./missing";`,
+        `export function Form() { return { TEST_IDS, missing }; }`,
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(graph.metadata.resolutionStats).toEqual({
+      totalImports: 1,
+      resolvedImports: 0,
+    });
+    expect(graph.unresolved?.filter((u) => u.kind === "import")).toEqual([
+      {
+        kind: "import",
+        from: "file:apps/web/components/form.tsx",
+        codeSnippet: 'import { missing } from "./missing";',
+        reason: "unresolvable",
+        line: 2,
+      },
+    ]);
+
+    const withTests = await buildGraph(repo, {
+      useCache: false,
+      includeTests: true,
+    });
+    expect(withTests.metadata.resolutionStats).toEqual({
+      totalImports: 2,
+      resolvedImports: 1,
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FileNode } from "@traceflow/core/schema";
+import type { FileNode } from "@flumemap/core/schema";
 import { buildLargePrototypeDataset } from "./__fixtures__/mock-data-large.js";
 import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 import {

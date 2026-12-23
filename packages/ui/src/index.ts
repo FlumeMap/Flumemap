@@ -1,1 +1,1 @@
-export { SCHEMA_VERSION } from "@traceflow/core/schema";
+export { SCHEMA_VERSION } from "@flumemap/core/schema";

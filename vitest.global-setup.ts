@@ -7,6 +7,6 @@ const uiIndexHtml = fileURLToPath(new URL("./packages/ui/dist/index.html", impor
 /** Ensure the built UI bundle exists in fresh worktrees so CLI server tests do not return 503. */
 export default function setup(): void {
   if (!existsSync(uiIndexHtml)) {
-    execSync("pnpm --filter @traceflow/ui build:app", { stdio: "inherit" });
+    execSync("pnpm --filter @flumemap/ui build:app", { stdio: "inherit" });
   }
 }

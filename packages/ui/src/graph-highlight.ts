@@ -1,5 +1,5 @@
 import type { Edge as RFEdge } from "@xyflow/react";
-import type { TraceFlowEdgeVisualState } from "./edges/index.js";
+import type { FlumeMapEdgeVisualState } from "./edges/index.js";
 import { bundleOverflowEdges, type StyledEdgeEntry } from "./edges/overflow-bundle.js";
 import type { ArchEdgeData } from "./arch-layout-helpers.js";
 import { getFileIdForNode, getModuleIdForNode, projectFileEdges } from "./graph-queries.js";
@@ -126,8 +126,8 @@ export function applyScrollWindowHandles(
 export const MAX_ANIMATED_EDGES = 30;
 
 function edgeVisualEqual(
-  a: TraceFlowEdgeVisualState | undefined,
-  b: TraceFlowEdgeVisualState,
+  a: FlumeMapEdgeVisualState | undefined,
+  b: FlumeMapEdgeVisualState,
 ): boolean {
   if (!a) return false;
   return (
@@ -153,19 +153,19 @@ function reuseEdgeIfUnchanged(
     className: string | undefined;
     label: string | undefined;
     isFlowEdge: boolean;
-    visual: TraceFlowEdgeVisualState;
+    visual: FlumeMapEdgeVisualState;
     stroke: string;
     strokeWidth: number;
     opacity: number;
   },
 ): RFEdge {
   const prevData = original.data as
-    | { label?: string; isFlowEdge?: boolean; visual?: TraceFlowEdgeVisualState }
+    | { label?: string; isFlowEdge?: boolean; visual?: FlumeMapEdgeVisualState }
     | undefined;
   const prevStyle = original.style;
   if (
     base === original &&
-    original.type === "traceflowEdge" &&
+    original.type === "flumemapEdge" &&
     (opts.hidden === undefined || original.hidden === opts.hidden) &&
     original.zIndex === opts.zIndex &&
     original.animated === opts.animated &&
@@ -182,7 +182,7 @@ function reuseEdgeIfUnchanged(
 
   return {
     ...base,
-    type: "traceflowEdge",
+    type: "flumemapEdge",
     ...(opts.hidden !== undefined ? { hidden: opts.hidden } : {}),
     zIndex: opts.zIndex,
     animated: opts.animated,

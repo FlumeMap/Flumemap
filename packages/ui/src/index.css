@@ -127,3 +127,36 @@
     animation: none;
   }
 }
+
+/* Thin horizontal scrollbar kept invisible at rest so narrow inspector rows scroll cleanly on hover. */
+.tf-scroll-x-hover {
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.tf-scroll-x-hover:hover,
+.tf-scroll-x-hover:focus-visible,
+.group:hover .tf-scroll-x-hover {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.tf-scroll-x-hover::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tf-scroll-x-hover::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tf-scroll-x-hover::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+}
+
+.tf-scroll-x-hover:hover::-webkit-scrollbar-thumb,
+.tf-scroll-x-hover:focus-visible::-webkit-scrollbar-thumb,
+.group:hover .tf-scroll-x-hover::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.22);
+}

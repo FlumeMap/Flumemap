@@ -1,6 +1,6 @@
 import type { JSDOM } from "jsdom";
 import ELK from "elkjs/lib/elk.bundled.js";
-import type { EntriesResponse, FlowResponse, OverviewResponse } from "@traceflow/core";
+import type { EntriesResponse, FlowResponse, OverviewResponse } from "@flumemap/core";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";

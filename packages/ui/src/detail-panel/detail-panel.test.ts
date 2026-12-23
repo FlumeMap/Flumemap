@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, type FileNode, type Graph } from "@traceflow/core/schema";
+import { SCHEMA_VERSION, type FileNode, type Graph } from "@flumemap/core/schema";
 import type { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";

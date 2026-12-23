@@ -1,5 +1,5 @@
 import { AlertTriangle, Info } from "lucide-react";
-import type { UnresolvedReference } from "@traceflow/core/schema";
+import type { UnresolvedReference } from "@flumemap/core/schema";
 
 const TIERS = [
   ["unresolvable", "Unresolvable references"],
@@ -25,7 +25,7 @@ export function UnresolvedSection({ items }: { items: UnresolvedReference[] }) {
               <span className="font-mono text-[0.6875rem] tabular-nums text-zinc-500">{group.length}</span>
             </div>
             {group.map((ref, idx) => (
-              <div key={idx} className="border-b border-white/[0.06] px-4 py-2 text-xs">
+              <div key={idx} className="group border-b border-white/[0.06] px-4 py-2 text-xs">
                 <div className="flex items-center justify-between font-mono text-[0.6875rem]">
                   {reason === "external" ? (
                     <span className="inline-flex items-center rounded border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-zinc-300">
@@ -47,7 +47,9 @@ export function UnresolvedSection({ items }: { items: UnresolvedReference[] }) {
                     </span>
                   )}
                 </div>
-                <code className="mt-1 block truncate font-mono text-xs text-zinc-400">{ref.codeSnippet}</code>
+                <code className="tf-scroll-x-hover mt-1 block pb-0.5 font-mono text-xs text-zinc-400">
+                  {ref.codeSnippet}
+                </code>
               </div>
             ))}
           </div>

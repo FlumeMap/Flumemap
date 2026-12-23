@@ -11,7 +11,7 @@ const SKIPPED_DIRS = new Set([
   "out",
   ".next",
   ".git",
-  ".traceflow",
+  ".flumemap",
 ]);
 
 function toPosixPath(pathStr: string): string {
@@ -85,7 +85,7 @@ export function classifyFileRole(
   return "unknown";
 }
 
-function isTestFile(relPath: string): boolean {
+export function isTestFile(relPath: string): boolean {
   return (
     /(^|\/)(__tests__|__fixtures__|__setup__|__mocks__|tests|test|e2e)\//i.test(
       relPath,

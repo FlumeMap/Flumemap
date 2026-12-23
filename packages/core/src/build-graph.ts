@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { extname, join, resolve } from "node:path";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { ResolverFactory } from "oxc-resolver";
 import { readCache, writeCache, type CacheEntry } from "./cache.js";
 import {
   classifyFileRole,
   discoverSourceFiles,
+  isTestFile,
   resolveModuleId,
 } from "./discover.js";
 import { expressAdapter } from "./adapters/express/index.js";
@@ -31,6 +32,7 @@ import {
   type RawCall,
   type RawFunction,
 } from "./languages/ts-js/parser.js";
+import { detectMissingNodeModulesWarning } from "./package-manager.js";
 import {
   compareAscii,
   parseGraph,
@@ -142,7 +144,7 @@ const BUILTIN_PROTOTYPE_METHODS = new Set([
   "valueOf",
 ]);
 
-/** Build a validated v1 TraceFlow Graph for a repository (Modules, Files, Functions, Entry Points, Edges). */
+/** Build a validated v1 FlumeMap Graph for a repository (Modules, Files, Functions, Entry Points, Edges). */
 export async function buildGraph(
   repoRoot: string,
   options: BuildGraphOptions = {},
@@ -195,7 +197,7 @@ export async function buildGraph(
   });
 
   const useCache = options.useCache !== false;
-  const cachePath = join(rootAbs, ".traceflow", "cache.json");
+  const cachePath = join(rootAbs, ".flumemap", "cache.json");
   const prevCache = useCache ? readCache(cachePath) : {};
   const nextCache: Record<string, CacheEntry> = {};
 
@@ -308,7 +310,7 @@ export async function buildGraph(
       id: record.fileId,
       kind: "file",
       role: resolveFileRole(
-        { relPath: record.relPath, fragment: record.fragment },
+        { relPath: record.relPath, fragment: record.fragment, workspaceDir: wsDir },
         options.fileRoles?.[record.relPath],
         activeByWorkspace.get(wsDir) ?? [],
         classifyFileRole,
@@ -373,9 +375,23 @@ export async function buildGraph(
           resolvedExt.length > 0 &&
           !parserByExt.has(resolvedExt) &&
           !isDeclarationFile;
+        const relResolvedTarget =
+          res.path !== undefined
+            ? relative(rootAbs, res.path).split(sep).join("/")
+            : "";
+        const isSkippedTestTarget =
+          !options.includeTests &&
+          res.path !== undefined &&
+          !relResolvedTarget.startsWith("..") &&
+          !isAbsolute(relResolvedTarget) &&
+          !relResolvedTarget.split("/").includes("node_modules") &&
+          parserByExt.has(resolvedExt) &&
+          !absToRel.has(res.path) &&
+          isTestFile(relResolvedTarget);
         if (
           isUnparsedAssetSpecifier(imp.specifier, parserByExt) ||
-          isUnparsedResolvedTarget
+          isUnparsedResolvedTarget ||
+          isSkippedTestTarget
         ) {
           totalImports--;
           continue;
@@ -478,6 +494,7 @@ export async function buildGraph(
   const sortedSkipped = filesSkipped.sort((a, b) =>
     compareAscii(a.path, b.path),
   );
+  const missingNodeModulesWarning = detectMissingNodeModulesWarning(rootAbs);
 
   return parseGraph({
     metadata: {
@@ -493,6 +510,9 @@ export async function buildGraph(
       filesFound,
       filesParsed,
       filesSkipped: sortedSkipped,
+      ...(missingNodeModulesWarning
+        ? { warnings: [missingNodeModulesWarning] }
+        : {}),
     },
     nodes: [
       ...sortedModules,

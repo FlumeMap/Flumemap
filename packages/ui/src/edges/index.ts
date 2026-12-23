@@ -1,10 +1,10 @@
 export {
-  TraceFlowEdge,
-  TraceFlowEdgeMarkerDefs,
+  FlumeMapEdge,
+  FlumeMapEdgeMarkerDefs,
   type EdgeFileMeta,
-  type TraceFlowEdgeData,
-  type TraceFlowEdgeVisualState,
-} from "./TraceFlowEdge.js";
+  type FlumeMapEdgeData,
+  type FlumeMapEdgeVisualState,
+} from "./FlumeMapEdge.js";
 export { EdgeSelectionOverlay, type EdgeSelectionOverlayProps } from "./EdgeSelectionOverlay.js";
 export {
   applyBidirectionalOffsets,

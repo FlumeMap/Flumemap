@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildGraph } from "./build-graph.js";
 
 function makeTempRepo(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-import-cls-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-import-cls-"));
   for (const [rel, content] of Object.entries(files)) {
     const abs = join(dir, rel);
     mkdirSync(dirname(abs), { recursive: true });

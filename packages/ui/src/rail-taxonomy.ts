@@ -1,4 +1,4 @@
-import type { FileNode } from "@traceflow/core/schema";
+import type { FileNode } from "@flumemap/core/schema";
 import { computeBlastRadius, getFileIdForNode } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 

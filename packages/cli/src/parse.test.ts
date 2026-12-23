@@ -9,14 +9,14 @@ import {
   FunctionNodeSchema,
   ModuleNodeSchema,
   parseGraph,
-} from "@traceflow/core/schema";
+} from "@flumemap/core/schema";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadOrParseGraph, parseRepo, TRACEFLOW_DTS } from "./parse.js";
+import { loadOrParseGraph, parseRepo, FLUMEMAP_DTS } from "./parse.js";
 
 const tempDirs: string[] = [];
 
 function createFixtureRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-cli-parse-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-cli-parse-"));
   tempDirs.push(dir);
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(
@@ -48,13 +48,13 @@ afterEach(() => {
 });
 
 describe("parseRepo", () => {
-  it("writes .traceflow/graph.json and .traceflow/traceflow.d.ts headlessly", async () => {
+  it("writes .flumemap/graph.json and .flumemap/flumemap.d.ts headlessly", async () => {
     const repoDir = createFixtureRepo();
 
     const result = await parseRepo(repoDir);
 
-    const graphPath = join(repoDir, ".traceflow", "graph.json");
-    const dtsPath = join(repoDir, ".traceflow", "traceflow.d.ts");
+    const graphPath = join(repoDir, ".flumemap", "graph.json");
+    const dtsPath = join(repoDir, ".flumemap", "flumemap.d.ts");
 
     expect(result.graphPath).toBe(graphPath);
     expect(result.dtsPath).toBe(dtsPath);
@@ -90,15 +90,15 @@ describe("parseRepo", () => {
     }
   });
 
-  it("type-checks TRACEFLOW_DTS against @traceflow/core result shapes", () => {
-    const dir = mkdtempSync(join(tmpdir(), "traceflow-dts-check-"));
+  it("type-checks FLUMEMAP_DTS against @flumemap/core result shapes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "flumemap-dts-check-"));
     tempDirs.push(dir);
-    const dtsPath = join(dir, "traceflow.d.ts");
+    const dtsPath = join(dir, "flumemap.d.ts");
     const checkPath = join(dir, "check.ts");
-    writeFileSync(dtsPath, TRACEFLOW_DTS, "utf8");
+    writeFileSync(dtsPath, FLUMEMAP_DTS, "utf8");
     writeFileSync(
       checkPath,
-      `/// <reference path="./traceflow.d.ts" />
+      `/// <reference path="./flumemap.d.ts" />
 const entries = g.entries();
 const found = g.find("auth", { kind: "function" });
 const callers = g.callers("fn:a.ts#b", 2);
@@ -147,17 +147,17 @@ void _check;
     expect(output).toBe("");
   });
 
-  it("shows a --refresh recovery hint when .traceflow/graph.json is corrupt", async () => {
+  it("shows a --refresh recovery hint when .flumemap/graph.json is corrupt", async () => {
     const repoDir = createFixtureRepo();
-    mkdirSync(join(repoDir, ".traceflow"), { recursive: true });
-    writeFileSync(join(repoDir, ".traceflow", "graph.json"), "{not-valid-json", "utf8");
+    mkdirSync(join(repoDir, ".flumemap"), { recursive: true });
+    writeFileSync(join(repoDir, ".flumemap", "graph.json"), "{not-valid-json", "utf8");
 
     await expect(loadOrParseGraph(repoDir)).rejects.toThrow(/--refresh/);
   });
 
-  it("keeps TRACEFLOW_DTS GraphNode and GraphEdge fields in sync with @traceflow/core/schema", () => {
-    const nodeBlock = /interface GraphNode \{([\s\S]*?)\n\}/.exec(TRACEFLOW_DTS)?.[1] ?? "";
-    const edgeBlock = /interface GraphEdge \{([\s\S]*?)\n\}/.exec(TRACEFLOW_DTS)?.[1] ?? "";
+  it("keeps FLUMEMAP_DTS GraphNode and GraphEdge fields in sync with @flumemap/core/schema", () => {
+    const nodeBlock = /interface GraphNode \{([\s\S]*?)\n\}/.exec(FLUMEMAP_DTS)?.[1] ?? "";
+    const edgeBlock = /interface GraphEdge \{([\s\S]*?)\n\}/.exec(FLUMEMAP_DTS)?.[1] ?? "";
 
     const schemaNodeKeys = new Set([
       ...Object.keys(ModuleNodeSchema.shape),
@@ -166,13 +166,13 @@ void _check;
       ...Object.keys(EntryPointNodeSchema.shape),
     ]);
     for (const key of schemaNodeKeys) {
-      expect(nodeBlock, `TRACEFLOW_DTS GraphNode missing field "${key}"`).toMatch(
+      expect(nodeBlock, `FLUMEMAP_DTS GraphNode missing field "${key}"`).toMatch(
         new RegExp(`\\b${key}\\??:`),
       );
     }
 
     for (const key of Object.keys(EdgeSchema.shape)) {
-      expect(edgeBlock, `TRACEFLOW_DTS GraphEdge missing field "${key}"`).toMatch(
+      expect(edgeBlock, `FLUMEMAP_DTS GraphEdge missing field "${key}"`).toMatch(
         new RegExp(`\\b${key}\\??:`),
       );
     }

@@ -1,4 +1,4 @@
-# TraceFlow
+# FlumeMap
 
 A local-first codebase intelligence tool that builds a deterministic code graph for both human visual exploration and AI agent navigation.
 

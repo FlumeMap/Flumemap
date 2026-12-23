@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { buildGraph, parseGraph, type BuildGraphOptions, type Graph } from "@traceflow/core";
+import { buildGraph, parseGraph, type BuildGraphOptions, type Graph } from "@flumemap/core";
 
-export const TRACEFLOW_DIR = ".traceflow";
+export const FLUMEMAP_DIR = ".flumemap";
 export const GRAPH_FILENAME = "graph.json";
-export const DTS_FILENAME = "traceflow.d.ts";
+export const DTS_FILENAME = "flumemap.d.ts";
 
-/** TypeScript declarations for the synchronous `g` sandbox helper used by `traceflow exec`. */
-export const TRACEFLOW_DTS = `interface GraphNode {
+/** TypeScript declarations for the synchronous `g` sandbox helper used by `flumemap exec`. */
+export const FLUMEMAP_DTS = `interface GraphNode {
   id: string;
   kind: "module" | "file" | "function" | "entry_point";
   parentId?: string;
@@ -71,37 +71,40 @@ export interface ParseRepoResult {
   dtsPath: string;
 }
 
-/** Write `.traceflow/traceflow.d.ts` into the target `.traceflow` directory. */
-export function writeTraceflowDts(traceflowDir: string): string {
-  mkdirSync(traceflowDir, { recursive: true });
-  const dtsPath = join(traceflowDir, DTS_FILENAME);
-  writeFileSync(dtsPath, TRACEFLOW_DTS, "utf8");
+/** Write `.flumemap/flumemap.d.ts` into the target `.flumemap` directory. */
+export function writeFlumemapDts(flumemapDir: string): string {
+  mkdirSync(flumemapDir, { recursive: true });
+  const dtsPath = join(flumemapDir, DTS_FILENAME);
+  writeFileSync(dtsPath, FLUMEMAP_DTS, "utf8");
   return dtsPath;
 }
 
-/** Parse the repository at `cwd` and write `.traceflow/graph.json` and `.traceflow/traceflow.d.ts`. */
+/** Parse the repository at `cwd` and write `.flumemap/graph.json` and `.flumemap/flumemap.d.ts`. */
 export async function parseRepo(
   cwd: string,
   options?: BuildGraphOptions,
 ): Promise<ParseRepoResult> {
   const graph = await buildGraph(cwd, options);
-  const traceflowDir = join(cwd, TRACEFLOW_DIR);
-  const dtsPath = writeTraceflowDts(traceflowDir);
+  for (const warning of graph.metadata.warnings ?? []) {
+    console.warn(warning);
+  }
+  const flumemapDir = join(cwd, FLUMEMAP_DIR);
+  const dtsPath = writeFlumemapDts(flumemapDir);
 
-  const graphPath = join(traceflowDir, GRAPH_FILENAME);
+  const graphPath = join(flumemapDir, GRAPH_FILENAME);
   writeFileSync(graphPath, `${JSON.stringify(graph, null, 2)}\n`, "utf8");
 
   return { graph, graphPath, dtsPath };
 }
 
-/** Load `.traceflow/graph.json` or parse the repo if missing or `refresh` is true. */
+/** Load `.flumemap/graph.json` or parse the repo if missing or `refresh` is true. */
 export async function loadOrParseGraph(
   cwd: string,
   refresh = false,
 ): Promise<{ graph: Graph; dtsPath: string }> {
-  const traceflowDir = join(cwd, TRACEFLOW_DIR);
-  const graphPath = join(traceflowDir, GRAPH_FILENAME);
-  const dtsPath = join(traceflowDir, DTS_FILENAME);
+  const flumemapDir = join(cwd, FLUMEMAP_DIR);
+  const graphPath = join(flumemapDir, GRAPH_FILENAME);
+  const dtsPath = join(flumemapDir, DTS_FILENAME);
   if (refresh || !existsSync(graphPath)) {
     const res = await parseRepo(cwd);
     return { graph: res.graph, dtsPath: res.dtsPath };
@@ -116,7 +119,7 @@ export async function loadOrParseGraph(
     );
   }
   if (!existsSync(dtsPath)) {
-    writeTraceflowDts(traceflowDir);
+    writeFlumemapDts(flumemapDir);
   }
   return { graph, dtsPath };
 }

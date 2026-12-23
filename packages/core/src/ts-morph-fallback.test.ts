@@ -7,7 +7,7 @@ import { buildGraph, OxcLanguageParser, type LanguageParser } from "./index.js";
 const tempDirs: string[] = [];
 
 function createTempRepo(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-tsmorph-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-tsmorph-test-"));
   tempDirs.push(dir);
   for (const [relPath, content] of Object.entries(files)) {
     const fullPath = join(dir, relPath);

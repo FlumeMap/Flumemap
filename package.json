@@ -1,5 +1,5 @@
 {
-  "name": "traceflow-monorepo",
+  "name": "flumemap-monorepo",
   "private": true,
   "type": "module",
   "engines": {
@@ -7,7 +7,7 @@
   },
   "packageManager": "pnpm@10.15.0",
   "scripts": {
-    "build": "tsc -b tsconfig.build.json && pnpm --filter @traceflow/ui build:app",
+    "build": "tsc -b tsconfig.build.json && pnpm --filter @flumemap/ui build:app",
     "typecheck": "tsc -b tsconfig.build.json && pnpm -r exec tsc --noEmit",
     "lint": "node scripts/check-browser-imports.mjs && node scripts/check-adapter-imports.mjs && node scripts/check-unused-deps.mjs && node scripts/check-file-size.mjs",
     "test": "vitest run",

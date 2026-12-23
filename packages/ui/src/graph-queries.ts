@@ -1,8 +1,8 @@
 import {
   findStronglyConnectedComponents,
   getBlastRadius,
-} from "@traceflow/core/graph-math";
-import { extractFileIdFromNodeId, type Edge, type Node } from "@traceflow/core/schema";
+} from "@flumemap/core/graph-math";
+import { extractFileIdFromNodeId, type Edge, type Node } from "@flumemap/core/schema";
 import type { PrototypeDataset } from "./types.js";
 
 export type NodeLookup = PrototypeDataset["allNodesById"];

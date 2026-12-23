@@ -37,7 +37,7 @@ function checkPackage(pkgDir) {
     return [];
   }
   const deps = getDeclaredDeps(pkgJsonPath).filter(
-    (d) => !ALLOWED_TOOLING.has(d) && !d.startsWith("@types/") && !d.startsWith("@traceflow/"),
+    (d) => !ALLOWED_TOOLING.has(d) && !d.startsWith("@types/") && !d.startsWith("@flumemap/"),
   );
   if (deps.length === 0) {
     return [];

@@ -1,6 +1,6 @@
 import type { Edge as RFEdge } from "@xyflow/react";
 import type { ArchEdgeData } from "../arch-layout-helpers.js";
-import type { TraceFlowEdgeData, TraceFlowEdgeVisualState } from "./TraceFlowEdge.js";
+import type { FlumeMapEdgeData, FlumeMapEdgeVisualState } from "./FlumeMapEdge.js";
 
 /** Intermediate styled edge entry before animation flags and reference reuse are applied. */
 export interface StyledEdgeEntry {
@@ -9,7 +9,7 @@ export interface StyledEdgeEntry {
   hidden: boolean | undefined;
   labelText: string | undefined;
   isFlowEdge: boolean;
-  visual: TraceFlowEdgeVisualState;
+  visual: FlumeMapEdgeVisualState;
   stroke: string;
   strokeWidth: number;
   opacity: number;
@@ -70,8 +70,8 @@ function buildBundledEntry(
   const targetFiles = mergeFileIds(group, "targetFile", "targetFiles");
   const labelText = String(group.length);
 
-  const firstData = first.base.data as (ArchEdgeData & TraceFlowEdgeData) | undefined;
-  const bundledData: ArchEdgeData & TraceFlowEdgeData = {
+  const firstData = first.base.data as (ArchEdgeData & FlumeMapEdgeData) | undefined;
+  const bundledData: ArchEdgeData & FlumeMapEdgeData = {
     ...firstData,
     sourceFiles,
     targetFiles,

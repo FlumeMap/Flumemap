@@ -30,8 +30,8 @@ import {
   applyBidirectionalOffsets,
   EdgeSelectionOverlay,
   resolveEdgeFocusContext,
-  TraceFlowEdge,
-  TraceFlowEdgeMarkerDefs,
+  FlumeMapEdge,
+  FlumeMapEdgeMarkerDefs,
   useEdgeInteraction,
 } from "./edges/index.js";
 import {
@@ -65,7 +65,7 @@ const NODE_TYPES: NodeTypes = {
 };
 
 const EDGE_TYPES: EdgeTypes = {
-  traceflowEdge: TraceFlowEdge,
+  flumemapEdge: FlumeMapEdge,
 };
 
 function getMiniMapNodeColor(n: RFNode): string { return n.type === "entryPointNode" || n.type === "moduleNode" ? "#34d399" : n.type === "fileContainerNode" ? "#52525b" : "#27272a"; }
@@ -252,7 +252,7 @@ function GraphCanvasInner({
               : n,
           ),
         );
-        const rawEdges = updateDynamicEdgeHandles(res.edges, rectById).map((e) => ({ ...e, type: "traceflowEdge" }));
+        const rawEdges = updateDynamicEdgeHandles(res.edges, rectById).map((e) => ({ ...e, type: "flumemapEdge" }));
         setEdges(applyBidirectionalOffsets(rawEdges, true));
         setFlowMeta(null);
       } else {
@@ -278,7 +278,7 @@ function GraphCanvasInner({
               : n,
           ),
         );
-        const rawEdges = res.edges.map((e) => ({ ...e, type: "traceflowEdge" }));
+        const rawEdges = res.edges.map((e) => ({ ...e, type: "flumemapEdge" }));
         setEdges(applyBidirectionalOffsets(rawEdges, true));
         setFlowMeta({
           reachableCount: res.reachableCount,
@@ -476,7 +476,7 @@ function GraphCanvasInner({
       className="relative h-full w-full bg-[#090B0F]"
     >
       <AmbientBackground enabled={ambientEnabled} preset={ambientPreset} latticeConfig={latticeConfig} pausedRef={isMovingRef} />
-      <TraceFlowEdgeMarkerDefs />
+      <FlumeMapEdgeMarkerDefs />
 
       {/* Top-Left Node Count on Entry Point Flow */}
       {activeEntryPointId && flowMeta && (

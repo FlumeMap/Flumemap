@@ -1,4 +1,4 @@
-import type { Graph } from "@traceflow/core/schema";
+import type { Graph } from "@flumemap/core/schema";
 import { getFileIdForNode, getModuleIdForNode } from "../graph-queries.js";
 import { mockGraph } from "./mock-graph.js";
 import type {

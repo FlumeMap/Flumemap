@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Edge } from "@traceflow/core/schema";
+import type { Edge } from "@flumemap/core/schema";
 import { getFileIdForNode, projectFileEdges, type NodeLookup } from "./graph-queries.js";
 
 function createLookup(): NodeLookup {

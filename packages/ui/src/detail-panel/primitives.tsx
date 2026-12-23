@@ -84,9 +84,9 @@ export function ReviewStatusControl({
 
 export function SpecRow({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="flex h-8 items-center justify-between border-b border-white/[0.06] px-4 text-xs">
-      <span className="text-zinc-500">{label}</span>
-      <span className="truncate font-mono text-xs tabular-nums text-zinc-200">{value}</span>
+    <div className="group flex h-8 items-center justify-between gap-3 border-b border-white/[0.06] px-4 text-xs">
+      <span className="shrink-0 text-zinc-500">{label}</span>
+      <span className="tf-scroll-x-hover min-w-0 font-mono text-xs tabular-nums text-zinc-200">{value}</span>
     </div>
   );
 }
@@ -138,7 +138,7 @@ export function LedgerFileRow({
       onClick={onClick}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`w-full border-b border-white/[0.06] px-4 text-left transition-colors active:scale-[0.98] ${hint ? "py-1.5" : "h-8"} ${rowHighlight}`}
+      className={`group w-full border-b border-white/[0.06] px-4 text-left transition-colors active:scale-[0.98] ${hint ? "py-1.5" : "h-8"} ${rowHighlight}`}
     >
       <span className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2">
@@ -147,7 +147,7 @@ export function LedgerFileRow({
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${roleDotClass(role)}`}
             />
           )}
-          <span className="truncate font-mono text-xs text-zinc-200">{label}</span>
+          <span className="tf-scroll-x-hover min-w-0 font-mono text-xs text-zinc-200">{label}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {badge && <span className="font-mono text-[0.6875rem] text-zinc-500">{badge}</span>}
@@ -164,7 +164,7 @@ export function LedgerFileRow({
       </span>
       {hint && (
         <span
-          className="mt-0.5 block truncate pl-3.5 font-mono text-[0.6875rem] text-emerald-400/80"
+          className="tf-scroll-x-hover mt-0.5 block pl-3.5 font-mono text-[0.6875rem] text-emerald-400/80"
           title={hint}
         >
           calls {hint}
@@ -188,7 +188,7 @@ export function StickyHeader({
   onClose: () => void;
 }) {
   return (
-    <div className="sticky top-0 z-10 flex h-10 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0b0d11]/95 px-4 backdrop-blur-sm">
+    <div className="group sticky top-0 z-10 flex h-10 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0b0d11]/95 px-4 backdrop-blur-sm">
       <div className="flex min-w-0 items-center gap-2">
         {canGoBack && onBack && (
           <button
@@ -201,7 +201,7 @@ export function StickyHeader({
         )}
         <span className="shrink-0 font-mono text-[0.6875rem] text-zinc-500">{kindLabel}</span>
         <span
-          className="truncate font-mono text-[0.8125rem] font-medium text-zinc-100"
+          className="tf-scroll-x-hover min-w-0 font-mono text-[0.8125rem] font-medium text-zinc-100"
           title={title}
         >
           {title}

@@ -459,8 +459,17 @@ export class OxcLanguageParser implements LanguageParser {
         if (node.callee.type === "Super") {
           return;
         }
-        const { line } = getLineCol(lineStarts, node.start);
-        const codeSnippet = extractLineSnippet(source, node.start, node.end);
+        const startLine = getLineCol(lineStarts, node.start).line;
+        const propLine =
+          node.callee.type === "MemberExpression" && !node.callee.computed
+            ? getLineCol(lineStarts, node.callee.property.start).line
+            : startLine;
+        const isMultilineChain = propLine !== startLine;
+        const line = isMultilineChain ? propLine : startLine;
+        const codeSnippet =
+          isMultilineChain && node.callee.type === "MemberExpression"
+            ? `.${extractLineSnippet(source, node.callee.property.start, node.end)}`
+            : extractLineSnippet(source, node.start, node.end);
         const fromSymbol = fnStack[fnStack.length - 1]?.symbol ?? null;
         const cjsCall = handleCjsCallExpression(node, fromSymbol, line, codeSnippet, cjsCtx);
         if (cjsCall.handled) {

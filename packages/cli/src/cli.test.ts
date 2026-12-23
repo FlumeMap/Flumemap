@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseCliArgs, runCli } from "./cli.js";
 
 const tempDirs: string[] = [];
 
 function createFixtureRepo(): string {
-  const dir = mkdtempSync(join(tmpdir(), "traceflow-cli-bin-"));
+  const dir = mkdtempSync(join(tmpdir(), "flumemap-cli-bin-"));
   tempDirs.push(dir);
   mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(
@@ -123,9 +123,9 @@ describe("runCli", () => {
     });
 
     expect(result.server).toBeUndefined();
-    expect(existsSync(join(cwd, ".traceflow", "graph.json"))).toBe(true);
-    expect(existsSync(join(cwd, ".traceflow", "traceflow.d.ts"))).toBe(true);
-    expect(lines.join("\n")).toContain(".traceflow/graph.json");
+    expect(existsSync(join(cwd, ".flumemap", "graph.json"))).toBe(true);
+    expect(existsSync(join(cwd, ".flumemap", "flumemap.d.ts"))).toBe(true);
+    expect(lines.join("\n")).toContain(".flumemap/graph.json");
     expect(lines.join("\n")).toMatch(/in (?:\d+ms|\d+\.\d{2}s) ->/);
   });
 
@@ -140,10 +140,36 @@ describe("runCli", () => {
 
     expect(result.command).toBe("parse");
     expect(result.server).toBeUndefined();
-    expect(existsSync(join(cwd, ".traceflow"))).toBe(false);
+    expect(existsSync(join(cwd, ".flumemap"))).toBe(false);
     expect(lines.join("\n")).toMatch(
       /Parsed 1\/1 files in (?:\d+ms|\d+\.\d{2}s) \(dry-run, nothing written\)/,
     );
+  });
+
+  it("prints metadata warnings to stderr during parse and parse --dry-run", async () => {
+    const cwd = createFixtureRepo();
+    writeFileSync(
+      join(cwd, "package.json"),
+      JSON.stringify({ name: "fixture", packageManager: "pnpm@9.0.0" }),
+      "utf8",
+    );
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await runCli(["parse", "--dry-run"], { cwd, log: () => {} });
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenLastCalledWith(
+        'node_modules not found — resolution may be incomplete. Run "pnpm install" and re-scan.',
+      );
+
+      warnSpy.mockClear();
+      await runCli(["parse"], { cwd, log: () => {} });
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy).toHaveBeenLastCalledWith(
+        'node_modules not found — resolution may be incomplete. Run "pnpm install" and re-scan.',
+      );
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it("runs `--help` without starting a server or writing files", async () => {
@@ -157,9 +183,9 @@ describe("runCli", () => {
 
     expect(result.command).toBe("help");
     expect(result.server).toBeUndefined();
-    expect(existsSync(join(cwd, ".traceflow"))).toBe(false);
+    expect(existsSync(join(cwd, ".flumemap"))).toBe(false);
     const output = lines.join("\n");
-    expect(output).toContain("TraceFlow");
+    expect(output).toContain("FlumeMap");
     expect(output).toContain("Usage:");
     expect(output).toContain("--dry-run");
   });
