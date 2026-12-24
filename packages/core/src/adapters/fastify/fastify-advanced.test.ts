@@ -197,4 +197,85 @@ describe("Fastify adapter @fastify/autoload", () => {
     expect(labels).toContain("GET /api/invoices");
     expect(labels).toContain("GET /meta");
   });
+
+  it("supports import.meta.dirname, new URL(..., import.meta.url), fileURLToPath, and multiline dirNameRoutePrefix: false", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        dependencies: { fastify: "^5.0.0", "@fastify/autoload": "^6.0.0" },
+      }),
+      "src/server.ts": `
+        import path from "node:path";
+        import { fileURLToPath } from "node:url";
+        import Fastify from "fastify";
+        import AutoLoad from "@fastify/autoload";
+        const app = Fastify();
+        app.register(AutoLoad, {
+          dir: path.join(import.meta.dirname, "esm-join"),
+          dirNameRoutePrefix: false,
+          options: { prefix: "/v1" },
+        });
+        app.register(AutoLoad, {
+          dir: new URL("./esm-url", import.meta.url),
+        });
+        app.register(AutoLoad, {
+          dir: fileURLToPath(new URL("./esm-file-url", import.meta.url)),
+        });
+      `,
+      "src/esm-join/admin/stats.ts": `
+        function getStats() { return {}; }
+        export default async function statsPlugin(fastify) {
+          fastify.get("/stats", getStats);
+        }
+      `,
+      "src/esm-url/ping/index.ts": `
+        function ping() { return "pong"; }
+        export default async function pingPlugin(fastify) {
+          fastify.get("/ping", ping);
+        }
+      `,
+      "src/esm-file-url/status.ts": `
+        function status() { return "ok"; }
+        export default async function statusPlugin(fastify) {
+          fastify.get("/status", status);
+        }
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const labels = entryPoints(graph).map((e) => e.label);
+    expect(labels).toContain("GET /v1/stats");
+    expect(labels).toContain("GET /ping/ping");
+    expect(labels).toContain("GET /status");
+  });
+
+  it("bypasses route prefix encapsulation for Symbol.for('skip-override') = true only", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/shared.ts": `
+        function getHealth() { return { ok: true }; }
+        export async function unencapsulated(fastify) {
+          fastify.get("/health", getHealth);
+        }
+        unencapsulated[Symbol.for("skip-override")] = true;
+
+        function getScoped() { return { ok: true }; }
+        export async function encapsulated(fastify) {
+          fastify.get("/scoped", getScoped);
+        }
+        encapsulated[Symbol.for("skip-override")] = false;
+      `,
+      "src/server.ts": `
+        import Fastify from "fastify";
+        import { unencapsulated, encapsulated } from "./shared";
+        const app = Fastify();
+        app.register(unencapsulated, { prefix: "/api" });
+        app.register(encapsulated, { prefix: "/api" });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const labels = entryPoints(graph).map((e) => e.label);
+    expect(labels).toContain("GET /health");
+    expect(labels).toContain("GET /api/scoped");
+  });
 });

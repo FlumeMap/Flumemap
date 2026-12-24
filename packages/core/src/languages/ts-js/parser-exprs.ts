@@ -25,6 +25,7 @@ interface AstLike {
   expression?: unknown;
   id?: { name?: string };
   object?: unknown;
+  meta?: { type?: string; name?: string };
   property?: { type?: string; name?: string };
   callee?: unknown;
   arguments?: readonly unknown[];
@@ -95,6 +96,9 @@ export function extractSingleExprRef(
   }
   if (node.type === "Literal" && typeof node.value === "string") {
     return { kind: "string_literal", value: node.value };
+  }
+  if (node.type === "Literal" && typeof node.value === "boolean") {
+    return { kind: "boolean_literal", value: node.value };
   }
   if (node.type === "Identifier" && node.name) {
     return { kind: "identifier", name: node.name };
@@ -175,6 +179,24 @@ export function extractSingleExprRef(
         memberName: node.property.name,
       };
     }
+    if (
+      obj?.type === "MetaProperty" &&
+      obj.meta?.name === "import" &&
+      obj.property?.name === "meta"
+    ) {
+      return {
+        kind: "member",
+        objectName: "import.meta",
+        memberName: node.property.name,
+      };
+    }
+  }
+  if (node.type === "NewExpression") {
+    const calleeRef = extractSingleExprRef(node.callee, ctx);
+    const argRefs = extractExprRefs(node.arguments ?? [], ctx);
+    if (calleeRef) {
+      return { kind: "new", callee: calleeRef, args: argRefs };
+    }
   }
   if (node.type === "CallExpression") {
     const callee = unwrapTsExpression(node.callee) as AstLike | null;
@@ -196,6 +218,37 @@ export function extractSingleExprRef(
     return { kind: "unknown", name: "<expression>" };
   }
   return null;
+}
+
+/** Extract `ident[Symbol.for("name")] = true` assignments for framework metadata (e.g. Fastify `skip-override`). */
+export function extractSymbolPropertyAssignment(
+  rawLeft: unknown,
+  rawRight: unknown,
+): { objectName: string; symbolName: string } | null {
+  const right = unwrapTsExpression(rawRight) as AstLike | null;
+  if (right?.type !== "Literal" || right.value !== true) {
+    return null;
+  }
+  const left = unwrapTsExpression(rawLeft) as AstLike | null;
+  if (!left || left.type !== "MemberExpression" || !left.computed) {
+    return null;
+  }
+  const obj = unwrapTsExpression(left.object) as AstLike | null;
+  if (obj?.type !== "Identifier" || !obj.name) {
+    return null;
+  }
+  const prop = unwrapTsExpression(left.property) as AstLike | null;
+  if (!prop || prop.type !== "CallExpression") {
+    return null;
+  }
+  if (extractStaticCalleeName(prop.callee) !== "Symbol.for") {
+    return null;
+  }
+  const firstArg = unwrapTsExpression(prop.arguments?.[0]) as AstLike | null;
+  if (firstArg?.type !== "Literal" || typeof firstArg.value !== "string") {
+    return null;
+  }
+  return { objectName: obj.name, symbolName: firstArg.value };
 }
 
 /** Extract normalized `RawExprRef` entries for a call's argument list. */

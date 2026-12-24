@@ -53,6 +53,29 @@ function isPathJoinCall(callee: RawExprRef): boolean {
   );
 }
 
+function isFileUrlToPathCall(callee: RawExprRef): boolean {
+  if (callee.kind === "identifier" && callee.name === "fileURLToPath") {
+    return true;
+  }
+  return (
+    callee.kind === "member" &&
+    callee.memberName === "fileURLToPath" &&
+    callee.objectName === "url"
+  );
+}
+
+function isDirBaseRef(ref: RawExprRef | undefined): boolean {
+  if (!ref) {
+    return false;
+  }
+  return (
+    (ref.kind === "identifier" && ref.name === "__dirname") ||
+    (ref.kind === "member" &&
+      ref.objectName === "import.meta" &&
+      ref.memberName === "dirname")
+  );
+}
+
 function resolveAutoloadDir(
   callerRelPath: string,
   dirRef: RawExprRef | undefined,
@@ -67,9 +90,32 @@ function resolveAutoloadDir(
     return joinPosixDir(callerDir, dirRef.value);
   }
 
+  if (
+    dirRef.kind === "member" &&
+    dirRef.objectName === "import.meta" &&
+    dirRef.memberName === "dirname"
+  ) {
+    return callerDir;
+  }
+
+  if (
+    dirRef.kind === "new" &&
+    dirRef.callee.kind === "identifier" &&
+    dirRef.callee.name === "URL" &&
+    dirRef.args[0]?.kind === "string_literal" &&
+    dirRef.args[1]?.kind === "member" &&
+    dirRef.args[1].objectName === "import.meta" &&
+    dirRef.args[1].memberName === "url"
+  ) {
+    return joinPosixDir(callerDir, dirRef.args[0].value);
+  }
+
+  if (dirRef.kind === "call" && isFileUrlToPathCall(dirRef.callee)) {
+    return resolveAutoloadDir(callerRelPath, dirRef.args[0]);
+  }
+
   if (dirRef.kind === "call" && isPathJoinCall(dirRef.callee)) {
-    const first = dirRef.args[0];
-    if (first?.kind === "identifier" && first.name === "__dirname") {
+    if (isDirBaseRef(dirRef.args[0])) {
       const segments: string[] = [];
       for (let i = 1; i < dirRef.args.length; i++) {
         const arg = dirRef.args[i];
@@ -82,13 +128,11 @@ function resolveAutoloadDir(
     }
   }
 
-  // `import.meta.dirname` and `new URL(...)` currently collapse to `{ kind: "unknown" }` in `RawExprRef`.
   return null;
 }
 
 function extractAutoloadOptions(
   optsRef: RawExprRef | undefined,
-  codeSnippet: string,
 ): {
   dirRef: RawExprRef | undefined;
   dirNameRoutePrefix: boolean;
@@ -98,13 +142,11 @@ function extractAutoloadOptions(
     return null;
   }
 
-  // `RawExprRef` does not yet carry a boolean literal variant, so fall back to single-line snippet inspection.
-  let dirNameRoutePrefix = true;
-  if ("dirNameRoutePrefix" in optsRef.properties) {
-    if (/\bdirNameRoutePrefix\s*:\s*false\b/.test(codeSnippet)) {
-      dirNameRoutePrefix = false;
-    }
-  }
+  const dirNameRoutePrefixRef = optsRef.properties.dirNameRoutePrefix;
+  const dirNameRoutePrefix =
+    dirNameRoutePrefixRef?.kind === "boolean_literal"
+      ? dirNameRoutePrefixRef.value
+      : true;
 
   let explicitPrefix = "";
   const optionsProp = optsRef.properties.options;
@@ -136,7 +178,7 @@ export function resolveAutoloadTargets(
     return null;
   }
 
-  const opts = extractAutoloadOptions(reg.optsRef, reg.codeSnippet);
+  const opts = extractAutoloadOptions(reg.optsRef);
   if (!opts) {
     return { resolved: false, targets: [] };
   }

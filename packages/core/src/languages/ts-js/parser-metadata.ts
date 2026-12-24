@@ -43,6 +43,7 @@ export interface RawFunction {
 
 export type RawExprRef =
   | { kind: "string_literal"; value: string }
+  | { kind: "boolean_literal"; value: boolean }
   | { kind: "identifier"; name: string }
   | { kind: "inline_fn"; name: string }
   | {
@@ -53,6 +54,11 @@ export type RawExprRef =
     }
   | {
       kind: "call";
+      callee: RawExprRef;
+      args: RawExprRef[];
+    }
+  | {
+      kind: "new";
       callee: RawExprRef;
       args: RawExprRef[];
     }
@@ -112,6 +118,8 @@ export interface ParsedFileFragment {
   varInits?: Record<string, string>;
   /** Normalized call expression refs for module-level `const x = call(...)` and `export default call(...)` initializers. */
   callInits?: Record<string, RawExprRef>;
+  /** Symbol property assignments set to `true` (e.g. `fn[Symbol.for("skip-override")] = true`). */
+  symbolProperties?: Record<string, string[]>;
   instanceClasses?: Record<string, string>;
   /** Local variable names initialized by a factory call or `new` expression, mapped to the root callee identifier. */
   bindingOrigins?: Record<string, string>;

@@ -15,8 +15,22 @@ export function collectFpNames(fragment: ParsedFileFragment): Set<string> {
   return names;
 }
 
-/** Check whether a file imports `"fastify-plugin"` or declares an `fp(...)` call initializer. */
+function hasSkipOverride(
+  fragment: ParsedFileFragment,
+  symbol: string,
+): boolean {
+  return Boolean(
+    fragment.symbolProperties?.[symbol]?.includes("skip-override"),
+  );
+}
+
+/** Check whether a file imports `"fastify-plugin"`, declares an `fp(...)` call initializer, or sets `Symbol.for("skip-override")`. */
 export function hasFastifyPluginSignal(fragment: ParsedFileFragment): boolean {
+  for (const syms of Object.values(fragment.symbolProperties ?? {})) {
+    if (syms.includes("skip-override")) {
+      return true;
+    }
+  }
   const fpNames = collectFpNames(fragment);
   if (fpNames.size === 0) {
     return false;
@@ -72,7 +86,11 @@ export function resolvePluginTarget(
 
   if (ref.kind === "inline_fn") {
     return record.fnBySymbol.has(ref.name)
-      ? { targetRecord: record, fnSymbol: ref.name, isFpWrapped }
+      ? {
+          targetRecord: record,
+          fnSymbol: ref.name,
+          isFpWrapped: isFpWrapped || hasSkipOverride(record.fragment, ref.name),
+        }
       : null;
   }
 
@@ -105,7 +123,11 @@ export function resolvePluginTarget(
     visited.add(visitKey);
 
     if (record.fnBySymbol.has(ref.name)) {
-      return { targetRecord: record, fnSymbol: ref.name, isFpWrapped };
+      return {
+        targetRecord: record,
+        fnSymbol: ref.name,
+        isFpWrapped: isFpWrapped || hasSkipOverride(record.fragment, ref.name),
+      };
     }
     const callInit = record.fragment.callInits?.[ref.name];
     if (callInit) {
@@ -128,7 +150,9 @@ export function resolvePluginTarget(
         return {
           targetRecord: resolved.targetRecord,
           fnSymbol: resolved.targetLocalName,
-          isFpWrapped,
+          isFpWrapped:
+            isFpWrapped ||
+            hasSkipOverride(resolved.targetRecord.fragment, resolved.targetLocalName),
         };
       }
       const targetCallInit =
@@ -214,7 +238,12 @@ export function resolvePluginTarget(
         return {
           targetRecord: memberResolved.targetRecord,
           fnSymbol: memberResolved.targetLocalName,
-          isFpWrapped,
+          isFpWrapped:
+            isFpWrapped ||
+            hasSkipOverride(
+              memberResolved.targetRecord.fragment,
+              memberResolved.targetLocalName,
+            ),
         };
       }
       const targetCallInit =
@@ -261,7 +290,11 @@ export function resolveExportedPluginInRecord(
       );
     }
     if (targetRecord.fnBySymbol.has(localName)) {
-      return { targetRecord, fnSymbol: localName, isFpWrapped };
+      return {
+        targetRecord,
+        fnSymbol: localName,
+        isFpWrapped: isFpWrapped || hasSkipOverride(targetRecord.fragment, localName),
+      };
     }
   }
 
@@ -326,16 +359,21 @@ export function resolveExportedPluginInRecord(
   return null;
 }
 
-/** Collect all local `fp(...)`-wrapped function symbols inside a single file fragment. */
+/** Collect all local `fp(...)`-wrapped or `Symbol.for("skip-override")` function symbols inside a single file fragment. */
 export function collectLocalFpFnSymbols(
   fragment: ParsedFileFragment,
 ): Set<string> {
   const symbols = new Set<string>();
+  const fnSymbols = new Set(fragment.functions.map((f) => f.symbol));
+  for (const [sym, props] of Object.entries(fragment.symbolProperties ?? {})) {
+    if (fnSymbols.has(sym) && props.includes("skip-override")) {
+      symbols.add(sym);
+    }
+  }
   const fpNames = collectFpNames(fragment);
   if (fpNames.size === 0) {
     return symbols;
   }
-  const fnSymbols = new Set(fragment.functions.map((f) => f.symbol));
   const visitRef = (ref: RawExprRef): void => {
     if (ref.kind === "inline_fn" && fnSymbols.has(ref.name)) {
       symbols.add(ref.name);

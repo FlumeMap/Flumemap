@@ -48,6 +48,8 @@ export function formatHandlerRef(handler: RawExprRef): string {
   switch (handler.kind) {
     case "string_literal":
       return JSON.stringify(handler.value);
+    case "boolean_literal":
+      return String(handler.value);
     case "identifier":
     case "inline_fn":
     case "unknown":
@@ -64,6 +66,8 @@ export function formatHandlerRef(handler: RawExprRef): string {
       return `import(${handler.specifier ? JSON.stringify(handler.specifier) : "<dynamic>"})`;
     case "call":
       return `${formatHandlerRef(handler.callee)}(${handler.args.map(formatHandlerRef).join(", ")})`;
+    case "new":
+      return `new ${formatHandlerRef(handler.callee)}(${handler.args.map(formatHandlerRef).join(", ")})`;
   }
 }
 

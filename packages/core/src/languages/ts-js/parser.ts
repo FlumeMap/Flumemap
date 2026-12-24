@@ -20,6 +20,7 @@ import {
   extractMemberCallChain,
   extractSingleExprRef,
   extractStaticCalleeName,
+  extractSymbolPropertyAssignment,
   registerObjectPropertyNames,
   registerWrappedHandlerName,
 } from "./parser-exprs.js";
@@ -99,6 +100,7 @@ export class OxcLanguageParser implements LanguageParser {
     );
     const varInits: Record<string, string> = {};
     const callInits: Record<string, RawExprRef> = {};
+    const symbolProperties: Record<string, string[]> = {};
     const instanceClasses: Record<string, string> = {};
     const bindingOrigins: Record<string, string> = {};
     const destructuredBindings: Record<
@@ -275,7 +277,17 @@ export class OxcLanguageParser implements LanguageParser {
         }
       },
       AssignmentExpression(node) {
-        if (node.operator === "=") handleCjsAssignment(node.left, node.right, fnStack.length === 0, cjsCtx);
+        if (node.operator === "=") {
+          handleCjsAssignment(node.left, node.right, fnStack.length === 0, cjsCtx);
+          const symProp = extractSymbolPropertyAssignment(node.left, node.right);
+          if (symProp) {
+            const existing = symbolProperties[symProp.objectName] ?? [];
+            if (!existing.includes(symProp.symbolName)) {
+              existing.push(symProp.symbolName);
+              symbolProperties[symProp.objectName] = existing;
+            }
+          }
+        }
       },
       VariableDeclarator(node) {
         if (handleRequireVariableDeclarator(node.id, node.init, fnStack.length === 0, cjsCtx)) return;
@@ -519,6 +531,7 @@ export class OxcLanguageParser implements LanguageParser {
       ...(directives.length > 0 ? { directives } : {}),
       ...(Object.keys(varInits).length > 0 ? { varInits } : {}),
       ...(Object.keys(callInits).length > 0 ? { callInits } : {}),
+      ...(Object.keys(symbolProperties).length > 0 ? { symbolProperties } : {}),
       ...(Object.keys(instanceClasses).length > 0 ? { instanceClasses } : {}),
       ...(Object.keys(bindingOrigins).length > 0 ? { bindingOrigins } : {}),
       ...(Object.keys(destructuredBindings).length > 0

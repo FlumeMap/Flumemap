@@ -27,9 +27,9 @@ function computeParsedFragmentShapeHash(): string {
 
 describe("CACHE_VERSION guard", () => {
   it("bumps CACHE_VERSION when ParsedFileFragment or Raw* types change", () => {
-    const pinnedVersion = 8;
+    const pinnedVersion = 9;
     const pinnedShapeHash =
-      "8578a9e6f338b6984d6194931dae7d7befc3c86b51204d5a550a67f263b91635";
+      "0f0c4413dc1d77332be93694ea710f3ae47ed1463f3e7c105b2f82a4d67d6257";
     const currentShapeHash = computeParsedFragmentShapeHash();
 
     if (currentShapeHash !== pinnedShapeHash) {
