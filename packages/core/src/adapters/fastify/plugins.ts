@@ -234,7 +234,7 @@ export function resolvePluginTarget(
   return null;
 }
 
-function resolveExportedPluginInRecord(
+export function resolveExportedPluginInRecord(
   allFileRecords: ReadonlyMap<string, LinkableFileRecord>,
   targetRecord: LinkableFileRecord,
   exportName: string,

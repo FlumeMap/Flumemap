@@ -48,6 +48,15 @@ export interface ExtractedFastifyRegister {
   pluginRef: RawExprRef | null;
   /** `null` when `{ prefix }` is explicitly provided as a non-literal expression. */
   prefix: string | null;
+  optsRef?: RawExprRef;
+  line: number;
+  codeSnippet: string;
+}
+
+export interface ExtractedFastifyHook {
+  kind: "hook" | "error_handler" | "not_found";
+  hookName?: string;
+  handler?: RawExprRef;
   line: number;
   codeSnippet: string;
 }
@@ -256,7 +265,7 @@ function extractRouteObjectDetails(arg: RawExprRef): {
   };
 }
 
-/** Extract Fastify routes and `register()` calls from a single parsed file fragment. */
+/** Extract Fastify routes, `register()` calls, and lifecycle hooks from a single parsed file fragment. */
 export function extractFileFastifyCalls(
   fragment: ParsedFileFragment,
   pluginFnSymbols: ReadonlySet<string>,
@@ -264,10 +273,12 @@ export function extractFileFastifyCalls(
 ): {
   routes: ExtractedFastifyRoute[];
   registers: ExtractedFastifyRegister[];
+  hooks: ExtractedFastifyHook[];
 } {
   const isFastifyVar = buildFastifyVarLookup(fragment, pluginFnSymbols);
   const routes: ExtractedFastifyRoute[] = [];
   const registers: ExtractedFastifyRegister[] = [];
+  const hooks: ExtractedFastifyHook[] = [];
 
   for (const call of fragment.calls) {
     if (
@@ -337,11 +348,46 @@ export function extractFileFastifyCalls(
         fromSymbol: call.fromSymbol,
         pluginRef: args[0] ?? null,
         prefix,
+        ...(optsArg ? { optsRef: optsArg } : {}),
+        line: call.line,
+        codeSnippet: call.codeSnippet,
+      });
+      continue;
+    }
+
+    if (method === "addHook" && args.length >= 2 && args[0]?.kind === "string_literal") {
+      onClaim?.(call);
+      hooks.push({
+        kind: "hook",
+        hookName: args[0].value,
+        handler: args[1],
+        line: call.line,
+        codeSnippet: call.codeSnippet,
+      });
+      continue;
+    }
+
+    if (method === "setErrorHandler" && args.length >= 1) {
+      onClaim?.(call);
+      hooks.push({
+        kind: "error_handler",
+        handler: args[0],
+        line: call.line,
+        codeSnippet: call.codeSnippet,
+      });
+      continue;
+    }
+
+    if (method === "setNotFoundHandler" && args.length >= 1) {
+      onClaim?.(call);
+      hooks.push({
+        kind: "not_found",
+        handler: args.length >= 2 ? args[1] : args[0],
         line: call.line,
         codeSnippet: call.codeSnippet,
       });
     }
   }
 
-  return { routes, registers };
+  return { routes, registers, hooks };
 }

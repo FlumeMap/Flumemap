@@ -18,12 +18,15 @@ import type {
   FrameworkDetectionContext,
   FrameworkEmitContext,
 } from "../types.js";
+import { resolveAutoloadTargets } from "./autoload.js";
 import {
   extractFileFastifyCalls,
   hasFastifyImportsOrSignals,
+  type ExtractedFastifyHook,
   type ExtractedFastifyRegister,
   type ExtractedFastifyRoute,
 } from "./extract.js";
+import { emitFastifyLifecycleHandlers } from "./lifecycle.js";
 import {
   collectLocalFpFnSymbols,
   hasFastifyPluginSignal,
@@ -100,6 +103,24 @@ function linkFastifyRoutes(
       );
       for (const reg of extracted.registers) {
         if (!reg.pluginRef) continue;
+        const autoload = resolveAutoloadTargets(
+          fileRecords,
+          allFileRecords,
+          record,
+          reg,
+        );
+        if (autoload) {
+          if (autoload.resolved) {
+            for (const { target } of autoload.targets) {
+              const targetSet = getPluginSymbols(target.targetRecord.relPath);
+              if (!targetSet.has(target.fnSymbol)) {
+                targetSet.add(target.fnSymbol);
+                changed = true;
+              }
+            }
+          }
+          continue;
+        }
         const target = resolvePluginTarget(allFileRecords, record, reg.pluginRef);
         if (!target) continue;
         const targetSet = getPluginSymbols(target.targetRecord.relPath);
@@ -113,8 +134,13 @@ function linkFastifyRoutes(
 
   const extractedByFile = new Map<
     string,
-    { routes: ExtractedFastifyRoute[]; registers: ExtractedFastifyRegister[] }
+    {
+      routes: ExtractedFastifyRoute[];
+      registers: ExtractedFastifyRegister[];
+      hooks: ExtractedFastifyHook[];
+    }
   >();
+  const hooksByFile = new Map<string, ExtractedFastifyHook[]>();
   const edgesByScope = new Map<string, PluginEdge[]>();
   const registeredTargetScopes = new Set<string>();
   const allScopes = new Set<string>();
@@ -126,6 +152,7 @@ function linkFastifyRoutes(
       (call) => claimCall?.(record.relPath, call),
     );
     extractedByFile.set(record.relPath, extracted);
+    hooksByFile.set(record.relPath, extracted.hooks);
 
     for (const route of extracted.routes) {
       allScopes.add(scopeKey(record.relPath, route.fromSymbol));
@@ -133,6 +160,34 @@ function linkFastifyRoutes(
     for (const reg of extracted.registers) {
       const parentKey = scopeKey(record.relPath, reg.fromSymbol);
       allScopes.add(parentKey);
+      const autoload = reg.pluginRef
+        ? resolveAutoloadTargets(fileRecords, allFileRecords, record, reg)
+        : null;
+      if (autoload) {
+        if (!autoload.resolved) {
+          unresolved.push({
+            kind: "route",
+            from: record.fileId,
+            codeSnippet: reg.codeSnippet,
+            reason: "dynamic",
+            line: reg.line,
+          });
+          continue;
+        }
+        for (const { target, prefix } of autoload.targets) {
+          const targetKey = scopeKey(target.targetRecord.relPath, target.fnSymbol);
+          allScopes.add(targetKey);
+          registeredTargetScopes.add(targetKey);
+          const list = edgesByScope.get(parentKey) ?? [];
+          list.push({
+            targetScopeKey: targetKey,
+            prefix,
+            targetIsFpWrapped: target.isFpWrapped,
+          });
+          edgesByScope.set(parentKey, list);
+        }
+        continue;
+      }
       const target = reg.pluginRef
         ? resolvePluginTarget(allFileRecords, record, reg.pluginRef)
         : null;
@@ -301,6 +356,15 @@ function linkFastifyRoutes(
     }
     emitRefList(route.postHooks, record, route, entryPointId, nextOrder);
   }
+
+  emitFastifyLifecycleHandlers(
+    fileRecords,
+    allFileRecords,
+    hooksByFile,
+    entryPointNodes,
+    addEdge,
+    unresolved,
+  );
 }
 
 /** Fastify `FrameworkAdapter` with canonical ID `"fastify"`. */

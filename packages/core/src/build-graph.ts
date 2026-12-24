@@ -11,6 +11,7 @@ import {
 } from "./discover.js";
 import { expressAdapter } from "./adapters/express/index.js";
 import { nextjsAppRouterAdapter } from "./adapters/nextjs-app-router/index.js";
+import { nextjsPagesRouterAdapter } from "./adapters/nextjs-pages-router/index.js";
 import { fastifyAdapter } from "./adapters/fastify/index.js";
 import { resolveFileRole, type FrameworkAdapter } from "./adapters/types.js";
 import { linkCallEdges } from "./call-linker.js";
@@ -293,6 +294,7 @@ export async function buildGraph(
   const adapters = options.adapters ?? [
     expressAdapter,
     nextjsAppRouterAdapter,
+    nextjsPagesRouterAdapter,
     fastifyAdapter,
   ];
   const detection = detectAdaptersByWorkspace(
