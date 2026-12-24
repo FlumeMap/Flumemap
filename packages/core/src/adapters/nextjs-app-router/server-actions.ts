@@ -1,6 +1,9 @@
 import type { ParsedFileFragment } from "../../languages/ts-js/parser.js";
 import { compareAscii, type Edge, type EntryPointNode } from "../../schema.js";
-import type { LinkableFileRecord } from "../../symbol-linker.js";
+import {
+  resolveExportToFunctionId,
+  type LinkableFileRecord,
+} from "../../symbol-linker.js";
 import { resolveHandlerRef } from "../shared.js";
 
 const USE_SERVER_DIRECTIVE = "use server";
@@ -71,6 +74,50 @@ export function emitServerActionEntryPoints(
           to: fnId,
           order,
         });
+      });
+    }
+
+    const sortedReexports = [...(record.fragment.reexports ?? [])].sort(
+      (a, b) => compareAscii(a.exportedName, b.exportedName),
+    );
+    for (const reexp of sortedReexports) {
+      if (reexp.exportedName === "*") {
+        continue;
+      }
+      const resolved = resolveExportToFunctionId(
+        allFileRecords,
+        record,
+        reexp.exportedName,
+      );
+      if (!resolved.fnId || emittedFnIds.has(resolved.fnId)) {
+        continue;
+      }
+      const rest = resolved.fnId.slice("fn:".length);
+      const hashIdx = rest.indexOf("#");
+      if (hashIdx === -1) {
+        continue;
+      }
+      const targetRel = rest.slice(0, hashIdx);
+      const targetSymbol = rest.slice(hashIdx + 1);
+      const targetFn = allFileRecords.get(targetRel)?.fnBySymbol.get(targetSymbol);
+      if (!targetFn?.isAsync) {
+        continue;
+      }
+      const entryPointId: `entry:${string}` = `entry:action:${record.relPath}#${reexp.exportedName}`;
+      if (!entryPointNodes.has(entryPointId)) {
+        entryPointNodes.set(entryPointId, {
+          id: entryPointId,
+          kind: "entry_point",
+          parentId: record.fileId,
+          label: `ACTION ${reexp.exportedName}`,
+        });
+      }
+      emittedFnIds.add(resolved.fnId);
+      addEdge({
+        kind: "handles",
+        from: entryPointId,
+        to: resolved.fnId,
+        order: 0,
       });
     }
   }

@@ -178,6 +178,31 @@ describe("Fastify adapter", () => {
     ]);
   });
 
+  it("extracts fastify.route({ method, path, handler }) identically to url", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/server.ts": `
+        import fastify from "fastify";
+        const app = fastify();
+
+        function listItems() { return []; }
+
+        app.route({
+          method: "GET",
+          path: "/items",
+          handler: listItems,
+        });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(entryIds(graph)).toEqual(["entry:http:GET /items"]);
+    expect(entryLabels(graph)).toEqual(["GET /items"]);
+    expect(handlesTargetsFor(graph, "entry:http:GET /items")).toEqual([
+      "fn:src/server.ts#listItems",
+    ]);
+  });
+
   it("tracks withTypeProvider aliases and typed FastifyInstance parameters", async () => {
     const repo = createFixture({
       "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
@@ -553,5 +578,96 @@ describe("Fastify adapter", () => {
       handlesTargetsFor(graph, "entry:http:src/admin-app.ts:GET /status"),
     ).toEqual(["fn:src/admin-app.ts#adminStatus"]);
     assertNoEntryCollisions(graph);
+  });
+
+  it("emits ordered handles edges for shorthand route hooks (preHooks -> handler -> postHooks)", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/server.ts": `
+        import fastify from "fastify";
+        const app = fastify();
+        function authHook() {}
+        function validateA() {}
+        function validateB() {}
+        function getUser() { return {}; }
+        function addHeaders() {}
+
+        app.get(
+          "/users",
+          {
+            onRequest: authHook,
+            preHandler: [validateA, validateB],
+            onSend: addHeaders,
+          },
+          getUser,
+        );
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(handlesTargetsFor(graph, "entry:http:GET /users")).toEqual([
+      "fn:src/server.ts#authHook",
+      "fn:src/server.ts#validateA",
+      "fn:src/server.ts#validateB",
+      "fn:src/server.ts#getUser",
+      "fn:src/server.ts#addHeaders",
+    ]);
+  });
+
+  it("emits ordered handles edges for .route() hooks and handler", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({ dependencies: { fastify: "^5.0.0" } }),
+      "src/server.ts": `
+        import fastify from "fastify";
+        const app = fastify();
+        function requireRole() {}
+        function updateItem() { return {}; }
+
+        app.route({
+          method: "POST",
+          path: "/items",
+          preHandler: requireRole,
+          handler: updateItem,
+        });
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(handlesTargetsFor(graph, "entry:http:POST /items")).toEqual([
+      "fn:src/server.ts#requireRole",
+      "fn:src/server.ts#updateItem",
+    ]);
+  });
+
+  it("records unresolved external route hooks without dropping the resolved handler", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        dependencies: { fastify: "^5.0.0", "some-auth-pkg": "^1.0.0" },
+      }),
+      "node_modules/some-auth-pkg/package.json": JSON.stringify({
+        name: "some-auth-pkg",
+        main: "index.js",
+      }),
+      "node_modules/some-auth-pkg/index.js": `export function externalAuth() {}`,
+      "src/server.ts": `
+        import fastify from "fastify";
+        import { externalAuth } from "some-auth-pkg";
+        const app = fastify();
+        function getSecret() { return "secret"; }
+
+        app.get("/secret", { onRequest: externalAuth }, getSecret);
+      `,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(handlesTargetsFor(graph, "entry:http:GET /secret")).toEqual([
+      "fn:src/server.ts#getSecret",
+    ]);
+    const routeUnresolved = (graph.unresolved ?? []).filter(
+      (u) => u.kind === "route",
+    );
+    expect(routeUnresolved).toHaveLength(1);
+    expect(routeUnresolved[0]?.reason).toBe("external");
+    expect(routeUnresolved[0]?.codeSnippet).toContain("[externalAuth]");
   });
 });

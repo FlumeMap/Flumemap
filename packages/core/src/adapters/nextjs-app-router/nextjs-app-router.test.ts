@@ -752,4 +752,294 @@ describe("nextjsAppRouterAdapter", () => {
       "entry:middleware:apps/web/middleware.ts",
     ]);
   });
+
+  it("classifies default, forbidden, unauthorized, and global-not-found roles without emitting entry:page", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-new-roles",
+        dependencies: { next: "15.0.0" },
+      }),
+      "app/default.tsx": `export default function DefaultFallback() { return null; }\n`,
+      "app/forbidden.tsx": `export default function Forbidden() { return null; }\n`,
+      "app/unauthorized.tsx": `export default function Unauthorized() { return null; }\n`,
+      "app/global-not-found.tsx": `export default function GlobalNotFound() { return null; }\n`,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const roleOf = (relPath: string): string | undefined => {
+      const node = graph.nodes.find((n) => n.id === `file:${relPath}`);
+      return node?.kind === "file" ? node.role : undefined;
+    };
+
+    expect(roleOf("app/default.tsx")).toBe("default_fallback");
+    expect(roleOf("app/forbidden.tsx")).toBe("forbidden");
+    expect(roleOf("app/unauthorized.tsx")).toBe("unauthorized");
+    expect(roleOf("app/global-not-found.tsx")).toBe("not_found");
+    expect(
+      graph.nodes.filter((n) => n.kind === "entry_point" && n.id.startsWith("entry:page:")),
+    ).toEqual([]);
+  });
+
+  it("emits instrumentation entry points for root and src instrumentation files", async () => {
+    const rootRepo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-instrumentation-root",
+        dependencies: { next: "15.0.0" },
+      }),
+      "instrumentation.ts": [
+        `export async function register() {}`,
+        `export function onRequestError() {}`,
+      ].join("\n"),
+    });
+
+    const rootGraph = await buildGraph(rootRepo, { useCache: false });
+    const rootFile = rootGraph.nodes.find((n) => n.id === "file:instrumentation.ts");
+    expect(rootFile?.kind === "file" ? rootFile.role : undefined).toBe("instrumentation");
+    expect(
+      rootGraph.nodes
+        .filter((n) => n.kind === "entry_point")
+        .map((n) => ({ id: n.id, label: n.label, parentId: n.parentId })),
+    ).toEqual([
+      {
+        id: "entry:instrumentation:instrumentation.ts#onRequestError",
+        label: "INSTRUMENTATION onRequestError",
+        parentId: "file:instrumentation.ts",
+      },
+      {
+        id: "entry:instrumentation:instrumentation.ts#register",
+        label: "INSTRUMENTATION register",
+        parentId: "file:instrumentation.ts",
+      },
+    ]);
+    expect(rootGraph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:instrumentation:instrumentation.ts#onRequestError",
+        to: "fn:instrumentation.ts#onRequestError",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:instrumentation:instrumentation.ts#register",
+        to: "fn:instrumentation.ts#register",
+        order: 0,
+      },
+    ]);
+
+    const srcRepo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-instrumentation-src",
+        dependencies: { next: "15.0.0" },
+      }),
+      "src/instrumentation.ts": [
+        `export async function register() {}`,
+        `export function onRequestError() {}`,
+      ].join("\n"),
+    });
+
+    const srcGraph = await buildGraph(srcRepo, { useCache: false });
+    const srcFile = srcGraph.nodes.find((n) => n.id === "file:src/instrumentation.ts");
+    expect(srcFile?.kind === "file" ? srcFile.role : undefined).toBe("instrumentation");
+    expect(
+      srcGraph.nodes
+        .filter((n) => n.kind === "entry_point")
+        .map((n) => ({ id: n.id, label: n.label, parentId: n.parentId })),
+    ).toEqual([
+      {
+        id: "entry:instrumentation:src/instrumentation.ts#onRequestError",
+        label: "INSTRUMENTATION onRequestError",
+        parentId: "file:src/instrumentation.ts",
+      },
+      {
+        id: "entry:instrumentation:src/instrumentation.ts#register",
+        label: "INSTRUMENTATION register",
+        parentId: "file:src/instrumentation.ts",
+      },
+    ]);
+    expect(srcGraph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:instrumentation:src/instrumentation.ts#onRequestError",
+        to: "fn:src/instrumentation.ts#onRequestError",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:instrumentation:src/instrumentation.ts#register",
+        to: "fn:src/instrumentation.ts#register",
+        order: 0,
+      },
+    ]);
+  });
+
+  it("emits GET HTTP entry points and api_endpoint role for metadata route files", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-metadata-routes",
+        dependencies: { next: "15.0.0" },
+      }),
+      "app/sitemap.ts": `export default function sitemap() { return []; }\n`,
+      "app/robots.ts": `export default function robots() { return {}; }\n`,
+      "app/manifest.ts": `export default function manifest() { return {}; }\n`,
+      "app/blog/[slug]/opengraph-image.tsx": `export default function Image() { return null; }\n`,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const roleOf = (relPath: string): string | undefined => {
+      const node = graph.nodes.find((n) => n.id === `file:${relPath}`);
+      return node?.kind === "file" ? node.role : undefined;
+    };
+
+    expect(roleOf("app/sitemap.ts")).toBe("api_endpoint");
+    expect(roleOf("app/robots.ts")).toBe("api_endpoint");
+    expect(roleOf("app/manifest.ts")).toBe("api_endpoint");
+    expect(roleOf("app/blog/[slug]/opengraph-image.tsx")).toBe("api_endpoint");
+
+    expect(
+      graph.nodes
+        .filter((n) => n.kind === "entry_point")
+        .map((n) => ({ id: n.id, label: n.label, parentId: n.parentId })),
+    ).toEqual([
+      {
+        id: "entry:http:GET /blog/[slug]/opengraph-image",
+        label: "GET /blog/[slug]/opengraph-image",
+        parentId: "file:app/blog/[slug]/opengraph-image.tsx",
+      },
+      {
+        id: "entry:http:GET /manifest",
+        label: "GET /manifest",
+        parentId: "file:app/manifest.ts",
+      },
+      {
+        id: "entry:http:GET /robots",
+        label: "GET /robots",
+        parentId: "file:app/robots.ts",
+      },
+      {
+        id: "entry:http:GET /sitemap",
+        label: "GET /sitemap",
+        parentId: "file:app/sitemap.ts",
+      },
+    ]);
+
+    expect(graph.edges.filter((e) => e.kind === "handles")).toEqual([
+      {
+        kind: "handles",
+        from: "entry:http:GET /blog/[slug]/opengraph-image",
+        to: "fn:app/blog/[slug]/opengraph-image.tsx#Image",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:GET /manifest",
+        to: "fn:app/manifest.ts#manifest",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:GET /robots",
+        to: "fn:app/robots.ts#robots",
+        order: 0,
+      },
+      {
+        kind: "handles",
+        from: "entry:http:GET /sitemap",
+        to: "fn:app/sitemap.ts#sitemap",
+        order: 0,
+      },
+    ]);
+  });
+
+  it("emits entry:action for async re-exports in file-level 'use server' modules and skips non-async ones", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-action-reexports",
+        dependencies: { next: "15.0.0" },
+      }),
+      "app/actions/impl.ts": [
+        `export async function createItem(name: string) { return name; }`,
+        `export function formatName(name: string) { return name.trim(); }`,
+      ].join("\n"),
+      "app/actions/index.ts": [
+        `"use server";`,
+        `export { createItem, formatName } from "./impl";`,
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const actionEntries = graph.nodes
+      .filter((n) => n.kind === "entry_point")
+      .filter((n) => n.id.startsWith("entry:action:"))
+      .map((n) => ({ id: n.id, label: n.label, parentId: n.parentId }));
+
+    expect(actionEntries).toEqual([
+      {
+        id: "entry:action:app/actions/index.ts#createItem",
+        label: "ACTION createItem",
+        parentId: "file:app/actions/index.ts",
+      },
+    ]);
+
+    expect(
+      graph.edges.filter((e) => e.kind === "handles" && e.from.startsWith("entry:action:")),
+    ).toEqual([
+      {
+        kind: "handles",
+        from: "entry:action:app/actions/index.ts#createItem",
+        to: "fn:app/actions/impl.ts#createItem",
+        order: 0,
+      },
+    ]);
+  });
+
+  it("classifies src/instrumentation-client.ts as instrumentation", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-instrumentation-client",
+        dependencies: { next: "15.3.0" },
+      }),
+      "src/instrumentation-client.ts": `export function onRouterTransitionStart() {}\n`,
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    const fileNode = graph.nodes.find(
+      (n) => n.id === "file:src/instrumentation-client.ts",
+    );
+    expect(fileNode?.kind === "file" ? fileNode.role : undefined).toBe(
+      "instrumentation",
+    );
+  });
+
+  it("emits entry:instrumentation and records external unresolved for wrapped onRequestError", async () => {
+    const repo = createFixture({
+      "package.json": JSON.stringify({
+        name: "next-instrumentation-external",
+        dependencies: { next: "15.0.0", "@example/logger": "1.0.0" },
+      }),
+      "instrumentation.ts": [
+        `import { createOnRequestError } from "@example/logger";`,
+        `const logger = { error: () => {} };`,
+        `export const onRequestError = createOnRequestError(logger);`,
+      ].join("\n"),
+    });
+
+    const graph = await buildGraph(repo, { useCache: false });
+    expect(
+      graph.nodes
+        .filter((n) => n.kind === "entry_point")
+        .map((n) => ({ id: n.id, label: n.label, parentId: n.parentId })),
+    ).toEqual([
+      {
+        id: "entry:instrumentation:instrumentation.ts#onRequestError",
+        label: "INSTRUMENTATION onRequestError",
+        parentId: "file:instrumentation.ts",
+      },
+    ]);
+    expect(graph.unresolved).toContainEqual({
+      kind: "route",
+      from: "file:instrumentation.ts",
+      codeSnippet: "onRequestError",
+      reason: "external",
+    });
+  });
 });

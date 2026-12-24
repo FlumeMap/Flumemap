@@ -243,6 +243,35 @@ function linkFastifyRoutes(
     }
   }
 
+  const emitRefList = (
+    refs: RawExprRef[] | undefined,
+    record: LinkableFileRecord,
+    route: ExtractedFastifyRoute,
+    entryPointId: `entry:${string}`,
+    nextOrder: () => number,
+  ): void => {
+    for (const ref of refs ?? []) {
+      for (const resolved of resolveHandlerRef(allFileRecords, record, ref)) {
+        if (resolved.fnId) {
+          addEdge({
+            kind: "handles",
+            from: entryPointId,
+            to: resolved.fnId,
+            order: nextOrder(),
+          });
+        } else {
+          unresolved.push({
+            kind: "route",
+            from: record.fileId,
+            codeSnippet: `${route.codeSnippet} [${formatHandlerRef(ref)}]`,
+            reason: resolved.isExternal ? "external" : "unresolvable",
+            line: route.line,
+          });
+        }
+      }
+    }
+  };
+
   for (const { record, route, label } of pendingRoutes) {
     const hasMultiFileCollision = (filesByLabel.get(label)?.size ?? 0) > 1;
     const entryPointId: `entry:${string}` = hasMultiFileCollision
@@ -256,6 +285,9 @@ function linkFastifyRoutes(
         label,
       });
     }
+    let order = 0;
+    const nextOrder = () => order++;
+    emitRefList(route.preHooks, record, route, entryPointId, nextOrder);
     if (!route.handler) {
       unresolved.push({
         kind: "route",
@@ -264,32 +296,10 @@ function linkFastifyRoutes(
         reason: "unresolvable",
         line: route.line,
       });
-      continue;
+    } else {
+      emitRefList([route.handler], record, route, entryPointId, nextOrder);
     }
-    const resolvedList = resolveHandlerRef(
-      allFileRecords,
-      record,
-      route.handler,
-    );
-    let order = 0;
-    for (const resolved of resolvedList) {
-      if (resolved.fnId) {
-        addEdge({
-          kind: "handles",
-          from: entryPointId,
-          to: resolved.fnId,
-          order: order++,
-        });
-      } else {
-        unresolved.push({
-          kind: "route",
-          from: record.fileId,
-          codeSnippet: `${route.codeSnippet} [${formatHandlerRef(route.handler)}]`,
-          reason: resolved.isExternal ? "external" : "unresolvable",
-          line: route.line,
-        });
-      }
-    }
+    emitRefList(route.postHooks, record, route, entryPointId, nextOrder);
   }
 }
 

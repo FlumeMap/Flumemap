@@ -32,7 +32,7 @@ export interface GraphInsights {
 }
 
 const ENTRY_CONVENTION_RE =
-  /(?:^|\/)(?:page|route|layout|middleware)(?:\.[^/]+)?$|(?:^|\/)(?:routes|middleware)\//i;
+  /(?:^|\/)(?:page|route|layout|middleware|default|forbidden|unauthorized|global-not-found|instrumentation(?:-client)?)(?:\.[^/]+)?$|(?:^|\/)(?:routes|middleware)\//i;
 const TEST_FILE_RE =
   /\.(?:test|spec)\.[^/]+$|(?:^|\/)(?:__tests__|tests?)\//i;
 const CONFIG_FILE_RE = /(?:^|\/)[^/]+\.config\.[^/]+$/i;

@@ -15,12 +15,29 @@ const FASTIFY_SHORTHAND_METHODS = new Set([
   "all",
 ]);
 
+const FASTIFY_PRE_HOOKS = [
+  "onRequest",
+  "preParsing",
+  "preValidation",
+  "preHandler",
+  "preSerialization",
+] as const;
+
+const FASTIFY_POST_HOOKS = [
+  "onSend",
+  "onResponse",
+  "onTimeout",
+  "onError",
+] as const;
+
 const MODULE_SCOPE = "";
 
 export interface ExtractedFastifyRoute {
   fromSymbol: string | null;
   methods: string[];
   path: string | null;
+  preHooks?: RawExprRef[];
+  postHooks?: RawExprRef[];
   handler?: RawExprRef;
   line: number;
   codeSnippet: string;
@@ -168,15 +185,49 @@ function buildFastifyVarLookup(
   return (fromSymbol, varName) => isInScope(fromSymbol ?? MODULE_SCOPE, varName);
 }
 
+function extractHooksByNames(
+  obj: RawExprRef,
+  names: readonly string[],
+): RawExprRef[] {
+  if (obj.kind !== "object") {
+    return [];
+  }
+  const hooks: RawExprRef[] = [];
+  for (const name of names) {
+    const prop = obj.properties[name];
+    if (!prop) continue;
+    if (prop.kind === "array") {
+      hooks.push(...prop.elements);
+    } else {
+      hooks.push(prop);
+    }
+  }
+  return hooks;
+}
+
+function extractRouteHooks(obj: RawExprRef): {
+  preHooks?: RawExprRef[];
+  postHooks?: RawExprRef[];
+} {
+  const preHooks = extractHooksByNames(obj, FASTIFY_PRE_HOOKS);
+  const postHooks = extractHooksByNames(obj, FASTIFY_POST_HOOKS);
+  return {
+    ...(preHooks.length > 0 ? { preHooks } : {}),
+    ...(postHooks.length > 0 ? { postHooks } : {}),
+  };
+}
+
 function extractRouteObjectDetails(arg: RawExprRef): {
   methods: string[];
   path: string | null;
+  preHooks?: RawExprRef[];
+  postHooks?: RawExprRef[];
   handler?: RawExprRef;
 } {
   if (arg.kind !== "object") {
     return { methods: [], path: null };
   }
-  const urlProp = arg.properties.url;
+  const urlProp = arg.properties.url ?? arg.properties.path;
   const path = urlProp?.kind === "string_literal" ? urlProp.value : null;
 
   const methodProp = arg.properties.method;
@@ -200,6 +251,7 @@ function extractRouteObjectDetails(arg: RawExprRef): {
   return {
     methods,
     path,
+    ...extractRouteHooks(arg),
     ...(arg.properties.handler ? { handler: arg.properties.handler } : {}),
   };
 }
@@ -234,6 +286,8 @@ export function extractFileFastifyCalls(
       onClaim?.(call);
       const firstArg = args[0];
       const path = firstArg?.kind === "string_literal" ? firstArg.value : null;
+      const hooks =
+        args[1]?.kind === "object" ? extractRouteHooks(args[1]) : {};
       let handler: RawExprRef | undefined;
       if (args.length >= 3) {
         handler = args[2];
@@ -246,6 +300,7 @@ export function extractFileFastifyCalls(
         fromSymbol: call.fromSymbol,
         methods: [method.toUpperCase()],
         path,
+        ...hooks,
         ...(handler ? { handler } : {}),
         line: call.line,
         codeSnippet: call.codeSnippet,
@@ -260,6 +315,8 @@ export function extractFileFastifyCalls(
         fromSymbol: call.fromSymbol,
         methods: details.methods,
         path: details.path,
+        ...(details.preHooks ? { preHooks: details.preHooks } : {}),
+        ...(details.postHooks ? { postHooks: details.postHooks } : {}),
         ...(details.handler ? { handler: details.handler } : {}),
         line: call.line,
         codeSnippet: call.codeSnippet,

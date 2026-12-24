@@ -19,6 +19,10 @@ import type {
   FrameworkEmitContext,
 } from "../types.js";
 import {
+  emitInstrumentationEntryPoint,
+  emitMetadataRouteEntryPoint,
+} from "./conventions.js";
+import {
   emitServerActionEntryPoints,
   hasFileLevelUseServer,
 } from "./server-actions.js";
@@ -33,6 +37,13 @@ const TEMPLATE_FILE_RE = /^template\.(tsx?|jsx?|mjs|mts)$/;
 const LOADING_FILE_RE = /^loading\.(tsx?|jsx?|mjs|mts)$/;
 const ERROR_FILE_RE = /^(global-)?error\.(tsx?|jsx?|mjs|mts)$/;
 const NOT_FOUND_FILE_RE = /^not-found\.(tsx?|jsx?|mjs|mts)$/;
+const DEFAULT_FILE_RE = /^default\.(tsx?|jsx?|mjs|mts)$/;
+const FORBIDDEN_FILE_RE = /^forbidden\.(tsx?|jsx?|mjs|mts)$/;
+const UNAUTHORIZED_FILE_RE = /^unauthorized\.(tsx?|jsx?|mjs|mts)$/;
+const GLOBAL_NOT_FOUND_FILE_RE = /^global-not-found\.(tsx?|jsx?|mjs|mts)$/;
+const INSTRUMENTATION_FILE_RE = /^(?:src\/)?instrumentation(?:-client)?\.(tsx?|jsx?|mjs|mts)$/;
+const METADATA_ROUTE_FILE_RE =
+  /^(sitemap|robots|manifest|opengraph-image|twitter-image|icon|apple-icon)\.(tsx?|jsx?|mjs|mts)$/;
 const MIDDLEWARE_FILE_RE = /^(?:src\/)?(?:middleware|proxy)\.(tsx?|jsx?|mjs|mts)$/;
 const PROXY_FILE_RE = /(?:^|\/)proxy\.(tsx?|jsx?|mjs|mts)$/;
 const MIDDLEWARE_EXPORT_CANDIDATES = ["default", "middleware", "proxy"] as const;
@@ -50,6 +61,21 @@ function isWorkspaceMiddlewareFile(
     return false;
   }
   return MIDDLEWARE_FILE_RE.test(wsRelative);
+}
+
+function isWorkspaceInstrumentationFile(
+  relPath: string,
+  workspaceDir?: string,
+): boolean {
+  const wsRelative = workspaceDir
+    ? relPath.startsWith(`${workspaceDir}/`)
+      ? relPath.slice(workspaceDir.length + 1)
+      : null
+    : relPath;
+  if (wsRelative === null) {
+    return false;
+  }
+  return INSTRUMENTATION_FILE_RE.test(wsRelative);
 }
 
 const HTTP_METHODS = new Set([
@@ -360,6 +386,17 @@ function emitNextjsEntryPoints(
       continue;
     }
 
+    if (isWorkspaceInstrumentationFile(record.relPath, workspaceDir)) {
+      emitInstrumentationEntryPoint(
+        record,
+        allFileRecords,
+        entryPointNodes,
+        addEdge,
+        unresolved,
+      );
+      continue;
+    }
+
     const parsed = parseAppRouterPath(record.relPath);
     if (!parsed || parsed.isPrivate) {
       continue;
@@ -382,6 +419,21 @@ function emitNextjsEntryPoints(
         addEdge,
         unresolved,
       );
+    } else if (METADATA_ROUTE_FILE_RE.test(parsed.fileName)) {
+      const { prefix, suffix } = formatSlotAffix(parsed.slots);
+      emitMetadataRouteEntryPoint(
+        {
+          routePath: parsed.routePath,
+          fileName: parsed.fileName,
+          slotPrefix: prefix,
+          slotSuffix: suffix,
+        },
+        record,
+        allFileRecords,
+        entryPointNodes,
+        addEdge,
+        unresolved,
+      );
     }
   }
 }
@@ -393,6 +445,9 @@ function classifyNextjsFileRole(file: FileRoleContext): string | undefined {
   }
   if (isWorkspaceMiddlewareFile(relPath, workspaceDir)) {
     return "middleware";
+  }
+  if (isWorkspaceInstrumentationFile(relPath, workspaceDir)) {
+    return "instrumentation";
   }
   const parsed = parseAppRouterPath(relPath);
   if (!parsed) {
@@ -407,7 +462,7 @@ function classifyNextjsFileRole(file: FileRoleContext): string | undefined {
   if (PAGE_FILE_RE.test(parsed.fileName)) {
     return "page_route";
   }
-  if (ROUTE_FILE_RE.test(parsed.fileName)) {
+  if (ROUTE_FILE_RE.test(parsed.fileName) || METADATA_ROUTE_FILE_RE.test(parsed.fileName)) {
     return "api_endpoint";
   }
   if (LAYOUT_FILE_RE.test(parsed.fileName) || TEMPLATE_FILE_RE.test(parsed.fileName)) {
@@ -419,8 +474,17 @@ function classifyNextjsFileRole(file: FileRoleContext): string | undefined {
   if (ERROR_FILE_RE.test(parsed.fileName)) {
     return "error";
   }
-  if (NOT_FOUND_FILE_RE.test(parsed.fileName)) {
+  if (NOT_FOUND_FILE_RE.test(parsed.fileName) || GLOBAL_NOT_FOUND_FILE_RE.test(parsed.fileName)) {
     return "not_found";
+  }
+  if (DEFAULT_FILE_RE.test(parsed.fileName)) {
+    return "default_fallback";
+  }
+  if (FORBIDDEN_FILE_RE.test(parsed.fileName)) {
+    return "forbidden";
+  }
+  if (UNAUTHORIZED_FILE_RE.test(parsed.fileName)) {
+    return "unauthorized";
   }
   return undefined;
 }
