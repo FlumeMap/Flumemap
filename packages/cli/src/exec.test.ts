@@ -588,5 +588,44 @@ app.get("/charge", charge);
     await expect(
       runExec({ cwd, code: `g.missingSummaries({ badKey: "x" });` }),
     ).rejects.toThrow(/Type-check failed/);
+
+    // Drift guard: every field declared in FLUMEMAP_DTS compiles and runtime keys match.
+    const shapeRes = await runExec({
+      cwd,
+      code: `JSON.stringify((() => {
+        const s = g.summary("fn:src/billing/service.ts#charge");
+        const m = g.missingSummaries({ status: "stale" })[0];
+        return {
+          summaryKeys: Object.keys(s).sort(),
+          missingKeys: Object.keys(m).sort(),
+          typedCheck: [
+            s.status,
+            s.currentHash,
+            s.entry?.hash,
+            s.entry?.text,
+            s.entry?.source,
+            s.entry?.model,
+            s.entry?.updatedAt,
+            m.nodeId,
+            m.kind,
+            m.status,
+            m.currentHash,
+            m.entry?.hash,
+          ],
+        };
+      })())`,
+    });
+    const shapes = JSON.parse(shapeRes.output) as {
+      summaryKeys: string[];
+      missingKeys: string[];
+    };
+    expect(shapes.summaryKeys).toEqual(["currentHash", "entry", "status"]);
+    expect(shapes.missingKeys).toEqual([
+      "currentHash",
+      "entry",
+      "kind",
+      "nodeId",
+      "status",
+    ]);
   });
 });

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildGraph, parseGraph, type BuildGraphOptions, type Graph } from "@flumemap/core";
 
+/** Single source of truth for `.flumemap/*` layout constants shared across CLI commands and server. */
 export const FLUMEMAP_DIR = ".flumemap";
 export const GRAPH_FILENAME = "graph.json";
 export const DTS_FILENAME = "flumemap.d.ts";
