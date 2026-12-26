@@ -5,6 +5,7 @@ import { buildGraph, parseGraph, type BuildGraphOptions, type Graph } from "@flu
 export const FLUMEMAP_DIR = ".flumemap";
 export const GRAPH_FILENAME = "graph.json";
 export const DTS_FILENAME = "flumemap.d.ts";
+export const SUMMARIES_FILENAME = "summaries.json";
 
 /** TypeScript declarations for the synchronous `g` sandbox helper used by `flumemap exec`. */
 export const FLUMEMAP_DTS = `interface GraphNode {
@@ -53,6 +54,37 @@ interface HubsResult {
   calls: HubEntry[];
 }
 
+type SummaryFreshness = "fresh" | "stale" | "missing";
+
+interface SummaryEntry {
+  hash: string;
+  text: string;
+  source: "llm" | "agent";
+  model?: string;
+  updatedAt?: string;
+}
+
+interface SummaryLookupResult {
+  status: SummaryFreshness;
+  entry?: SummaryEntry;
+  currentHash?: string;
+}
+
+interface MissingSummariesOptions {
+  status?: "missing" | "stale";
+  kind?: "file" | "function";
+  entryId?: string;
+  moduleId?: string;
+}
+
+interface MissingSummaryEntry {
+  nodeId: string;
+  kind: "file" | "function";
+  status: "missing" | "stale";
+  currentHash?: string;
+  entry?: SummaryEntry;
+}
+
 declare const g: {
   entries(): GraphNode[];
   find(pattern: string, opts?: { kind?: GraphNode["kind"] }): GraphNode[];
@@ -62,6 +94,8 @@ declare const g: {
   cycles(): CyclesResult;
   blastRadius(id: string): BlastRadiusResult;
   hubs(): HubsResult;
+  summary(id: string): SummaryLookupResult;
+  missingSummaries(opts?: MissingSummariesOptions): MissingSummaryEntry[];
 };
 `;
 

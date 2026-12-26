@@ -1,19 +1,32 @@
+import { join } from "node:path";
 import { format } from "node:util";
 import vm from "node:vm";
 import {
   compareAscii,
+  createEmptySummariesStore,
   findCycles,
   getBlastRadius,
+  getFlow,
   getHubs,
+  getSummaryFreshness,
   Project,
+  readSummaries,
   ts,
   type BlastRadiusResult,
   type CyclesResult,
   type Graph,
   type HubsResult,
   type Node,
+  type SummariesStore,
+  type SummaryEntry,
+  type SummaryFreshness,
 } from "@flumemap/core";
-import { loadOrParseGraph, FLUMEMAP_DTS } from "./parse.js";
+import {
+  FLUMEMAP_DIR,
+  FLUMEMAP_DTS,
+  SUMMARIES_FILENAME,
+  loadOrParseGraph,
+} from "./parse.js";
 
 export interface RunExecOptions {
   cwd: string;
@@ -29,6 +42,27 @@ export interface RunExecResult {
   truncated: boolean;
 }
 
+export interface SummaryLookupResult {
+  status: SummaryFreshness;
+  entry?: SummaryEntry;
+  currentHash?: string;
+}
+
+export interface MissingSummariesOptions {
+  status?: "missing" | "stale";
+  kind?: "file" | "function";
+  entryId?: string;
+  moduleId?: string;
+}
+
+export interface MissingSummaryEntry {
+  nodeId: string;
+  kind: "file" | "function";
+  status: "missing" | "stale";
+  currentHash?: string;
+  entry?: SummaryEntry;
+}
+
 export interface GraphQueryApi {
   entries(): Node[];
   find(pattern: string, opts?: { kind?: Node["kind"] }): Node[];
@@ -38,6 +72,8 @@ export interface GraphQueryApi {
   cycles(): CyclesResult;
   blastRadius(id: string): BlastRadiusResult;
   hubs(): HubsResult;
+  summary(id: string): SummaryLookupResult;
+  missingSummaries(opts?: MissingSummariesOptions): MissingSummaryEntry[];
 }
 
 const SANDBOX_CONSOLE_DTS = `declare const console: {
@@ -153,8 +189,11 @@ function traverseNeighbors(
     .map(cloneNode);
 }
 
-/** Build the 8 strictly synchronous `g.*` query helpers over a loaded `Graph`. */
-export function createGraphQueryApi(graph: Graph): GraphQueryApi {
+/** Build the strictly synchronous `g.*` query helpers over a loaded `Graph` and optional Summaries store. */
+export function createGraphQueryApi(
+  graph: Graph,
+  summaries: SummariesStore = createEmptySummariesStore(),
+): GraphQueryApi {
   const nodeById = new Map(graph.nodes.map((n) => [n.id, n]));
 
   return Object.freeze({
@@ -255,6 +294,86 @@ export function createGraphQueryApi(graph: Graph): GraphQueryApi {
     hubs(): HubsResult {
       return getHubs(graph);
     },
+
+    summary(id: string): SummaryLookupResult {
+      const node = nodeById.get(id);
+      if (!node || (node.kind !== "file" && node.kind !== "function")) {
+        return { status: "missing" };
+      }
+      const status = getSummaryFreshness(node, summaries.entries) ?? "missing";
+      const entry = summaries.entries[node.id];
+      const result: SummaryLookupResult = { status };
+      if (entry) {
+        result.entry = { ...entry };
+      }
+      if (node.hash !== undefined) {
+        result.currentHash = node.hash;
+      }
+      return result;
+    },
+
+    missingSummaries(opts?: MissingSummariesOptions): MissingSummaryEntry[] {
+      let flowAllowedIds: Set<string> | undefined;
+      if (opts?.entryId !== undefined) {
+        flowAllowedIds = new Set<string>();
+        const flow = getFlow(graph, opts.entryId);
+        for (const flowNode of flow.nodes) {
+          flowAllowedIds.add(flowNode.id);
+          // Include parent Files of reachable Functions so Flow-scoped File queries work naturally.
+          if (flowNode.kind === "function" && flowNode.parentId !== undefined) {
+            flowAllowedIds.add(flowNode.parentId);
+          }
+        }
+      }
+
+      const items: MissingSummaryEntry[] = [];
+      for (const node of graph.nodes) {
+        if (node.kind !== "file" && node.kind !== "function") {
+          continue;
+        }
+        if (opts?.kind !== undefined && node.kind !== opts.kind) {
+          continue;
+        }
+        if (flowAllowedIds !== undefined && !flowAllowedIds.has(node.id)) {
+          continue;
+        }
+        if (opts?.moduleId !== undefined) {
+          const moduleId =
+            node.kind === "file"
+              ? node.parentId
+              : node.parentId !== undefined
+                ? nodeById.get(node.parentId)?.parentId
+                : undefined;
+          if (moduleId !== opts.moduleId) {
+            continue;
+          }
+        }
+
+        const status = getSummaryFreshness(node, summaries.entries);
+        if (status === null || status === "fresh") {
+          continue;
+        }
+        if (opts?.status !== undefined && status !== opts.status) {
+          continue;
+        }
+
+        const entry = summaries.entries[node.id];
+        const item: MissingSummaryEntry = {
+          nodeId: node.id,
+          kind: node.kind,
+          status,
+        };
+        if (node.hash !== undefined) {
+          item.currentHash = node.hash;
+        }
+        if (entry) {
+          item.entry = { ...entry };
+        }
+        items.push(item);
+      }
+
+      return items.sort((a, b) => compareAscii(a.nodeId, b.nodeId));
+    },
   });
 }
 
@@ -324,6 +443,9 @@ export async function runExec(options: RunExecOptions): Promise<RunExecResult> {
   const full = options.full ?? false;
 
   const { graph } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
+  const summaries = readSummaries(
+    join(options.cwd, FLUMEMAP_DIR, SUMMARIES_FILENAME),
+  );
 
   const { jsCode, hasTrailingExpr } = typecheckAndTranspile(options.code, FLUMEMAP_DTS);
 
@@ -334,7 +456,7 @@ export async function runExec(options: RunExecOptions): Promise<RunExecResult> {
         outputItems.push(format(...args));
       },
     }),
-    g: createGraphQueryApi(graph),
+    g: createGraphQueryApi(graph, summaries),
   });
 
   const context = vm.createContext(sandbox, {
