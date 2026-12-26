@@ -6,6 +6,7 @@ import {
   type OverviewResponse,
 } from "./api-dataset.js";
 import { applyFolderFolding } from "./folder-folding.js";
+import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import {
   DEFAULT_CANVAS_SETTINGS,
   type CanvasSettings,
@@ -96,6 +97,8 @@ export function App() {
   const [highlightedFileId, setHighlightedFileId] = useState<string | null>(null);
   const [activeIssueId, setActiveIssueId] = useState<string | null>(null);
   const [activeRoleFilter, setActiveRoleFilter] = useState<string | null>(null);
+  const [summaryCoverageFilter, setSummaryCoverageFilter] =
+    useState<SummaryCoverageFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("plain");
   const [depthCap, setDepthCap] = useState<number>(initial.depthCap);
   const [canvasSettings, setCanvasSettings] = useState<CanvasSettings>(
@@ -332,6 +335,7 @@ export function App() {
     highlightedFileId,
     activeIssueId,
     activeRoleFilter,
+    summaryCoverageFilter,
     canGoBack: inspectorHistory.length > 0,
     viewMode,
     depthCap,
@@ -344,6 +348,7 @@ export function App() {
     onSelectNode: handleSelectNode,
     onInspectorBack: handleInspectorBack,
     onRoleFilterChange: setActiveRoleFilter,
+    onSummaryCoverageFilterChange: setSummaryCoverageFilter,
     onViewModeChange: setViewMode,
     onDepthCapChange: handleDepthCapChange,
     onCanvasSettingsChange: handleCanvasSettingsChange,

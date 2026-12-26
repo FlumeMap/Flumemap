@@ -14,6 +14,7 @@ import {
   type OverviewResponse,
   type UnresolvedReference,
 } from "@flumemap/core/schema";
+import { createEmptySummariesStore } from "@flumemap/core/summary";
 import type {
   FunctionMeta,
   IssueItem,
@@ -361,5 +362,7 @@ export function buildDatasetFromApi(
     issues,
     entryPoints,
     allNodesById,
+    summaries: overview.summaries ?? createEmptySummariesStore(),
+    summaryFreshness: overview.summaryFreshness ?? {},
   };
 }

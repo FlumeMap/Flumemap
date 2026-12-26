@@ -24,6 +24,8 @@ import {
   toRailFilterValue,
   type RailTaxonomyMode,
 } from "./rail-taxonomy.js";
+import { SummaryCoverageFilterBar } from "./SummaryCoverageFilter.js";
+import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import type { PrototypeDataset } from "./types.js";
 
 export type NavigatorTab = "entries" | "roles";
@@ -36,6 +38,7 @@ interface NavigatorPanelProps {
   activeModuleId: string | null;
   activeEntryPointId: string | null;
   activeRoleFilter: string | null;
+  summaryCoverageFilter?: SummaryCoverageFilter;
   selectedNodeId: string | null;
   insightsRequestKey?: number;
   onTabChange: (tab: NavigatorTab) => void;
@@ -44,6 +47,7 @@ interface NavigatorPanelProps {
   onClearModuleFilter: () => void;
   onSelectEntryPoint: (entryPointId: string) => void;
   onRoleFilterChange: (role: string | null) => void;
+  onSummaryCoverageFilterChange?: (filter: SummaryCoverageFilter) => void;
   onSelectInsight: (item: InsightItem) => void;
   className?: string;
 }
@@ -171,6 +175,7 @@ export function NavigatorSidebar({
   activeModuleId,
   activeEntryPointId,
   activeRoleFilter,
+  summaryCoverageFilter = "all",
   selectedNodeId,
   insightsRequestKey = 0,
   onTabChange,
@@ -179,6 +184,7 @@ export function NavigatorSidebar({
   onClearModuleFilter,
   onSelectEntryPoint,
   onRoleFilterChange,
+  onSummaryCoverageFilterChange,
   onSelectInsight,
   className,
 }: NavigatorPanelProps) {
@@ -510,6 +516,12 @@ export function NavigatorSidebar({
                 </button>
               );
             })}
+
+            <SummaryCoverageFilterBar
+              dataset={dataset}
+              activeFilter={summaryCoverageFilter}
+              onChange={onSummaryCoverageFilterChange}
+            />
           </div>
         </div>
       )}

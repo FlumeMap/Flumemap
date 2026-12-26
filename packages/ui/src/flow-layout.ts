@@ -7,6 +7,7 @@ import {
   sortModuleFilesByConnectedY,
 } from "./arch-layout-helpers.js";
 import { computeFoldedModuleHeight, foldModules } from "./folder-folding.js";
+import { resolveNodeSummary } from "./summary-resolution.js";
 import type { PrototypeDataset, ViewMode } from "./types.js";
 
 const elk = new ELK();
@@ -394,14 +395,25 @@ export async function layoutEntryPointFlow(
     const fns = fileGroups.get(fileNode.id) ?? [];
     const isCollapsed = isFileCollapsed(fileNode.id);
 
-    const functionItems = fns.map((fnNode) => ({
-      fn: fnNode,
-      meta: dataset.functionMeta[fnNode.id],
-      unresolvedCount: unresolvedCountByFrom.get(fnNode.id) ?? 0,
-      inDegree: inDegree[fnNode.id] ?? 0,
-      outDegree: outDegree[fnNode.id] ?? 0,
-      inCycle: cycleNodeIds.has(fnNode.id),
-    }));
+    const functionItems = fns.map((fnNode) => {
+      const meta = dataset.functionMeta[fnNode.id];
+      const resolvedSummary = resolveNodeSummary({
+        node: fnNode,
+        entries: dataset.summaries?.entries ?? {},
+        freshnessOverride: dataset.summaryFreshness?.[fnNode.id],
+        jsdoc: meta?.jsdoc ?? fnNode.jsdoc,
+        fallback: meta?.deterministicFallback ?? `${fileNode.role} step`,
+      });
+      return {
+        fn: fnNode,
+        meta,
+        resolvedSummary,
+        unresolvedCount: unresolvedCountByFrom.get(fnNode.id) ?? 0,
+        inDegree: inDegree[fnNode.id] ?? 0,
+        outDegree: outDegree[fnNode.id] ?? 0,
+        inCycle: cycleNodeIds.has(fnNode.id),
+      };
+    });
 
     rfNodes.push({
       id: fileNode.id,

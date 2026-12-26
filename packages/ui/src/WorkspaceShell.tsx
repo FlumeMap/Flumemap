@@ -25,6 +25,7 @@ export function WorkspaceShell(props: VariantProps) {
     highlightedNodeId,
     highlightedFileId,
     activeRoleFilter,
+    summaryCoverageFilter = "all",
     canGoBack,
     viewMode,
     depthCap,
@@ -37,6 +38,7 @@ export function WorkspaceShell(props: VariantProps) {
     onSelectNode,
     onInspectorBack,
     onRoleFilterChange,
+    onSummaryCoverageFilterChange,
     onViewModeChange,
     onDepthCapChange,
     onCanvasSettingsChange,
@@ -197,6 +199,7 @@ export function WorkspaceShell(props: VariantProps) {
     activeModuleId,
     activeEntryPointId,
     activeRoleFilter,
+    summaryCoverageFilter,
     selectedNodeId,
     insightsRequestKey,
     onTabChange: setHudTab,
@@ -205,6 +208,7 @@ export function WorkspaceShell(props: VariantProps) {
     onClearModuleFilter,
     onSelectEntryPoint: handleSelectEntryPoint,
     onRoleFilterChange,
+    onSummaryCoverageFilterChange,
     onSelectInsight: handleSelectInsight,
   };
 

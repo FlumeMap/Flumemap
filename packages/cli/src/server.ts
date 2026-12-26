@@ -4,10 +4,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { basename, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  classifySummaryFreshness,
   compareAscii,
   findCycles,
   getFlow,
   getHubs,
+  readSummaries,
   type Edge,
   type EdgeKind,
   type EntriesResponse,
@@ -15,6 +17,7 @@ import {
   type Graph,
   type NodeId,
   type OverviewResponse,
+  type SummariesStore,
 } from "@flumemap/core";
 import { loadOrParseGraph } from "./parse.js";
 
@@ -61,7 +64,7 @@ function sortRecord(counts: Record<string, number>): Record<string, number> {
   return sorted;
 }
 
-function buildOverview(graph: Graph, cwd: string): OverviewResponse {
+function buildOverview(graph: Graph, cwd: string, summaries: SummariesStore): OverviewResponse {
   const fileToModule = new Map<string, string>();
   const fnToModule = new Map<string, string>();
   const moduleStats = new Map<string, { fileCount: number; entryPointCount: number }>();
@@ -150,6 +153,8 @@ function buildOverview(graph: Graph, cwd: string): OverviewResponse {
       byReason: sortRecord(byReason),
       items: unresolvedItems,
     },
+    summaries,
+    summaryFreshness: classifySummaryFreshness(graph.nodes, summaries),
   };
 }
 
@@ -209,9 +214,9 @@ function getGraphCacheEntry(graph: Graph): { overview?: string; entries?: string
   return entry;
 }
 
-function getCachedOverviewJson(graph: Graph, cwd: string): string {
+function getCachedOverviewJson(graph: Graph, cwd: string, summaries: SummariesStore): string {
   const entry = getGraphCacheEntry(graph);
-  return (entry.overview ??= JSON.stringify(buildOverview(graph, cwd)));
+  return (entry.overview ??= JSON.stringify(buildOverview(graph, cwd, summaries)));
 }
 
 function getCachedEntriesJson(graph: Graph): string {
@@ -275,6 +280,7 @@ function handleRequest(
   req: IncomingMessage,
   res: ServerResponse,
   graph: Graph,
+  summaries: SummariesStore,
   uiDistDir: string,
   cwd: string,
 ): void {
@@ -288,7 +294,7 @@ function handleRequest(
     }
 
     if (pathname === "/api/overview") {
-      sendJsonBody(res, 200, getCachedOverviewJson(graph, cwd));
+      sendJsonBody(res, 200, getCachedOverviewJson(graph, cwd, summaries));
       return;
     }
 
@@ -391,8 +397,11 @@ function openBrowser(url: string): void {
 /** Load or parse `.flumemap/graph.json`, bind the HTTP server, and serve the UI + lazy `/api/*` endpoints. */
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
   const { graph } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
+  const summaries = readSummaries(join(options.cwd, ".flumemap", "summaries.json"));
   const uiDistDir = options.uiDistDir ?? defaultUiDistDir();
-  const server = createServer((req, res) => handleRequest(req, res, graph, uiDistDir, options.cwd));
+  const server = createServer((req, res) =>
+    handleRequest(req, res, graph, summaries, uiDistDir, options.cwd),
+  );
 
   const port = await listenWithFallback(server, options.port ?? DEFAULT_PORT);
   const url = `http://localhost:${port}`;

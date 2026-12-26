@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import type { EntryPointNode, FileNode, FunctionNode } from "@flumemap/core/schema";
 import { roleBadgeClass } from "./rail-taxonomy.js";
+import type { ResolvedSummary } from "./summary-resolution.js";
 import type { FunctionMeta, ViewMode } from "./types.js";
 
 export { ModuleNodeCard } from "./ModuleNodeCard.js";
@@ -59,6 +60,7 @@ export const EntryPointNodeCard = memo(function EntryPointNodeCard({ data }: Nod
 export interface FileFunctionItem {
   fn: FunctionNode;
   meta?: FunctionMeta;
+  resolvedSummary?: ResolvedSummary;
   unresolvedCount: number;
   inDegree: number;
   outDegree: number;
@@ -147,7 +149,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
       ) : (
         <div className="space-y-1.5 p-2">
           {functions.map((item) => {
-            const { fn, meta, unresolvedCount, inDegree, outDegree, inCycle } = item;
+            const { fn, meta, resolvedSummary, unresolvedCount, inDegree, outDegree, inCycle } = item;
             const fnName = meta?.name ?? fn.id.split("#")[1] ?? fn.id;
             const loc =
               fn.startLine && fn.endLine ? fn.endLine - fn.startLine + 1 : 12;
@@ -220,10 +222,24 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                   </span>
                 </div>
 
-                <p className="truncate font-mono text-[0.6875rem] text-zinc-400">
-                  {viewMode === "plain"
-                    ? meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`
-                    : meta?.signature ?? `${fnName}()`}
+                <p className="flex items-center gap-1.5 truncate font-mono text-[0.6875rem] text-zinc-400">
+                  {viewMode === "plain" ? (
+                    <>
+                      <span className="truncate">
+                        {resolvedSummary?.text ?? meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`}
+                      </span>
+                      {resolvedSummary?.isStale && (
+                        <span
+                          title="Cached summary does not match current source hash"
+                          className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1 font-mono text-[0.5625rem] text-zinc-400"
+                        >
+                          stale
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="truncate">{meta?.signature ?? `${fnName}()`}</span>
+                  )}
                 </p>
 
                 <HiddenHandle
@@ -246,6 +262,7 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
     fn,
     file,
     meta,
+    resolvedSummary,
     viewMode,
     unresolvedCount,
     inDegree,
@@ -257,6 +274,7 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
     fn: FunctionNode;
     file: FileNode;
     meta?: FunctionMeta;
+    resolvedSummary?: ResolvedSummary;
     viewMode: ViewMode;
     unresolvedCount: number;
     inDegree: number;
@@ -315,9 +333,19 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
 
       <div className="flex flex-1 flex-col justify-between p-2.5">
         {viewMode === "plain" ? (
-          <p className="line-clamp-2 text-[0.6875rem] leading-snug text-zinc-300">
-            {meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`}
-          </p>
+          <div className="flex items-start gap-1.5">
+            <p className="line-clamp-2 flex-1 text-[0.6875rem] leading-snug text-zinc-300">
+              {resolvedSummary?.text ?? meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`}
+            </p>
+            {resolvedSummary?.isStale && (
+              <span
+                title="Cached summary does not match current source hash"
+                className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1 font-mono text-[0.5625rem] text-zinc-400"
+              >
+                stale
+              </span>
+            )}
+          </div>
         ) : (
           <div className="truncate rounded bg-black/40 px-1.5 py-0.5 font-mono text-[0.6875rem] text-zinc-200">
             {meta?.signature ?? `${fnName}()`}

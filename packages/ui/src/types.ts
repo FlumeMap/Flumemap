@@ -7,6 +7,8 @@ import type {
   ModuleNode,
   UnresolvedReference,
 } from "@flumemap/core/schema";
+import type { SummariesStore, SummaryFreshness } from "@flumemap/core/summary";
+import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import type {
   AmbientPresetId,
   SignalLatticeConfig,
@@ -43,6 +45,7 @@ export interface VariantProps {
   highlightedFileId: string | null;
   activeIssueId: string | null;
   activeRoleFilter: string | null;
+  summaryCoverageFilter?: SummaryCoverageFilter;
   canGoBack: boolean;
   viewMode: ViewMode;
   depthCap: number;
@@ -57,6 +60,7 @@ export interface VariantProps {
   onSelectNode: (nodeId: string | null) => void;
   onInspectorBack: () => void;
   onRoleFilterChange: (role: string | null) => void;
+  onSummaryCoverageFilterChange?: (filter: SummaryCoverageFilter) => void;
   onViewModeChange: (mode: ViewMode) => void;
   onDepthCapChange: (depth: number) => void;
   onCanvasSettingsChange: (patch: Partial<CanvasSettings>) => void;
@@ -128,4 +132,6 @@ export interface PrototypeDataset {
   issues: IssueItem[];
   entryPoints: Array<EntryPointNode & { moduleId: string; method: string; path: string }>;
   allNodesById: Record<string, ModuleNode | FileNode | FunctionNode | EntryPointNode>;
+  summaries?: SummariesStore;
+  summaryFreshness?: Record<string, SummaryFreshness>;
 }

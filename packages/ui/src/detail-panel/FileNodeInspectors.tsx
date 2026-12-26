@@ -16,6 +16,7 @@ import {
   walkFileGraph,
   type WalkDirection,
 } from "../graph-walk.js";
+import { buildFileFallback, resolveNodeSummary } from "../summary-resolution.js";
 import type { PrototypeDataset, ViewMode } from "../types.js";
 import { EDITABLE_FILE_ROLES, type ReviewStatus } from "./helpers.js";
 import {
@@ -33,6 +34,7 @@ import { UnresolvedSection } from "./UnresolvedSection.js";
 export function FileInspector({
   dataset,
   fileNode,
+  viewMode = "plain",
   reviewStatuses,
   subTab,
   onSubTabChange,
@@ -51,6 +53,7 @@ export function FileInspector({
 }: {
   dataset: PrototypeDataset;
   fileNode: FileNode;
+  viewMode?: ViewMode;
   reviewStatuses: Record<string, ReviewStatus>;
   subTab: "structure" | "explanation";
   onSubTabChange: (tab: "structure" | "explanation") => void;
@@ -112,10 +115,34 @@ export function FileInspector({
     return syms.length > 2 ? `${syms.slice(0, 2).join(", ")} +${syms.length - 2}` : syms.join(", ");
   };
   const summaryText = `${relPath} is a ${fileNode.role} file in ${folderPath}. It imports ${outboundWalk.step1.length} local files and is imported by ${inboundWalk.step1.length} direct callers.${routeCount > 0 ? ` Handles ${routeCount} route entry points.` : ""}`;
+  const resolvedFileSummary = resolveNodeSummary({
+    node: fileNode,
+    entries: dataset.summaries?.entries ?? {},
+    freshnessOverride: dataset.summaryFreshness?.[fileNode.id],
+    fallback: buildFileFallback(fileNode),
+  });
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
       <StickyHeader title={relPath} kindLabel="File" canGoBack={canGoBack} onBack={onBack} onClose={onClose} />
+      {viewMode === "plain" && (
+        <div className="border-b border-white/[0.08] px-4 py-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs leading-relaxed text-zinc-300">
+              {resolvedFileSummary.text}
+            </p>
+            {resolvedFileSummary.isStale && (
+              <span
+                data-testid="summary-stale-badge"
+                title="Cached summary does not match current source hash"
+                className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[0.625rem] text-zinc-400"
+              >
+                stale
+              </span>
+            )}
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-2">
         <label className="flex items-center gap-1.5 text-xs text-zinc-400">
           Role
@@ -287,6 +314,16 @@ export function NodeInspector({
   onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
 }) {
   const fnMeta = selectedNode.kind === "function" ? dataset.functionMeta[selectedNode.id] : undefined;
+  const resolvedFnSummary =
+    selectedNode.kind === "function"
+      ? resolveNodeSummary({
+          node: selectedNode,
+          entries: dataset.summaries?.entries ?? {},
+          freshnessOverride: dataset.summaryFreshness?.[selectedNode.id],
+          jsdoc: fnMeta?.jsdoc ?? selectedNode.jsdoc,
+          fallback: fnMeta?.deterministicFallback ?? "Function node",
+        })
+      : null;
   const title =
     selectedNode.kind === "function"
       ? (fnMeta?.name ?? selectedNode.id.split("#")[1] ?? selectedNode.id)
@@ -329,13 +366,24 @@ export function NodeInspector({
       <div className="flex-1 overflow-y-auto">
         <div className="border-b border-white/[0.08] px-4 py-3 text-xs">
           {viewMode === "plain" ? (
-            <p className="text-[0.8125rem] leading-relaxed text-zinc-300">
-              {fnMeta?.jsdoc ??
-                fnMeta?.deterministicFallback ??
-                (selectedNode.kind === "entry_point"
-                  ? `Entry point ${selectedNode.label ?? title}`
-                  : "Function node")}
-            </p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[0.8125rem] leading-relaxed text-zinc-300">
+                {resolvedFnSummary
+                  ? resolvedFnSummary.text
+                  : selectedNode.kind === "entry_point"
+                    ? `Entry point ${selectedNode.label ?? title}`
+                    : "Function node"}
+              </p>
+              {resolvedFnSummary?.isStale && (
+                <span
+                  data-testid="summary-stale-badge"
+                  title="Cached summary does not match current source hash"
+                  className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[0.625rem] text-zinc-400"
+                >
+                  stale
+                </span>
+              )}
+            </div>
           ) : (
             <div className="space-y-1.5">
               {selectedNode.kind === "function" && (
@@ -355,6 +403,11 @@ export function NodeInspector({
               <code className="tf-scroll-x-hover block pb-0.5 font-mono text-xs text-emerald-300">
                 {fnMeta?.signature ?? title}
               </code>
+              {fnMeta?.jsdoc && (
+                <p className="whitespace-pre-wrap font-mono text-[0.6875rem] leading-relaxed text-zinc-400">
+                  {fnMeta.jsdoc}
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -241,4 +241,91 @@ describe("startServer", () => {
     keepAliveSocket.destroy();
     expect(race).toBe("closed");
   });
+
+  it("exposes empty summaries and missing freshness when .flumemap/summaries.json is absent or corrupt", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    await server.close();
+
+    const overviewMissing = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(overviewMissing);
+    const missingBody = (await fetch(`${overviewMissing.url}/api/overview`).then((r) =>
+      r.json(),
+    )) as {
+      summaries: { version: number; entries: Record<string, unknown> };
+      summaryFreshness: Record<string, string>;
+    };
+    expect(missingBody.summaries).toEqual({ version: 1, entries: {} });
+    expect(missingBody.summaryFreshness["file:src/lib/greet.ts"]).toBe("missing");
+    expect(missingBody.summaryFreshness["fn:src/lib/greet.ts#buildGreeting"]).toBe("missing");
+    await overviewMissing.close();
+    runningServers.pop();
+
+    const summariesPath = join(repoDir, ".flumemap", "summaries.json");
+    writeFileSync(summariesPath, "{ not valid json", "utf8");
+
+    const serverCorrupt = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(serverCorrupt);
+    const corruptBody = (await fetch(`${serverCorrupt.url}/api/overview`).then((r) =>
+      r.json(),
+    )) as {
+      summaries: { version: number; entries: Record<string, unknown> };
+      summaryFreshness: Record<string, string>;
+    };
+    expect(corruptBody.summaries).toEqual({ version: 1, entries: {} });
+    expect(corruptBody.summaryFreshness["file:src/lib/greet.ts"]).toBe("missing");
+  });
+
+  it("loads .flumemap/summaries.json and reports fresh, stale, and missing status on /api/overview", async () => {
+    const repoDir = createExpressFixture();
+    const initial = await startServer({ cwd: repoDir, port: 0, open: false });
+    await initial.close();
+
+    const graph = JSON.parse(
+      readFileSync(join(repoDir, ".flumemap", "graph.json"), "utf8"),
+    ) as { nodes: Array<{ id: string; kind: string; hash?: string }> };
+    const greetFile = graph.nodes.find((n) => n.id === "file:src/lib/greet.ts")!;
+    const greetFn = graph.nodes.find((n) => n.id === "fn:src/lib/greet.ts#buildGreeting")!;
+    expect(greetFile.hash).toBeTruthy();
+    expect(greetFn.hash).toBeTruthy();
+
+    writeFileSync(
+      join(repoDir, ".flumemap", "summaries.json"),
+      JSON.stringify(
+        {
+          version: 1,
+          entries: {
+            "file:src/lib/greet.ts": {
+              hash: greetFile.hash,
+              text: "Provides a small greeting helper.",
+              source: "llm",
+            },
+            "fn:src/lib/greet.ts#buildGreeting": {
+              hash: "outdated-hash",
+              text: "Old cached greeting explanation.",
+              source: "agent",
+            },
+          },
+        },
+        null,
+        2,
+      ),
+      "utf8",
+    );
+
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+    const body = (await fetch(`${server.url}/api/overview`).then((r) => r.json())) as {
+      summaries: { version: number; entries: Record<string, { text: string; hash: string }> };
+      summaryFreshness: Record<string, string>;
+    };
+
+    expect(body.summaries.version).toBe(1);
+    expect(body.summaries.entries["file:src/lib/greet.ts"]?.text).toBe(
+      "Provides a small greeting helper.",
+    );
+    expect(body.summaryFreshness["file:src/lib/greet.ts"]).toBe("fresh");
+    expect(body.summaryFreshness["fn:src/lib/greet.ts#buildGreeting"]).toBe("stale");
+    expect(body.summaryFreshness["file:src/routes/health.ts"]).toBe("missing");
+  });
 });

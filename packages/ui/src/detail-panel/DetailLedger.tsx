@@ -186,6 +186,7 @@ export function DetailLedger({
         <FileInspector
           dataset={dataset}
           fileNode={selectedNode}
+          viewMode={viewMode}
           reviewStatuses={reviewStatuses}
           subTab={subTab}
           onSubTabChange={setSubTab}

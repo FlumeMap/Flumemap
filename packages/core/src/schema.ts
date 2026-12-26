@@ -1,5 +1,6 @@
 // Browser-safe contract imported by @flumemap/ui; keep free of node:* imports.
 import { z } from "zod";
+import type { SummariesStore, SummaryFreshness } from "./summary.js";
 
 export const SCHEMA_VERSION = 1 as const;
 
@@ -440,6 +441,8 @@ export interface OverviewResponse {
     byReason: Record<string, number>;
     items: UnresolvedReference[];
   };
+  summaries?: SummariesStore;
+  summaryFreshness?: Record<string, SummaryFreshness>;
 }
 
 export interface ApiEntryPoint {

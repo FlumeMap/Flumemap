@@ -455,4 +455,199 @@ describe("App live /api/* integration", () => {
     expect(metrics.mostDependedOn[0]?.totalCount).toBe(2);
     expect(metrics.readingStarts.map((f) => f.id)).toEqual(["file:src/routes/auth.ts"]);
   });
+
+  it("applies Summary precedence in Plain-English Mode, preserves raw metadata in Code Mode, and shows quiet Summary Coverage counts separately from warnings", async () => {
+    const overview = buildOverviewFixture();
+    overview.files = [
+      {
+        id: "file:src/routes/auth.ts",
+        kind: "file",
+        role: "api_endpoint",
+        parentId: "module:src/routes",
+        hash: "hash-auth",
+      },
+      {
+        id: "file:src/services/login.ts",
+        kind: "file",
+        role: "service",
+        parentId: "module:src/services",
+        hash: "hash-login",
+      },
+      {
+        id: "file:src/services/token.ts",
+        kind: "file",
+        role: "utility",
+        parentId: "module:src/services",
+        hash: "hash-token",
+      },
+    ];
+    overview.summaries = {
+      version: 1,
+      entries: {
+        "file:src/routes/auth.ts": {
+          hash: "hash-auth",
+          text: "Fresh cached summary for auth routes.",
+          source: "llm",
+        },
+        "file:src/services/login.ts": {
+          hash: "outdated-login-hash",
+          text: "Stale cached summary for login service.",
+          source: "agent",
+        },
+        "fn:src/services/login.ts#authenticateUser": {
+          hash: "outdated-fn-hash",
+          text: "Old cached login function summary.",
+          source: "llm",
+        },
+      },
+    };
+    overview.summaryFreshness = {
+      "file:src/routes/auth.ts": "fresh",
+      "file:src/services/login.ts": "stale",
+      "file:src/services/token.ts": "missing",
+      "fn:src/services/login.ts#authenticateUser": "stale",
+    };
+
+    const entries = buildEntriesFixture();
+    const flow = buildFlowFixture();
+    const fetchMock = createStubFetch(overview, entries, flow);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const container = dom.window.document.getElementById("root")!;
+    root = createRoot(container);
+    await act(async () => {
+      root.render(createElement(App));
+    });
+    await flushUi();
+
+    // 1. Open Files tab in Navigator: verify quiet Summary Coverage filter counts.
+    const sidebar = container.querySelector("aside")!;
+    const insightsTab = Array.from(sidebar.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Insights"),
+    );
+    expect(insightsTab!.textContent).toContain("1"); // Only 1 unresolvable ref, NOT missing summaries.
+
+    const filesTab = Array.from(sidebar.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Files",
+    );
+    expect(filesTab).toBeTruthy();
+    await act(async () => {
+      filesTab!.click();
+    });
+    await flushUi();
+
+    const coverageSection = sidebar.querySelector('[data-testid="summary-coverage-filter"]');
+    expect(coverageSection).toBeTruthy();
+    expect(coverageSection!.textContent).toContain("Fresh");
+    expect(coverageSection!.textContent).toContain("Stale");
+    expect(coverageSection!.textContent).toContain("Missing");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-fresh"]')?.textContent).toBe("1");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-stale"]')?.textContent).toBe("1");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-missing"]')?.textContent).toBe("1");
+
+    // 2. Toggle Fresh filter on and off.
+    const freshBtn = coverageSection!.querySelector('button[data-coverage="fresh"]') as HTMLButtonElement;
+    expect(freshBtn).toBeTruthy();
+    await act(async () => {
+      freshBtn.click();
+    });
+    await flushUi();
+    expect(freshBtn.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => {
+      freshBtn.click();
+    });
+    await flushUi();
+    expect(freshBtn.getAttribute("aria-pressed")).toBe("false");
+
+    // 3. Load flow first so fn:src/services/login.ts#authenticateUser is available.
+    const entriesTab = Array.from(sidebar.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Entries",
+    );
+    await act(async () => {
+      entriesTab!.click();
+    });
+    await flushUi();
+    const loginEntryBtn = Array.from(sidebar.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("/api/login"),
+    );
+    expect(loginEntryBtn).toBeTruthy();
+    await act(async () => {
+      loginEntryBtn!.click();
+    });
+    await flushUi();
+
+    // Return to Architecture Map with no selection to inspect Files in RepoOverview.
+    const backToMapBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Architecture Map"),
+    );
+    await act(async () => {
+      backToMapBtn!.click();
+    });
+    await flushUi();
+
+    const closeInspectorBtn = container.querySelector('button[aria-label="Close inspector"]') as HTMLButtonElement | null;
+    if (closeInspectorBtn) {
+      await act(async () => {
+        closeInspectorBtn.click();
+      });
+      await flushUi();
+    }
+
+    // 4. Click a File with a fresh Summary -> shows fresh text, no stale badge.
+    const authFileBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("src/routes/auth.ts"),
+    );
+    expect(authFileBtn).toBeTruthy();
+    await act(async () => {
+      authFileBtn!.click();
+    });
+    await flushUi();
+    expect(container.textContent).toContain("Fresh cached summary for auth routes.");
+    expect(container.querySelector('[data-testid="summary-stale-badge"]')).toBeNull();
+
+    // 5. Close inspector and click a File with a stale Summary -> shows stale text + quiet stale badge.
+    const closeAuthBtn = container.querySelector('button[aria-label="Close inspector"]') as HTMLButtonElement | null;
+    expect(closeAuthBtn).toBeTruthy();
+    await act(async () => {
+      closeAuthBtn!.click();
+    });
+    await flushUi();
+
+    const loginFileBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("src/services/login.ts"),
+    );
+    expect(loginFileBtn).toBeTruthy();
+    await act(async () => {
+      loginFileBtn!.click();
+    });
+    await flushUi();
+    expect(container.textContent).toContain("Stale cached summary for login service.");
+    expect(container.querySelector('[data-testid="summary-stale-badge"]')?.textContent).toBe("stale");
+
+    // 6. Click authenticateUser inside FileInspector -> Plain-English shows stale Summary + stale badge.
+    const authUserFnBtn = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("authenticateUser"),
+    );
+    expect(authUserFnBtn).toBeTruthy();
+    await act(async () => {
+      authUserFnBtn!.click();
+    });
+    await flushUi();
+    expect(container.textContent).toContain("Old cached login function summary.");
+    expect(container.querySelector('[data-testid="summary-stale-badge"]')?.textContent).toBe("stale");
+
+    // 7. Switch to Code Mode -> shows file:line, signature, and raw JSDoc unchanged (no stale summary).
+    const codeToggle = Array.from(container.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Code",
+    );
+    expect(codeToggle).toBeTruthy();
+    await act(async () => {
+      codeToggle!.click();
+    });
+    await flushUi();
+    expect(container.textContent).toContain("src/services/login.ts:5-22");
+    expect(container.textContent).toContain("authenticateUser(email: string): Promise<User>");
+    expect(container.textContent).toContain("Verify credentials and return the authenticated user.");
+    expect(container.textContent).not.toContain("Old cached login function summary.");
+  });
 });
