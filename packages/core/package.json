@@ -17,6 +17,10 @@
       "types": "./dist/schema.d.ts",
       "import": "./dist/schema.js"
     },
+    "./summary": {
+      "types": "./dist/summary.d.ts",
+      "import": "./dist/summary.js"
+    },
     "./graph-math": {
       "types": "./dist/graph-math.d.ts",
       "import": "./dist/graph-math.js"
