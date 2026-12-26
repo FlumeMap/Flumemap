@@ -19,7 +19,7 @@ import {
   type OverviewResponse,
   type SummariesStore,
 } from "@flumemap/core";
-import { loadOrParseGraph } from "./parse.js";
+import { FLUMEMAP_DIR, SUMMARIES_FILENAME, loadOrParseGraph } from "./parse.js";
 
 export interface StartServerOptions {
   cwd: string;
@@ -397,7 +397,7 @@ function openBrowser(url: string): void {
 /** Load or parse `.flumemap/graph.json`, bind the HTTP server, and serve the UI + lazy `/api/*` endpoints. */
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
   const { graph } = await loadOrParseGraph(options.cwd, options.refresh ?? false);
-  const summaries = readSummaries(join(options.cwd, ".flumemap", "summaries.json"));
+  const summaries = readSummaries(join(options.cwd, FLUMEMAP_DIR, SUMMARIES_FILENAME));
   const uiDistDir = options.uiDistDir ?? defaultUiDistDir();
   const server = createServer((req, res) =>
     handleRequest(req, res, graph, summaries, uiDistDir, options.cwd),

@@ -7,10 +7,9 @@ export {
   type RunExecOptions,
   type RunExecResult,
 } from "./exec.js";
-export { parseRepo, FLUMEMAP_DTS, writeFlumemapDts, type ParseRepoResult } from "./parse.js";
+export { parseRepo, FLUMEMAP_DTS, SUMMARIES_FILENAME, writeFlumemapDts, type ParseRepoResult } from "./parse.js";
 export { startServer, type RunningServer, type StartServerOptions } from "./server.js";
 export {
-  SUMMARIES_FILENAME,
   applySummariesPayload,
   buildMissingSummariesReport,
   parseSummariesInput,

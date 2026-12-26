@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import type { EntryPointNode, FileNode, FunctionNode } from "@flumemap/core/schema";
 import { roleBadgeClass } from "./rail-taxonomy.js";
-import type { ResolvedSummary } from "./summary-resolution.js";
+import { StaleSummaryBadge } from "./SummaryCoverageFilter.js";
+import { extractFirstSentence, type ResolvedSummary } from "./summary-resolution.js";
 import type { FunctionMeta, ViewMode } from "./types.js";
 
 export { ModuleNodeCard } from "./ModuleNodeCard.js";
@@ -226,16 +227,12 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                   {viewMode === "plain" ? (
                     <>
                       <span className="truncate">
-                        {resolvedSummary?.text ?? meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`}
+                        {resolvedSummary?.text ??
+                          extractFirstSentence(meta?.jsdoc) ??
+                          meta?.deterministicFallback ??
+                          `${file.role} step`}
                       </span>
-                      {resolvedSummary?.isStale && (
-                        <span
-                          title="Cached summary does not match current source hash"
-                          className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1 font-mono text-[0.5625rem] text-zinc-400"
-                        >
-                          stale
-                        </span>
-                      )}
+                      {resolvedSummary?.isStale && <StaleSummaryBadge compact />}
                     </>
                   ) : (
                     <span className="truncate">{meta?.signature ?? `${fnName}()`}</span>
@@ -335,16 +332,12 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
         {viewMode === "plain" ? (
           <div className="flex items-start gap-1.5">
             <p className="line-clamp-2 flex-1 text-[0.6875rem] leading-snug text-zinc-300">
-              {resolvedSummary?.text ?? meta?.jsdoc ?? meta?.deterministicFallback ?? `${file.role} step`}
+              {resolvedSummary?.text ??
+                extractFirstSentence(meta?.jsdoc) ??
+                meta?.deterministicFallback ??
+                `${file.role} step`}
             </p>
-            {resolvedSummary?.isStale && (
-              <span
-                title="Cached summary does not match current source hash"
-                className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1 font-mono text-[0.5625rem] text-zinc-400"
-              >
-                stale
-              </span>
-            )}
+            {resolvedSummary?.isStale && <StaleSummaryBadge compact />}
           </div>
         ) : (
           <div className="truncate rounded bg-black/40 px-1.5 py-0.5 font-mono text-[0.6875rem] text-zinc-200">

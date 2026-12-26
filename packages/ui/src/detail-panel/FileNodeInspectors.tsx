@@ -16,6 +16,7 @@ import {
   walkFileGraph,
   type WalkDirection,
 } from "../graph-walk.js";
+import { StaleSummaryBadge } from "../SummaryCoverageFilter.js";
 import { buildFileFallback, resolveNodeSummary } from "../summary-resolution.js";
 import type { PrototypeDataset, ViewMode } from "../types.js";
 import { EDITABLE_FILE_ROLES, type ReviewStatus } from "./helpers.js";
@@ -131,15 +132,7 @@ export function FileInspector({
             <p className="text-xs leading-relaxed text-zinc-300">
               {resolvedFileSummary.text}
             </p>
-            {resolvedFileSummary.isStale && (
-              <span
-                data-testid="summary-stale-badge"
-                title="Cached summary does not match current source hash"
-                className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[0.625rem] text-zinc-400"
-              >
-                stale
-              </span>
-            )}
+            {resolvedFileSummary.isStale && <StaleSummaryBadge testId="summary-stale-badge" />}
           </div>
         </div>
       )}
@@ -374,15 +367,7 @@ export function NodeInspector({
                     ? `Entry point ${selectedNode.label ?? title}`
                     : "Function node"}
               </p>
-              {resolvedFnSummary?.isStale && (
-                <span
-                  data-testid="summary-stale-badge"
-                  title="Cached summary does not match current source hash"
-                  className="shrink-0 rounded border border-white/[0.12] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[0.625rem] text-zinc-400"
-                >
-                  stale
-                </span>
-              )}
+              {resolvedFnSummary?.isStale && <StaleSummaryBadge testId="summary-stale-badge" />}
             </div>
           ) : (
             <div className="space-y-1.5">

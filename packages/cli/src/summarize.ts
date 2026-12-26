@@ -15,9 +15,7 @@ import {
   type Graph,
   type SummaryEntry,
 } from "@flumemap/core";
-import { FLUMEMAP_DIR, GRAPH_FILENAME } from "./parse.js";
-
-export const SUMMARIES_FILENAME = "summaries.json";
+import { FLUMEMAP_DIR, GRAPH_FILENAME, SUMMARIES_FILENAME } from "./parse.js";
 
 export interface MissingSummaryItem {
   nodeId: string;
@@ -136,7 +134,7 @@ export function parseSummariesInput(rawText: string): Record<string, SummaryEntr
   }
 
   const record = parsedJson as Record<string, unknown>;
-  const isEnvelope = "version" in record && "entries" in record;
+  const isEnvelope = "version" in record || "entries" in record;
   const rawEntries = isEnvelope ? SummariesStoreSchema.parse(record).entries : SummariesStoreSchema.shape.entries.parse(record);
 
   const normalized: Record<string, SummaryEntry> = {};

@@ -545,19 +545,38 @@ describe("App live /api/* integration", () => {
     expect(coverageSection!.querySelector('[data-testid="coverage-count-stale"]')?.textContent).toBe("1");
     expect(coverageSection!.querySelector('[data-testid="coverage-count-missing"]')?.textContent).toBe("1");
 
-    // 2. Toggle Fresh filter on and off.
+    // 2. Toggle Fresh / Stale coverage filters on and off and verify filtered file list.
     const freshBtn = coverageSection!.querySelector('button[data-coverage="fresh"]') as HTMLButtonElement;
+    const staleBtn = coverageSection!.querySelector('button[data-coverage="stale"]') as HTMLButtonElement;
     expect(freshBtn).toBeTruthy();
+    expect(staleBtn).toBeTruthy();
+    expect(sidebar.querySelector('[data-testid="coverage-filtered-files"]')).toBeNull();
     await act(async () => {
       freshBtn.click();
     });
     await flushUi();
     expect(freshBtn.getAttribute("aria-pressed")).toBe("true");
+    const freshItems = Array.from(
+      sidebar.querySelectorAll('[data-testid="coverage-filtered-file-item"]'),
+    ).map((el) => el.textContent?.trim());
+    expect(freshItems).toEqual(["src/routes/auth.ts"]);
+
     await act(async () => {
-      freshBtn.click();
+      staleBtn.click();
     });
     await flushUi();
-    expect(freshBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(staleBtn.getAttribute("aria-pressed")).toBe("true");
+    const staleItems = Array.from(
+      sidebar.querySelectorAll('[data-testid="coverage-filtered-file-item"]'),
+    ).map((el) => el.textContent?.trim());
+    expect(staleItems).toEqual(["src/services/login.ts"]);
+
+    await act(async () => {
+      staleBtn.click();
+    });
+    await flushUi();
+    expect(staleBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(sidebar.querySelector('[data-testid="coverage-filtered-files"]')).toBeNull();
 
     // 3. Load flow first so fn:src/services/login.ts#authenticateUser is available.
     const entriesTab = Array.from(sidebar.querySelectorAll("button")).find(

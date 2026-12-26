@@ -282,6 +282,12 @@ describe("summarize helpers and --apply / --set", () => {
     expect(() => parseSummariesInput(JSON.stringify({ version: 2, entries: {} }))).toThrow(
       /version/i,
     );
+    expect(() => parseSummariesInput(JSON.stringify({ version: 1 }))).toThrow(
+      /entries/i,
+    );
+    expect(() => parseSummariesInput(JSON.stringify({ entries: {} }))).toThrow(
+      /version/i,
+    );
     expect(() =>
       parseSummariesInput(
         JSON.stringify({

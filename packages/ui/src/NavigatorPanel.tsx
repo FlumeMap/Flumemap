@@ -520,6 +520,7 @@ export function NavigatorSidebar({
             <SummaryCoverageFilterBar
               dataset={dataset}
               activeFilter={summaryCoverageFilter}
+              activeRoleFilter={activeRoleFilter}
               onChange={onSummaryCoverageFilterChange}
             />
           </div>
