@@ -1,9 +1,16 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { buildGraph } from "@flumemap/core";
 import { runExec } from "./exec.js";
 import { parseRepo } from "./parse.js";
 import { startServer, type RunningServer } from "./server.js";
+import {
+  applySummariesPayload,
+  buildMissingSummariesReport,
+  setSummaryEntry,
+} from "./summarize.js";
 
-export type CliCommand = "parse" | "serve" | "exec" | "help";
+export type CliCommand = "parse" | "serve" | "exec" | "summarize" | "help";
 
 export interface CliArgs {
   command: CliCommand;
@@ -15,6 +22,12 @@ export interface CliArgs {
   timeoutMs?: number;
   maxOutput?: number;
   full?: boolean;
+  missing?: boolean;
+  apply?: boolean;
+  file?: string;
+  set?: string;
+  hash?: string;
+  text?: string;
 }
 
 export interface RunCliOptions {
@@ -58,7 +71,7 @@ function readFlagValue(
   return { value: next, nextIndex: index + 1 };
 }
 
-/** Parse CLI arguments for `flumemap [parse|serve|exec|help] ...`. */
+/** Parse CLI arguments for `flumemap [parse|serve|exec|summarize|help] ...`. */
 export function parseCliArgs(argv: readonly string[]): CliArgs {
   let command: CliCommand | undefined;
   let port = 4310;
@@ -74,6 +87,12 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   let maxOutput = DEFAULT_EXEC_MAX_OUTPUT;
   let hasMaxOutput = false;
   let full = false;
+  let missing = false;
+  let apply = false;
+  let file: string | undefined;
+  let set: string | undefined;
+  let hash: string | undefined;
+  let text: string | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -88,6 +107,26 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       dryRun = true;
     } else if (arg === "--full") {
       full = true;
+    } else if (arg === "--missing") {
+      missing = true;
+    } else if (arg === "--apply") {
+      apply = true;
+    } else if (arg === "--file" || arg.startsWith("--file=")) {
+      const res = readFlagValue(argv, i, "--file");
+      file = res.value;
+      i = res.nextIndex;
+    } else if (arg === "--set" || arg.startsWith("--set=")) {
+      const res = readFlagValue(argv, i, "--set");
+      set = res.value;
+      i = res.nextIndex;
+    } else if (arg === "--hash" || arg.startsWith("--hash=")) {
+      const res = readFlagValue(argv, i, "--hash");
+      hash = res.value;
+      i = res.nextIndex;
+    } else if (arg === "--text" || arg.startsWith("--text=")) {
+      const res = readFlagValue(argv, i, "--text");
+      text = res.value;
+      i = res.nextIndex;
     } else if (arg === "--port" || arg.startsWith("--port=")) {
       const res = readFlagValue(argv, i, "--port");
       port = parseIntFlag("--port", res.value, 0, 65535);
@@ -109,7 +148,10 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       i = res.nextIndex;
     } else if (arg.startsWith("-")) {
       throw new Error(`Unknown flag: ${arg}`);
-    } else if (!command && (arg === "parse" || arg === "serve" || arg === "exec" || arg === "help")) {
+    } else if (
+      !command &&
+      (arg === "parse" || arg === "serve" || arg === "exec" || arg === "summarize" || arg === "help")
+    ) {
       command = arg;
     } else {
       throw new Error(`Unknown command: ${arg}`);
@@ -125,8 +167,8 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       refresh,
     };
   }
-  if (dryRun && resolvedCommand !== "parse") {
-    throw new Error("--dry-run is only valid with `flumemap parse`");
+  if (dryRun && resolvedCommand !== "parse" && resolvedCommand !== "summarize") {
+    throw new Error("--dry-run is only valid with `flumemap parse` or `flumemap summarize`");
   }
   if (hasPort && resolvedCommand !== "serve") {
     throw new Error("--port is only valid with `flumemap serve`");
@@ -145,6 +187,24 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   }
   if (full && resolvedCommand !== "exec") {
     throw new Error("--full is only valid with `flumemap exec`");
+  }
+  if (missing && resolvedCommand !== "summarize") {
+    throw new Error("--missing is only valid with `flumemap summarize`");
+  }
+  if (apply && resolvedCommand !== "summarize") {
+    throw new Error("--apply is only valid with `flumemap summarize`");
+  }
+  if (file !== undefined && resolvedCommand !== "summarize") {
+    throw new Error("--file is only valid with `flumemap summarize`");
+  }
+  if (set !== undefined && resolvedCommand !== "summarize") {
+    throw new Error("--set is only valid with `flumemap summarize`");
+  }
+  if (hash !== undefined && resolvedCommand !== "summarize") {
+    throw new Error("--hash is only valid with `flumemap summarize`");
+  }
+  if (text !== undefined && resolvedCommand !== "summarize") {
+    throw new Error("--text is only valid with `flumemap summarize`");
   }
   if (resolvedCommand === "parse") {
     return {
@@ -165,6 +225,36 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       timeoutMs,
       maxOutput,
       full,
+    };
+  }
+  if (resolvedCommand === "summarize") {
+    const modeCount = Number(missing) + Number(apply) + Number(set !== undefined);
+    if (modeCount !== 1) {
+      throw new Error(
+        "Specify exactly one of --missing, --apply, or --set <nodeId> with `flumemap summarize`.",
+      );
+    }
+    if (file !== undefined && !apply) {
+      throw new Error("--file is only valid with `flumemap summarize --apply`");
+    }
+    if ((hash !== undefined || text !== undefined) && set === undefined) {
+      throw new Error("--hash and --text are only valid with `flumemap summarize --set`");
+    }
+    if (set !== undefined && (hash === undefined || text === undefined)) {
+      throw new Error("`flumemap summarize --set` requires both --hash and --text.");
+    }
+    return {
+      command: "summarize",
+      port,
+      open,
+      refresh,
+      dryRun,
+      missing,
+      apply,
+      ...(file !== undefined ? { file } : {}),
+      ...(set !== undefined ? { set } : {}),
+      ...(hash !== undefined ? { hash } : {}),
+      ...(text !== undefined ? { text } : {}),
     };
   }
 
@@ -198,6 +288,7 @@ Commands:
   serve              Start the local UI server and open the browser (default)
   parse              Parse the repo and write .flumemap/graph.json + flumemap.d.ts
   exec               Run a TypeScript query against the graph (\`g\`) in a sandbox
+  summarize          Inspect missing/stale Summaries or save agent-authored entries
   help               Show this help message
 
 Options (serve):
@@ -215,6 +306,16 @@ Options (exec):
   --full             Disable output truncation
   --refresh          Re-parse the repo before executing
 
+Options (summarize):
+  --missing          List missing and stale File/Function nodes as JSON (read-only)
+  --apply            Validate and merge JSON entries from --file or stdin
+  --file <path>      Input JSON file for --apply (never deleted)
+  --set <nodeId>     Save a single source="agent" entry (requires --hash, --text)
+  --hash <hash>      Content hash for --set
+  --text <summary>   Plain-English summary text for --set
+  --dry-run          Report target counts without writing .flumemap/summaries.json
+  --refresh          Re-parse the graph in memory before checking freshness
+
 General:
   -h, --help         Show this help message
 
@@ -223,7 +324,10 @@ Examples:
   flumemap serve --port 4310 --no-open
   flumemap parse --dry-run
   flumemap exec -e "g.entries()"
-  echo "g.hubs()" | flumemap exec --full`;
+  echo "g.hubs()" | flumemap exec --full
+  flumemap summarize --missing
+  flumemap summarize --apply --file summaries.input.json
+  flumemap summarize --set file:src/index.ts --hash abc123 --text "Exports app entry."`;
 }
 
 async function readStreamUtf8(stream: NodeJS.ReadableStream): Promise<string> {
@@ -301,6 +405,38 @@ export async function runCli(
       log(execResult.output);
     }
     return { command: "exec" };
+  }
+
+  if (args.command === "summarize") {
+    if (args.missing) {
+      const report = await buildMissingSummariesReport(cwd, {
+        refresh: args.refresh,
+      });
+      log(JSON.stringify(report, null, 2));
+      return { command: "summarize" };
+    }
+    if (args.apply) {
+      let rawText: string | undefined;
+      if (args.file !== undefined) {
+        rawText = readFileSync(resolve(cwd, args.file), "utf8");
+      } else {
+        const stdin = options.stdin ?? process.stdin;
+        if (!(stdin === process.stdin && process.stdin.isTTY)) {
+          rawText = await readStreamUtf8(stdin);
+        }
+      }
+      if (!rawText || rawText.trim().length === 0) {
+        throw new Error("No JSON input provided. Pass --file <path> or pipe JSON via stdin.");
+      }
+      const result = applySummariesPayload(cwd, rawText, { dryRun: args.dryRun });
+      log(JSON.stringify(result, null, 2));
+      return { command: "summarize" };
+    }
+    const result = setSummaryEntry(cwd, args.set!, args.hash!, args.text!, {
+      dryRun: args.dryRun,
+    });
+    log(JSON.stringify(result, null, 2));
+    return { command: "summarize" };
   }
 
   const server = await startServer({
