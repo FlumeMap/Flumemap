@@ -9,6 +9,10 @@ import {
   buildMissingSummariesReport,
   setSummaryEntry,
 } from "./summarize.js";
+import {
+  DEFAULT_OLLAMA_BASE_URL,
+  summarizeWithOllama,
+} from "./summarize-ollama.js";
 
 export type CliCommand = "parse" | "serve" | "exec" | "summarize" | "help";
 
@@ -28,12 +32,18 @@ export interface CliArgs {
   set?: string;
   hash?: string;
   text?: string;
+  model?: string;
+  baseUrl?: string;
+  concurrency?: number;
+  refreshModel?: boolean;
+  force?: boolean;
 }
 
 export interface RunCliOptions {
   cwd?: string;
   log?: (message: string) => void;
   stdin?: NodeJS.ReadableStream;
+  fetch?: typeof fetch;
 }
 
 export interface RunCliResult {
@@ -93,6 +103,11 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   let set: string | undefined;
   let hash: string | undefined;
   let text: string | undefined;
+  let model: string | undefined;
+  let baseUrl: string | undefined;
+  let concurrency: number | undefined;
+  let refreshModel = false;
+  let force = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -127,6 +142,22 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       const res = readFlagValue(argv, i, "--text");
       text = res.value;
       i = res.nextIndex;
+    } else if (arg === "--model" || arg.startsWith("--model=")) {
+      const res = readFlagValue(argv, i, "--model");
+      model = res.value;
+      i = res.nextIndex;
+    } else if (arg === "--base-url" || arg.startsWith("--base-url=")) {
+      const res = readFlagValue(argv, i, "--base-url");
+      baseUrl = res.value;
+      i = res.nextIndex;
+    } else if (arg === "--concurrency" || arg.startsWith("--concurrency=")) {
+      const res = readFlagValue(argv, i, "--concurrency");
+      concurrency = parseIntFlag("--concurrency", res.value, 1, Number.MAX_SAFE_INTEGER);
+      i = res.nextIndex;
+    } else if (arg === "--refresh-model") {
+      refreshModel = true;
+    } else if (arg === "--force") {
+      force = true;
     } else if (arg === "--port" || arg.startsWith("--port=")) {
       const res = readFlagValue(argv, i, "--port");
       port = parseIntFlag("--port", res.value, 0, 65535);
@@ -206,6 +237,18 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
   if (text !== undefined && resolvedCommand !== "summarize") {
     throw new Error("--text is only valid with `flumemap summarize`");
   }
+  if (
+    (model !== undefined ||
+      baseUrl !== undefined ||
+      concurrency !== undefined ||
+      refreshModel ||
+      force) &&
+    resolvedCommand !== "summarize"
+  ) {
+    throw new Error(
+      "--model, --base-url, --concurrency, --refresh-model, and --force are only valid with `flumemap summarize`",
+    );
+  }
   if (resolvedCommand === "parse") {
     return {
       command: "parse",
@@ -228,10 +271,14 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     };
   }
   if (resolvedCommand === "summarize") {
-    const modeCount = Number(missing) + Number(apply) + Number(set !== undefined);
+    const modeCount =
+      Number(missing) +
+      Number(apply) +
+      Number(set !== undefined) +
+      Number(model !== undefined);
     if (modeCount !== 1) {
       throw new Error(
-        "Specify exactly one of --missing, --apply, or --set <nodeId> with `flumemap summarize`.",
+        "Specify exactly one of --missing, --apply, --set <nodeId>, or --model <name> with `flumemap summarize`.",
       );
     }
     if (file !== undefined && !apply) {
@@ -242,6 +289,14 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
     }
     if (set !== undefined && (hash === undefined || text === undefined)) {
       throw new Error("`flumemap summarize --set` requires both --hash and --text.");
+    }
+    if (
+      (baseUrl !== undefined || concurrency !== undefined || refreshModel || force) &&
+      model === undefined
+    ) {
+      throw new Error(
+        "--base-url, --concurrency, --refresh-model, and --force are only valid with `flumemap summarize --model`.",
+      );
     }
     return {
       command: "summarize",
@@ -255,6 +310,11 @@ export function parseCliArgs(argv: readonly string[]): CliArgs {
       ...(set !== undefined ? { set } : {}),
       ...(hash !== undefined ? { hash } : {}),
       ...(text !== undefined ? { text } : {}),
+      ...(model !== undefined ? { model } : {}),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+      ...(concurrency !== undefined ? { concurrency } : {}),
+      ...(refreshModel ? { refreshModel } : {}),
+      ...(force ? { force } : {}),
     };
   }
 
@@ -313,6 +373,11 @@ Options (summarize):
   --set <nodeId>     Save a single source="agent" entry (requires --hash, --text)
   --hash <hash>      Content hash for --set
   --text <summary>   Plain-English summary text for --set
+  --model <name>     Generate missing/stale Summaries using a local Ollama model
+  --base-url <url>   Ollama server base URL (default: ${DEFAULT_OLLAMA_BASE_URL})
+  --concurrency <n>  Parallel Ollama requests (positive integer, default: 1)
+  --refresh-model    Re-summarize fresh entries whose saved model differs from --model
+  --force            Re-summarize all File and Function nodes
   --dry-run          Report target counts without writing .flumemap/summaries.json
   --refresh          Re-parse the graph in memory before checking freshness
 
@@ -429,6 +494,20 @@ export async function runCli(
         throw new Error("No JSON input provided. Pass --file <path> or pipe JSON via stdin.");
       }
       const result = applySummariesPayload(cwd, rawText, { dryRun: args.dryRun });
+      log(JSON.stringify(result, null, 2));
+      return { command: "summarize" };
+    }
+    if (args.model !== undefined) {
+      const result = await summarizeWithOllama(cwd, {
+        model: args.model,
+        ...(args.baseUrl !== undefined ? { baseUrl: args.baseUrl } : {}),
+        ...(args.concurrency !== undefined ? { concurrency: args.concurrency } : {}),
+        refreshModel: args.refreshModel,
+        force: args.force,
+        dryRun: args.dryRun,
+        refresh: args.refresh,
+        ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      });
       log(JSON.stringify(result, null, 2));
       return { command: "summarize" };
     }

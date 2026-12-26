@@ -314,3 +314,293 @@ describe("summarize helpers and --apply / --set", () => {
     ).rejects.toThrow(/No JSON input/i);
   });
 });
+
+describe("summarize --model (Ollama runner)", () => {
+  it("skips fresh entries with 0 LLM calls even when --model differs, and refreshes missing/stale nodes", async () => {
+    const cwd = createFixtureRepo();
+    await runCli(["parse"], { cwd, log: () => {} });
+    const graph = parseGraph(
+      JSON.parse(readFileSync(join(cwd, ".flumemap", "graph.json"), "utf8")),
+    );
+    const fileA = graph.nodes.find((n) => n.kind === "file" && n.id === "file:src/a.ts");
+    const fileB = graph.nodes.find((n) => n.kind === "file" && n.id === "file:src/b.ts");
+    const fnAlpha = graph.nodes.find((n) => n.kind === "function" && n.id === "fn:src/a.ts#alpha");
+    if (
+      !fileA ||
+      fileA.kind !== "file" ||
+      !fileB ||
+      fileB.kind !== "file" ||
+      !fnAlpha ||
+      fnAlpha.kind !== "function"
+    ) {
+      throw new Error("Expected fixture nodes in graph");
+    }
+
+    writeSummaries(join(cwd, ".flumemap", "summaries.json"), {
+      version: 1,
+      entries: {
+        [fileA.id]: {
+          hash: fileA.hash!,
+          text: "Cached summary for A.",
+          source: "llm",
+          model: "old-model",
+        },
+        [fileB.id]: {
+          hash: fileB.hash!,
+          text: "Cached summary for B.",
+          source: "agent",
+        },
+        [fnAlpha.id]: {
+          hash: "stale-hash",
+          text: "Outdated alpha summary.",
+          source: "llm",
+          model: "old-model",
+        },
+      },
+    });
+
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const fakeFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      calls.push({ url, body });
+      return new Response(
+        JSON.stringify({ response: "```\nReturns a generated summary.\n```" }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
+
+    const lines: string[] = [];
+    await runCli(["summarize", "--model", "qwen2.5-coder:7b"], {
+      cwd,
+      fetch: fakeFetch,
+      log: (m) => lines.push(m),
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(calls.every((c) => c.url === "http://localhost:11434/api/generate")).toBe(true);
+    expect(calls.every((c) => c.body.model === "qwen2.5-coder:7b" && c.body.stream === false)).toBe(
+      true,
+    );
+
+    const store = readSummaries(join(cwd, ".flumemap", "summaries.json"));
+    expect(store.entries["file:src/a.ts"]).toMatchObject({
+      hash: fileA.hash,
+      text: "Cached summary for A.",
+      source: "llm",
+      model: "old-model",
+    });
+    expect(store.entries["file:src/b.ts"]).toMatchObject({
+      hash: fileB.hash,
+      text: "Cached summary for B.",
+      source: "agent",
+    });
+    expect(store.entries["fn:src/a.ts#alpha"]).toMatchObject({
+      hash: fnAlpha.hash,
+      text: "Returns a generated summary.",
+      source: "llm",
+      model: "qwen2.5-coder:7b",
+    });
+    expect(store.entries["fn:src/a.ts#alpha"]?.updatedAt).toBeTruthy();
+    expect(store.entries["fn:src/b.ts#beta"]?.source).toBe("llm");
+
+    // Re-running with another model skips everything with 0 LLM calls.
+    calls.length = 0;
+    await runCli(["summarize", "--model", "other-model"], {
+      cwd,
+      fetch: fakeFetch,
+      log: () => {},
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("re-summarizes fresh entries with a different model under --refresh-model and all nodes under --force", async () => {
+    const cwd = createFixtureRepo();
+    await runCli(["parse"], { cwd, log: () => {} });
+    const graph = parseGraph(
+      JSON.parse(readFileSync(join(cwd, ".flumemap", "graph.json"), "utf8")),
+    );
+    const entries: Record<string, { hash: string; text: string; source: "llm" | "agent"; model?: string }> = {};
+    for (const node of graph.nodes) {
+      if (node.kind !== "file" && node.kind !== "function") continue;
+      entries[node.id] = {
+        hash: node.hash!,
+        text: `Existing summary for ${node.id}.`,
+        source: node.id === "file:src/b.ts" ? "agent" : "llm",
+        ...(node.id === "file:src/b.ts"
+          ? {}
+          : { model: node.id === "file:src/a.ts" ? "qwen2.5-coder:7b" : "old-model" }),
+      };
+    }
+    writeSummaries(join(cwd, ".flumemap", "summaries.json"), { version: 1, entries });
+
+    const seenModels: string[] = [];
+    const fakeFetch: typeof fetch = async (_input, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { model: string };
+      seenModels.push(body.model);
+      return new Response(JSON.stringify({ response: "Updated summary." }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const refreshOut: string[] = [];
+    await runCli(["summarize", "--model", "qwen2.5-coder:7b", "--refresh-model"], {
+      cwd,
+      fetch: fakeFetch,
+      log: (m) => refreshOut.push(m),
+    });
+    const refreshResult = JSON.parse(refreshOut.join("\n")) as {
+      skipped: number;
+      targeted: number;
+      summarized: number;
+      nodeIds: string[];
+    };
+    expect(refreshResult.skipped).toBe(2);
+    expect(refreshResult.targeted).toBe(2);
+    expect(refreshResult.summarized).toBe(2);
+    expect(refreshResult.nodeIds).toEqual(["fn:src/a.ts#alpha", "fn:src/b.ts#beta"]);
+    expect(seenModels).toHaveLength(2);
+
+    const forceOut: string[] = [];
+    seenModels.length = 0;
+    await runCli(["summarize", "--model", "qwen2.5-coder:7b", "--force"], {
+      cwd,
+      fetch: fakeFetch,
+      log: (m) => forceOut.push(m),
+    });
+    const forceResult = JSON.parse(forceOut.join("\n")) as {
+      skipped: number;
+      targeted: number;
+      summarized: number;
+    };
+    expect(forceResult.skipped).toBe(0);
+    expect(forceResult.targeted).toBe(4);
+    expect(forceResult.summarized).toBe(4);
+    expect(seenModels).toHaveLength(4);
+  });
+
+  it("supports --dry-run, custom --base-url, and --concurrency without writing files on dry-run", async () => {
+    const cwd = createFixtureRepo();
+    let fetchCalls = 0;
+    const urls: string[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    const fakeFetch: typeof fetch = async (input) => {
+      fetchCalls++;
+      urls.push(String(input));
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 15));
+      inFlight--;
+      return new Response(JSON.stringify({ response: "Summarized node." }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const dryOut: string[] = [];
+    await runCli(
+      ["summarize", "--model", "qwen2.5-coder:7b", "--base-url", "http://127.0.0.1:11435/", "--dry-run"],
+      { cwd, fetch: fakeFetch, log: (m) => dryOut.push(m) },
+    );
+    expect(fetchCalls).toBe(0);
+    expect(existsSync(join(cwd, ".flumemap", "summaries.json"))).toBe(false);
+    expect(JSON.parse(dryOut.join("\n"))).toMatchObject({
+      dryRun: true,
+      targeted: 4,
+      summarized: 0,
+    });
+
+    await runCli(
+      [
+        "summarize",
+        "--model",
+        "qwen2.5-coder:7b",
+        "--base-url",
+        "http://127.0.0.1:11435/",
+        "--concurrency",
+        "2",
+      ],
+      { cwd, fetch: fakeFetch, log: () => {} },
+    );
+    expect(fetchCalls).toBe(4);
+    expect(urls.every((u) => u === "http://127.0.0.1:11435/api/generate")).toBe(true);
+    expect(maxInFlight).toBe(2);
+  });
+
+  it("produces actionable errors when Ollama is unreachable or returns malformed output", async () => {
+    const cwd = createFixtureRepo();
+
+    const unreachableFetch: typeof fetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+    await expect(
+      runCli(["summarize", "--model", "qwen2.5-coder:7b"], {
+        cwd,
+        fetch: unreachableFetch,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/Failed to reach Ollama.*ollama serve/i);
+
+    const notFoundFetch: typeof fetch = async () =>
+      new Response("model not found", { status: 404 });
+    await expect(
+      runCli(["summarize", "--model", "missing-model"], {
+        cwd,
+        fetch: notFoundFetch,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/404.*ollama pull missing-model/i);
+
+    const badJsonFetch: typeof fetch = async () =>
+      new Response("{not json", { status: 200 });
+    await expect(
+      runCli(["summarize", "--model", "qwen2.5-coder:7b"], {
+        cwd,
+        fetch: badJsonFetch,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/Malformed JSON/i);
+
+    const missingFieldFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ done: true }), { status: 200 });
+    await expect(
+      runCli(["summarize", "--model", "qwen2.5-coder:7b"], {
+        cwd,
+        fetch: missingFieldFetch,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/response/i);
+
+    const emptyTextFetch: typeof fetch = async () =>
+      new Response(JSON.stringify({ response: "   " }), { status: 200 });
+    await expect(
+      runCli(["summarize", "--model", "qwen2.5-coder:7b"], {
+        cwd,
+        fetch: emptyTextFetch,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/empty/i);
+  });
+
+  it("validates --concurrency and flag combinations for summarize --model", async () => {
+    const cwd = createFixtureRepo();
+    await expect(
+      runCli(["summarize", "--model", "qwen", "--concurrency", "0"], { cwd, log: () => {} }),
+    ).rejects.toThrow(/--concurrency/i);
+    await expect(
+      runCli(["summarize", "--model", "qwen", "--concurrency", "abc"], { cwd, log: () => {} }),
+    ).rejects.toThrow(/--concurrency/i);
+    await expect(
+      runCli(["summarize", "--missing", "--base-url", "http://localhost:11434"], {
+        cwd,
+        log: () => {},
+      }),
+    ).rejects.toThrow(/--model/i);
+    await expect(
+      runCli(["summarize", "--missing", "--model", "qwen"], { cwd, log: () => {} }),
+    ).rejects.toThrow(/exactly one/i);
+  });
+});

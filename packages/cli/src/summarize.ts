@@ -44,12 +44,12 @@ export interface ApplySummariesResult {
   nodeIds: string[];
 }
 
-function getSummariesPath(cwd: string): string {
+export function getSummariesPath(cwd: string): string {
   return join(cwd, FLUMEMAP_DIR, SUMMARIES_FILENAME);
 }
 
 // Read graph.json without writing .flumemap/* so `--missing` and `--dry-run` stay strictly read-only.
-async function loadGraphReadOnly(cwd: string, refresh: boolean): Promise<Graph> {
+export async function loadGraphReadOnly(cwd: string, refresh: boolean): Promise<Graph> {
   const graphPath = join(cwd, FLUMEMAP_DIR, GRAPH_FILENAME);
   if (refresh || !existsSync(graphPath)) {
     return buildGraph(cwd, { useCache: false });
