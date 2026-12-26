@@ -48,7 +48,8 @@ export function safeParseSummariesStore(input: unknown) {
   return SummariesStoreSchema.safeParse(input);
 }
 
-const CODE_FENCE_RE = /^```[a-zA-Z0-9_-]*\s*([\s\S]*?)\s*```$/;
+// Require a newline after an optional fence language tag so single-line fences keep their first word.
+const CODE_FENCE_RE = /^```(?:[a-zA-Z0-9_-]*\r?\n)?([\s\S]*?)```$/;
 const QUOTE_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['"', '"'],
   ["'", "'"],

@@ -126,6 +126,9 @@ describe("normalizeSummaryText", () => {
     expect(
       normalizeSummaryText("```text\nFinds the user\n  by email.\n```"),
     ).toBe("Finds the user by email.");
+    expect(normalizeSummaryText("```Returns a generated summary.```")).toBe(
+      "Returns a generated summary.",
+    );
   });
 
   it("strips wrapping straight and curly quotes", () => {
