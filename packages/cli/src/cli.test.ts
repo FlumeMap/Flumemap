@@ -109,6 +109,48 @@ describe("parseCliArgs", () => {
     expect(() => parseCliArgs(["parse", "--timeout", "500"])).toThrow(/--timeout/);
     expect(() => parseCliArgs(["--max-output=100"])).toThrow(/--max-output/);
     expect(() => parseCliArgs(["parse", "--full"])).toThrow(/--full/);
+    expect(() => parseCliArgs(["parse", "--missing"])).toThrow(/--missing/);
+    expect(() => parseCliArgs(["parse", "--apply"])).toThrow(/--apply/);
+    expect(() => parseCliArgs(["exec", "--file", "a.json"])).toThrow(/--file/);
+    expect(() => parseCliArgs(["serve", "--set", "file:a.ts"])).toThrow(/--set/);
+    expect(() => parseCliArgs(["parse", "--hash", "abc"])).toThrow(/--hash/);
+    expect(() => parseCliArgs(["parse", "--text", "hi"])).toThrow(/--text/);
+  });
+
+  it("parses summarize command flags and enforces mode exclusivity", () => {
+    expect(parseCliArgs(["summarize", "--missing"])).toMatchObject({
+      command: "summarize",
+      missing: true,
+      apply: false,
+      dryRun: false,
+      refresh: false,
+    });
+    expect(
+      parseCliArgs(["summarize", "--apply", "--file", "in.json", "--dry-run"]),
+    ).toMatchObject({
+      command: "summarize",
+      apply: true,
+      file: "in.json",
+      dryRun: true,
+    });
+    expect(
+      parseCliArgs([
+        "summarize",
+        "--set=file:src/a.ts",
+        "--hash=h1",
+        "--text=Exports alpha.",
+      ]),
+    ).toMatchObject({
+      command: "summarize",
+      set: "file:src/a.ts",
+      hash: "h1",
+      text: "Exports alpha.",
+    });
+    expect(() => parseCliArgs(["summarize"])).toThrow(/--missing/);
+    expect(() => parseCliArgs(["summarize", "--missing", "--apply"])).toThrow(/exactly one/);
+    expect(() => parseCliArgs(["summarize", "--missing", "--file", "a.json"])).toThrow(/--file/);
+    expect(() => parseCliArgs(["summarize", "--apply", "--hash", "h1"])).toThrow(/--hash/);
+    expect(() => parseCliArgs(["summarize", "--set", "file:src/a.ts"])).toThrow(/--hash and --text/);
   });
 });
 
