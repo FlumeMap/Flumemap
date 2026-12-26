@@ -8,12 +8,18 @@ const BUILTINS = new Set([
   ...builtinModules.map((mod) => (mod.startsWith("node:") ? mod : `node:${mod}`)),
 ]);
 
-const TARGETS = [
-  join(ROOT, "packages/core/src/schema.ts"),
-  join(ROOT, "packages/core/src/summary.ts"),
-  join(ROOT, "packages/core/src/graph-math.ts"),
-  join(ROOT, "packages/ui/src"),
-];
+const corePkg = JSON.parse(
+  readFileSync(join(ROOT, "packages/core/package.json"), "utf8"),
+);
+const coreSubpathTargets = Object.entries(corePkg.exports ?? {})
+  .filter(([key]) => key !== ".")
+  .map(([, value]) => {
+    const importPath = typeof value === "string" ? value : value.import;
+    const rel = importPath.replace(/^\.\/dist\//, "packages/core/src/").replace(/\.js$/, ".ts");
+    return join(ROOT, rel);
+  });
+
+const TARGETS = [...coreSubpathTargets, join(ROOT, "packages/ui/src")];
 
 // Regex + comment stripping instead of ts.preProcessFile, which TypeScript 7 (tsgo) does not expose.
 const IMPORT_RE =
