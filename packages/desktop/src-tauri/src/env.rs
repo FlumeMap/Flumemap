@@ -1,4 +1,4 @@
-//! Conditional Linux WebKitGTK / NVIDIA startup safeguards.
+//! Conditional Linux WebKitGTK / Wayland / NVIDIA startup safeguards.
 //!
 //! Applied before Tauri initializes GTK/WebKit so the flags actually take effect.
 
@@ -9,12 +9,27 @@ pub const WEBKIT_DMABUF_ENV: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
 pub const NV_EXPLICIT_SYNC_ENV: &str = "__NV_DISABLE_EXPLICIT_SYNC";
 pub const NVIDIA_DEVICE_PATH: &str = "/dev/nvidia0";
 
-/// Compute the env vars to apply based on hardware presence and existing overrides.
+fn is_wayland_session<F>(get_env: &F) -> bool
+where
+    F: Fn(&str) -> Option<String>,
+{
+    if let Some(display) = get_env("WAYLAND_DISPLAY") {
+        if !display.is_empty() {
+            return true;
+        }
+    }
+    get_env("XDG_SESSION_TYPE")
+        .map(|v| v.eq_ignore_ascii_case("wayland"))
+        .unwrap_or(false)
+}
+
+/// Compute the env vars to apply based on hardware/session and existing overrides.
 pub fn compute_linux_env_overrides<F>(nvidia_present: bool, get_env: F) -> Vec<(&'static str, &'static str)>
 where
     F: Fn(&str) -> Option<String>,
 {
-    if !nvidia_present {
+    let wayland = is_wayland_session(&get_env);
+    if !nvidia_present && !wayland {
         return Vec::new();
     }
     if get_env(GPU_OPT_IN_ENV).as_deref() == Some("1") {
@@ -22,10 +37,12 @@ where
     }
 
     let mut to_set = Vec::new();
+    // Disabled on Wayland (not only NVIDIA) because Intel Iris Xe + Hyprland/Wayland
+    // triggered a 12.8 GB shmem leak in WebKitGTK 4.1 on large graphs.
     if get_env(WEBKIT_DMABUF_ENV).is_none() {
         to_set.push((WEBKIT_DMABUF_ENV, "1"));
     }
-    if get_env(NV_EXPLICIT_SYNC_ENV).is_none() {
+    if nvidia_present && get_env(NV_EXPLICIT_SYNC_ENV).is_none() {
         to_set.push((NV_EXPLICIT_SYNC_ENV, "1"));
     }
     to_set
@@ -54,9 +71,26 @@ mod tests {
     }
 
     #[test]
-    fn no_overrides_without_nvidia_device() {
+    fn no_overrides_without_nvidia_or_wayland() {
         let env = HashMap::new();
         assert!(compute_linux_env_overrides(false, lookup(&env)).is_empty());
+    }
+
+    #[test]
+    fn disables_dmabuf_on_wayland_without_nvidia() {
+        let mut env = HashMap::new();
+        env.insert("XDG_SESSION_TYPE", "wayland");
+        assert_eq!(
+            compute_linux_env_overrides(false, lookup(&env)),
+            vec![(WEBKIT_DMABUF_ENV, "1")]
+        );
+
+        let mut env2 = HashMap::new();
+        env2.insert("WAYLAND_DISPLAY", "wayland-1");
+        assert_eq!(
+            compute_linux_env_overrides(false, lookup(&env2)),
+            vec![(WEBKIT_DMABUF_ENV, "1")]
+        );
     }
 
     #[test]
