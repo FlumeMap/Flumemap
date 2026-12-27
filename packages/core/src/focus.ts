@@ -28,7 +28,7 @@ export type FocusSource = z.infer<typeof FocusSourceSchema>;
 
 export const FocusItemSchema = z.object({
   id: z.string().min(1),
-  tone: FocusToneSchema.optional(),
+  tone: FocusToneSchema.default(DEFAULT_FOCUS_TONE),
 });
 
 export type FocusItem = z.infer<typeof FocusItemSchema>;
@@ -41,7 +41,7 @@ export const FocusEntrySchema = z.object({
   entryPointId: z.string().min(1).optional(),
   view: FocusViewSchema.optional(),
   source: FocusSourceSchema,
-  createdAt: z.string().min(1),
+  createdAt: z.iso.datetime(),
 });
 
 export type FocusEntry = z.infer<typeof FocusEntrySchema>;
@@ -88,13 +88,22 @@ export function readFocus(filePath: string): FocusStore {
   return createEmptyFocusStore();
 }
 
+function buildHistory(
+  active: FocusEntry | null,
+  entries: readonly FocusEntry[],
+  maxHistory: number,
+): FocusEntry[] {
+  const combined = active ? [active, ...entries] : entries;
+  return combined.slice(0, maxHistory);
+}
+
 /** Validate, enforce maxHistory trimming, and persist a Focus store with deterministic JSON formatting. */
 export function writeFocus(filePath: string, store: FocusStore): FocusStore {
   const parsed = FocusStoreSchema.parse(store);
   const normalized: FocusStore = {
     version: FOCUS_VERSION,
     active: parsed.active,
-    history: parsed.history.slice(0, parsed.maxHistory),
+    history: buildHistory(null, parsed.history, parsed.maxHistory),
     maxHistory: parsed.maxHistory,
   };
   mkdirSync(dirname(filePath), { recursive: true });
@@ -108,13 +117,10 @@ export function pushFocusEntry(
   entry: FocusEntry,
 ): FocusStore {
   const parsedEntry = FocusEntrySchema.parse(entry);
-  const history = store.active
-    ? [store.active, ...store.history]
-    : [...store.history];
   return {
     ...store,
     active: parsedEntry,
-    history: history.slice(0, store.maxHistory),
+    history: buildHistory(store.active, store.history, store.maxHistory),
   };
 }
 
@@ -141,11 +147,10 @@ export function restoreFocusFromHistory(
     ...store.history.slice(index + 1),
   ];
   // Move the displaced active entry to the front so no entry is lost when restoring.
-  const history = store.active ? [store.active, ...remaining] : remaining;
   return {
     ...store,
     active: selected,
-    history: history.slice(0, store.maxHistory),
+    history: buildHistory(store.active, remaining, store.maxHistory),
   };
 }
 
@@ -158,6 +163,6 @@ export function setFocusMaxHistory(
   return {
     ...store,
     maxHistory: validated,
-    history: store.history.slice(0, validated),
+    history: buildHistory(null, store.history, validated),
   };
 }

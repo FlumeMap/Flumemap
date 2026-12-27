@@ -130,6 +130,13 @@ pub fn build_server_command(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Put the server in its own process group so wrapper scripts and child
+        // node processes can all be signaled together on shutdown.
+        cmd.process_group(0);
+    }
     cmd
 }
 
@@ -250,9 +257,9 @@ fn probe_overview_ok(port: u16) -> bool {
 pub fn terminate_child(mut child: Child) {
     #[cfg(unix)]
     {
-        let pid = child.id().to_string();
+        let pgid = format!("-{}", child.id());
         let _ = Command::new("kill")
-            .args(["-TERM", &pid])
+            .args(["-TERM", "--", &pgid])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status();
@@ -265,6 +272,12 @@ pub fn terminate_child(mut child: Child) {
                 Err(_) => break,
             }
         }
+
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &pgid])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
 
     let _ = child.kill();

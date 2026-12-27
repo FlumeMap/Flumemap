@@ -29,20 +29,17 @@ struct LauncherState {
     recent_repos: Vec<String>,
 }
 
-fn parse_cli_repo_arg(args: &[String]) -> (Option<String>, Option<String>) {
+fn parse_cli_repo_arg(args: &[String]) -> Result<Option<String>, String> {
     let raw = match args.get(1) {
         Some(arg) if !arg.starts_with('-') => arg,
-        _ => return (None, None),
+        _ => return Ok(None),
     };
     let path = PathBuf::from(raw);
     if path.is_dir() {
         let canonical = path.canonicalize().unwrap_or(path);
-        (Some(canonical.to_string_lossy().to_string()), None)
+        Ok(Some(canonical.to_string_lossy().to_string()))
     } else {
-        (
-            None,
-            Some(format!("Folder passed on command line does not exist: {raw}")),
-        )
+        Err(format!("Folder passed on command line does not exist: {raw}"))
     }
 }
 
@@ -130,7 +127,10 @@ fn main() {
     env::apply_linux_env_safeguards();
 
     let args: Vec<String> = std::env::args().collect();
-    let (initial_repo, startup_error) = parse_cli_repo_arg(&args);
+    let (initial_repo, startup_error) = match parse_cli_repo_arg(&args) {
+        Ok(repo) => (repo, None),
+        Err(err) => (None, Some(err)),
+    };
     let node_available = server::find_node_binary().is_some();
 
     let app = tauri::Builder::default()

@@ -26,7 +26,7 @@ import {
 function makeEntry(id: string, overrides: Partial<FocusEntry> = {}): FocusEntry {
   return {
     id,
-    items: [{ id: `file:src/${id}.ts` }],
+    items: [{ id: `file:src/${id}.ts`, tone: DEFAULT_FOCUS_TONE }],
     source: "ui",
     createdAt: "2026-12-27T12:00:00Z",
     ...overrides,
@@ -67,8 +67,13 @@ describe("@flumemap/core focus schema", () => {
 
     expect(FocusItemSchema.parse({ id: "file:src/auth.ts" })).toEqual({
       id: "file:src/auth.ts",
+      tone: DEFAULT_FOCUS_TONE,
     });
-    expect(FocusEntrySchema.parse(single)).toEqual(single);
+    const parsedSingle = {
+      ...single,
+      items: [{ id: "file:src/auth.ts", tone: DEFAULT_FOCUS_TONE }],
+    };
+    expect(FocusEntrySchema.parse(single)).toEqual(parsedSingle);
     expect(FocusEntrySchema.parse(multi)).toEqual(multi);
 
     const store = {
@@ -77,8 +82,12 @@ describe("@flumemap/core focus schema", () => {
       history: [single],
       maxHistory: 10,
     };
-    expect(FocusSchema.parse(store)).toEqual(store);
-    expect(FocusStoreSchema.parse(store)).toEqual(store);
+    const parsedStore = {
+      ...store,
+      history: [parsedSingle],
+    };
+    expect(FocusSchema.parse(store)).toEqual(parsedStore);
+    expect(FocusStoreSchema.parse(store)).toEqual(parsedStore);
   });
 
   it("defaults maxHistory to 20 when omitted and rejects invalid tone, view, source, or maxHistory < 1", () => {
@@ -117,6 +126,14 @@ describe("@flumemap/core focus schema", () => {
         items: [{ id: "file:src/a.ts" }],
         source: "bot",
         createdAt: "2026-12-27T12:00:00Z",
+      }).success,
+    ).toBe(false);
+    expect(
+      FocusEntrySchema.safeParse({
+        id: "focus-bad",
+        items: [{ id: "file:src/a.ts" }],
+        source: "ui",
+        createdAt: "not-a-timestamp",
       }).success,
     ).toBe(false);
     expect(
