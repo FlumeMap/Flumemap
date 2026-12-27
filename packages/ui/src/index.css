@@ -3,6 +3,7 @@
 
 @layer base {
   :root {
+    color-scheme: dark;
     --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
     --font-display: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;

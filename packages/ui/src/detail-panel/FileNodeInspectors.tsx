@@ -145,7 +145,7 @@ export function FileInspector({
             className="h-6 rounded border border-white/[0.08] bg-[#12151c] px-1.5 font-mono text-xs text-zinc-200 focus:border-emerald-400/50 focus:outline-none"
           >
             {EDITABLE_FILE_ROLES.map((role) => (
-              <option key={role} value={role}>
+              <option key={role} value={role} className="bg-[#12151c] text-zinc-200">
                 {role}
               </option>
             ))}

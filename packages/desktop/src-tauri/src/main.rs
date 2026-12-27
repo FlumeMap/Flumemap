@@ -102,11 +102,14 @@ async fn open_repo(
         .map_err(|e| format!("Failed to spawn server task: {e}"))??;
 
     let url = running.url.clone();
-    if let Ok(mut guard) = state.0.lock() {
-        *guard = Some(running.child);
+    let prev = if let Ok(mut guard) = state.0.lock() {
+        guard.replace(running.child)
     } else {
         server::terminate_child(running.child);
         return Err("Internal error: server state lock poisoned.".to_string());
+    };
+    if let Some(prev_child) = prev {
+        server::terminate_child(prev_child);
     }
 
     if let Ok(config_dir) = app.path().app_config_dir() {

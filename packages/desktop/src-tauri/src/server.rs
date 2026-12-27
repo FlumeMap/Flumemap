@@ -137,6 +137,39 @@ pub fn build_server_command(
         // node processes can all be signaled together on shutdown.
         cmd.process_group(0);
     }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        const PR_SET_PDEATHSIG: std::ffi::c_int = 1;
+        const SIGTERM: std::ffi::c_ulong = 15;
+        extern "C" {
+            fn prctl(
+                option: std::ffi::c_int,
+                arg2: std::ffi::c_ulong,
+                arg3: std::ffi::c_ulong,
+                arg4: std::ffi::c_ulong,
+                arg5: std::ffi::c_ulong,
+            ) -> std::ffi::c_int;
+            fn getppid() -> std::ffi::c_int;
+        }
+        let parent_pid = std::process::id() as std::ffi::c_int;
+        // Ask the kernel to send SIGTERM if the desktop shell exits abruptly
+        // (Ctrl+C, crash, or SIGKILL), bypassing Tauri's shutdown hooks.
+        unsafe {
+            cmd.pre_exec(move || {
+                if prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if getppid() != parent_pid {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::BrokenPipe,
+                        "Parent process exited before server started",
+                    ));
+                }
+                Ok(())
+            });
+        }
+    }
     cmd
 }
 
