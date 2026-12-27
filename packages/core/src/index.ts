@@ -1,6 +1,7 @@
 export * from "./schema.js";
 export * from "./summary.js";
 export * from "./summaries-store.js";
+export * from "./focus.js";
 export * from "./languages/ts-js/parser.js";
 export * from "./adapters/types.js";
 export { expressAdapter } from "./adapters/express/index.js";
