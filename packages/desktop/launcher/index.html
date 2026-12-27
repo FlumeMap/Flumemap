@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FlumeMap</title>
+    <style>
+      :root {
+        color-scheme: dark light;
+        --bg: #0f141b;
+        --surface: #171e28;
+        --border: #2a3545;
+        --text: #e6edf3;
+        --muted: #93a1b2;
+        --accent: #4f9cf9;
+        --accent-hover: #6aadff;
+        --danger-bg: #2c161a;
+        --danger-border: #8c3543;
+        --danger-text: #ff9eaa;
+      }
+
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f6f8fa;
+          --surface: #ffffff;
+          --border: #d0d7de;
+          --text: #1f2328;
+          --muted: #59636e;
+          --accent: #0969da;
+          --accent-hover: #0550ae;
+          --danger-bg: #fff5f5;
+          --danger-border: #cf222e;
+          --danger-text: #a40e26;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+
+      .card {
+        width: 100%;
+        max-width: 560px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 28px;
+      }
+
+      h1 {
+        margin: 0 0 6px;
+        font-size: 22px;
+        font-weight: 650;
+      }
+
+      .subtitle {
+        margin: 0 0 22px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      .alert {
+        margin-bottom: 18px;
+        padding: 14px 16px;
+        border-radius: 8px;
+        border: 1px solid var(--danger-border);
+        background: var(--danger-bg);
+        color: var(--danger-text);
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .alert strong {
+        display: block;
+        margin-bottom: 4px;
+        font-size: 14px;
+      }
+
+      .alert code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 12px;
+      }
+
+      .actions {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin-bottom: 24px;
+      }
+
+      button.primary {
+        padding: 10px 18px;
+        border: none;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button.primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      button.primary:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .status {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      h2 {
+        margin: 0 0 10px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+
+      .recents {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+
+      .recents li + li {
+        border-top: 1px solid var(--border);
+      }
+
+      .recent-btn {
+        width: 100%;
+        padding: 10px 14px;
+        border: none;
+        background: transparent;
+        color: var(--text);
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .recent-btn:hover:not(:disabled) {
+        background: rgba(127, 143, 166, 0.12);
+      }
+
+      .recent-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .recent-name {
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .recent-path {
+        font-size: 12px;
+        color: var(--muted);
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .empty {
+        padding: 14px;
+        font-size: 13px;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>FlumeMap</h1>
+      <p class="subtitle">Open a local repository to explore its architecture and flow graph.</p>
+
+      <div id="node-error" class="alert hidden" role="alert">
+        <strong>Node.js (&gt;=24) is required</strong>
+        FlumeMap could not find <code>node</code> on your <code>PATH</code>. Install Node.js 24 or newer from nodejs.org (or your version manager), verify with <code>node -v</code>, and restart FlumeMap.
+      </div>
+
+      <div id="runtime-error" class="alert hidden" role="alert"></div>
+
+      <div class="actions">
+        <button id="open-btn" class="primary" type="button">Open Folder</button>
+        <span id="status" class="status"></span>
+      </div>
+
+      <section>
+        <h2>Recent Repos</h2>
+        <ul id="recents-list" class="recents"></ul>
+      </section>
+    </main>
+
+    <script>
+      const invoke = window.__TAURI__?.core?.invoke;
+      const openBtn = document.getElementById("open-btn");
+      const statusEl = document.getElementById("status");
+      const nodeErrorEl = document.getElementById("node-error");
+      const runtimeErrorEl = document.getElementById("runtime-error");
+      const recentsListEl = document.getElementById("recents-list");
+
+      let busy = false;
+      let nodeAvailable = true;
+
+      function setBusy(nextBusy, message = "") {
+        busy = nextBusy;
+        openBtn.disabled = busy || !nodeAvailable;
+        statusEl.textContent = message;
+        for (const btn of recentsListEl.querySelectorAll("button")) {
+          btn.disabled = busy || !nodeAvailable;
+        }
+      }
+
+      function showError(message) {
+        if (!message) {
+          runtimeErrorEl.classList.add("hidden");
+          runtimeErrorEl.textContent = "";
+          return;
+        }
+        runtimeErrorEl.textContent = message;
+        runtimeErrorEl.classList.remove("hidden");
+      }
+
+      function basename(path) {
+        const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
+        return parts[parts.length - 1] || path;
+      }
+
+      function renderRecents(repos) {
+        recentsListEl.innerHTML = "";
+        if (!repos || repos.length === 0) {
+          const empty = document.createElement("li");
+          empty.className = "empty";
+          empty.textContent = "No recent repositories yet.";
+          recentsListEl.appendChild(empty);
+          return;
+        }
+
+        for (const repoPath of repos) {
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "recent-btn";
+          btn.disabled = busy || !nodeAvailable;
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "recent-name";
+          nameSpan.textContent = basename(repoPath);
+
+          const pathSpan = document.createElement("span");
+          pathSpan.className = "recent-path";
+          pathSpan.textContent = repoPath;
+
+          btn.appendChild(nameSpan);
+          btn.appendChild(pathSpan);
+          btn.addEventListener("click", () => openRepo(repoPath));
+          li.appendChild(btn);
+          recentsListEl.appendChild(li);
+        }
+      }
+
+      async function openRepo(repoPath) {
+        if (!invoke || !nodeAvailable) return;
+        showError("");
+        setBusy(true, `Starting server for ${basename(repoPath)}…`);
+        try {
+          await invoke("open_repo", { path: repoPath });
+        } catch (err) {
+          showError(typeof err === "string" ? err : String(err));
+          setBusy(false, "");
+        }
+      }
+
+      openBtn.addEventListener("click", async () => {
+        if (!invoke || busy || !nodeAvailable) return;
+        try {
+          const selected = await invoke("pick_folder");
+          if (selected) {
+            await openRepo(selected);
+          }
+        } catch (err) {
+          showError(typeof err === "string" ? err : String(err));
+        }
+      });
+
+      async function init() {
+        if (!invoke) {
+          showError("Tauri IPC bridge unavailable.");
+          openBtn.disabled = true;
+          return;
+        }
+
+        const state = await invoke("get_initial_state");
+        nodeAvailable = Boolean(state.nodeAvailable);
+        if (!nodeAvailable) {
+          nodeErrorEl.classList.remove("hidden");
+        }
+        if (state.startupError) {
+          showError(state.startupError);
+        }
+        renderRecents(state.recentRepos);
+        setBusy(false, "");
+
+        if (nodeAvailable && state.initialRepo) {
+          await openRepo(state.initialRepo);
+        }
+      }
+
+      init();
+    </script>
+  </body>
+</html>

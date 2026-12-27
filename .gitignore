@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.tsbuildinfo
 .scratch/
+packages/desktop/src-tauri/target/
+packages/desktop/src-tauri/gen/
