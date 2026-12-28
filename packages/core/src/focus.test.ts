@@ -251,14 +251,23 @@ describe("focus history helpers", () => {
     expect(store.history.map((entry) => entry.id)).toEqual(["third", "second"]);
   });
 
-  it("clears active focus without losing history", () => {
+  it("clears active focus by moving it to the front of history", () => {
     let store = createEmptyFocusStore(5);
     store = pushFocusEntry(store, makeEntry("first"));
     store = pushFocusEntry(store, makeEntry("second"));
 
     const cleared = clearActiveFocus(store);
     expect(cleared.active).toBeNull();
-    expect(cleared.history.map((entry) => entry.id)).toEqual(["first"]);
+    expect(cleared.history.map((entry) => entry.id)).toEqual([
+      "second",
+      "first",
+    ]);
+
+    const clearedAgain = clearActiveFocus(cleared);
+    expect(clearedAgain.history.map((entry) => entry.id)).toEqual([
+      "second",
+      "first",
+    ]);
   });
 
   it("restores a selected history entry to active without losing history", () => {
@@ -282,7 +291,10 @@ describe("focus history helpers", () => {
       "second",
     );
     expect(fromCleared.active?.id).toBe("second");
-    expect(fromCleared.history.map((entry) => entry.id)).toEqual(["third"]);
+    expect(fromCleared.history.map((entry) => entry.id)).toEqual([
+      "first",
+      "third",
+    ]);
   });
 
   it("trims existing history when maxHistory is lowered and rejects maxHistory < 1", () => {

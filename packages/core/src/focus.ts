@@ -124,11 +124,12 @@ export function pushFocusEntry(
   };
 }
 
-/** Clear the active Focus entry while keeping existing history intact. */
+/** Clear the active Focus entry, moving it to the front of FIFO history. */
 export function clearActiveFocus(store: FocusStore): FocusStore {
   return {
     ...store,
     active: null,
+    history: buildHistory(store.active, store.history, store.maxHistory),
   };
 }
 

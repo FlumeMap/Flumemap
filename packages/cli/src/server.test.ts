@@ -406,7 +406,7 @@ describe("startServer", () => {
     expect(await clearRes.json()).toEqual({
       version: 1,
       active: null,
-      history: [entry1],
+      history: [entry2, entry1],
       maxHistory: 20,
     });
 
@@ -415,7 +415,7 @@ describe("startServer", () => {
     expect(await restoreRes.json()).toEqual({
       version: 1,
       active: entry1,
-      history: [],
+      history: [entry2],
       maxHistory: 20,
     });
 
