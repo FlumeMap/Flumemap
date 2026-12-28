@@ -244,6 +244,16 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building FlumeMap desktop app");
 
+    // Shut down the active PTY and local server cleanly on Ctrl+C (SIGINT) / SIGTERM.
+    let signal_handle = app.handle().clone();
+    let _ = ctrlc::set_handler(move || {
+        let pty_state = signal_handle.state::<PtyState>();
+        let server_state = signal_handle.state::<ServerState>();
+        let repo_state = signal_handle.state::<ActiveRepoState>();
+        shutdown_active_session(&pty_state, &server_state, &repo_state);
+        signal_handle.exit(0);
+    });
+
     app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit) {
             let pty_state = app_handle.state::<PtyState>();
