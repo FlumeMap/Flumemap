@@ -2,17 +2,10 @@ import { DEFAULT_OLLAMA_BASE_URL } from "./summarize-ollama.js";
 
 /** Format the FlumeMap CLI usage text, optionally with ANSI colors. */
 export function formatHelp(useColor: boolean): string {
-  const rose = (s: string) => (useColor ? `\x1b[38;2;225;29;72m${s}\x1b[0m` : s);
-  const emerald = (s: string) => (useColor ? `\x1b[38;2;16;185;129m${s}\x1b[0m` : s);
   const bold = (s: string) => (useColor ? `\x1b[1m${s}\x1b[0m` : s);
   const dim = (s: string) => (useColor ? `\x1b[2m${s}\x1b[0m` : s);
 
-  const logo = [
-    `    ╭─────╮`,
-    `${rose("●──")} │ ${emerald("01")}  │${emerald("──▶")}  ${bold("FlumeMap")}`,
-    `    │ ${rose("10")}  │     ${dim("Local-first codebase flow explorer")}`,
-    `    ╰───╲─╯`,
-  ].join("\n");
+  const logo = `${bold("FlumeMap")} ${dim("— Local-first codebase flow explorer")}`;
 
   return `${logo}
 
