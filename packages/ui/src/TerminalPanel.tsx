@@ -1,0 +1,238 @@
+import { FitAddon } from "@xterm/addon-fit";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  createTauriPtyClient,
+  type TauriPtyClient,
+  type TauriUnlistenFn,
+} from "./tauri-pty.js";
+
+const DEFAULT_RESIZE_DEBOUNCE_MS = 100;
+
+export interface TerminalPanelHandle {
+  /** Writes text directly into the active PTY session (e.g., from the Focus bridge). */
+  write: (data: string) => Promise<void>;
+  /** Focuses the embedded terminal input. */
+  focus: () => void;
+}
+
+export interface TerminalPanelProps {
+  /** Optional PTY client override (defaults to the Tauri global IPC adapter). */
+  ptyClient?: TauriPtyClient;
+  /** Debounce delay in ms for container resize -> `fit()` + `pty_resize`. */
+  resizeDebounceMs?: number;
+  /** Called when the active shell exits. */
+  onExit?: () => void;
+  className?: string;
+}
+
+/**
+ * Self-contained embedded xterm.js terminal connected to the Tauri PTY bridge.
+ * Falls back cleanly from WebGL to the standard DOM renderer on failure or context loss,
+ * and degrades gracefully to a static notice outside Tauri (browser mode).
+ */
+export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>(
+  function TerminalPanel(
+    {
+      ptyClient,
+      resizeDebounceMs = DEFAULT_RESIZE_DEBOUNCE_MS,
+      onExit,
+      className = "",
+    },
+    ref,
+  ) {
+    const client = useMemo(() => ptyClient ?? createTauriPtyClient(), [ptyClient]);
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const terminalRef = useRef<Terminal | null>(null);
+    const onExitRef = useRef(onExit);
+    onExitRef.current = onExit;
+
+    const [error, setError] = useState<string | null>(null);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        write: async (data: string) => {
+          if (!client.isAvailable) return;
+          await client.write(data);
+        },
+        focus: () => {
+          terminalRef.current?.focus();
+        },
+      }),
+      [client],
+    );
+
+    useEffect(() => {
+      if (!client.isAvailable) return;
+      const container = containerRef.current;
+      if (!container) return;
+
+      const terminal = new Terminal({
+        cursorBlink: true,
+        fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace',
+        fontSize: 13,
+        theme: {
+          background: "#0b0e14",
+          foreground: "#e4e4e7",
+          cursor: "#38bdf8",
+          selectionBackground: "rgba(56, 189, 248, 0.25)",
+        },
+      });
+      terminalRef.current = terminal;
+
+      const fitAddon = new FitAddon();
+      terminal.loadAddon(fitAddon);
+      terminal.open(container);
+
+      // WebGL can throw or lose context under software rendering (Linux/NVIDIA/WebKitGTK);
+      // fall back silently to xterm's standard DOM renderer when that happens.
+      let webglAddon: WebglAddon | null = null;
+      let candidate: WebglAddon | null = null;
+      try {
+        candidate = new WebglAddon();
+        const activeCandidate = candidate;
+        activeCandidate.onContextLoss(() => {
+          activeCandidate.dispose();
+          if (webglAddon === activeCandidate) {
+            webglAddon = null;
+          }
+        });
+        terminal.loadAddon(activeCandidate);
+        webglAddon = activeCandidate;
+      } catch {
+        candidate?.dispose();
+        webglAddon = null;
+      }
+
+      try {
+        fitAddon.fit();
+      } catch {
+        // Container may have zero dimensions during initial layout.
+      }
+
+      let disposed = false;
+      let unlistenData: TauriUnlistenFn | null = null;
+      let unlistenExit: TauriUnlistenFn | null = null;
+
+      const dataSubscription = terminal.onData((data) => {
+        void client.write(data).catch(() => {});
+      });
+
+      const startSession = async () => {
+        try {
+          // Attach listeners before spawning so initial prompt output is not missed.
+          const [offData, offExit] = await Promise.all([
+            client.onData((chunk) => {
+              if (!disposed) {
+                terminal.write(chunk);
+              }
+            }),
+            client.onExit(() => {
+              if (!disposed) {
+                onExitRef.current?.();
+              }
+            }),
+          ]);
+
+          if (disposed) {
+            offData();
+            offExit();
+            return;
+          }
+
+          unlistenData = offData;
+          unlistenExit = offExit;
+
+          await client.spawn({
+            cols: terminal.cols,
+            rows: terminal.rows,
+          });
+        } catch (err) {
+          if (!disposed) {
+            const message = err instanceof Error ? err.message : String(err);
+            setError(message);
+          }
+        }
+      };
+
+      void startSession();
+
+      let resizeTimer: ReturnType<typeof setTimeout> | null = null;
+      const observer =
+        typeof ResizeObserver !== "undefined"
+          ? new ResizeObserver(() => {
+              if (resizeTimer !== null) {
+                clearTimeout(resizeTimer);
+              }
+              resizeTimer = setTimeout(() => {
+                resizeTimer = null;
+                if (disposed) return;
+                try {
+                  fitAddon.fit();
+                } catch {
+                  return;
+                }
+                void client.resize(terminal.cols, terminal.rows).catch(() => {});
+              }, resizeDebounceMs);
+            })
+          : null;
+
+      observer?.observe(container);
+
+      return () => {
+        disposed = true;
+        if (resizeTimer !== null) {
+          clearTimeout(resizeTimer);
+        }
+        observer?.disconnect();
+        dataSubscription.dispose();
+        unlistenData?.();
+        unlistenExit?.();
+        void client.close().catch(() => {});
+        webglAddon?.dispose();
+        fitAddon.dispose();
+        terminal.dispose();
+        terminalRef.current = null;
+      };
+    }, [client, resizeDebounceMs]);
+
+    if (!client.isAvailable) {
+      return (
+        <div
+          data-testid="terminal-unavailable"
+          className={`flex h-full w-full items-center justify-center bg-[#0b0e14] px-4 text-center text-xs text-zinc-400 ${className}`}
+        >
+          Embedded terminal is available in the FlumeMap desktop app.
+        </div>
+      );
+    }
+
+    return (
+      <div className={`relative h-full w-full overflow-hidden bg-[#0b0e14] ${className}`}>
+        <div
+          ref={containerRef}
+          data-testid="terminal-container"
+          className="h-full w-full p-2"
+        />
+        {error ? (
+          <div
+            role="alert"
+            className="absolute inset-x-2 bottom-2 rounded border border-rose-400/40 bg-rose-950/90 px-3 py-1.5 text-xs text-rose-200"
+          >
+            Terminal error: {error}
+          </div>
+        ) : null}
+      </div>
+    );
+  },
+);
