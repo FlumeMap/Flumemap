@@ -15,12 +15,32 @@ import {
 import { FLUMEMAP_DIR, FOCUS_FILENAME } from "./parse.js";
 
 const MAX_FOCUS_BODY_BYTES = 1024 * 1024;
+const focusWriteChains = new Map<string, Promise<void>>();
+
+function withFocusLock<T>(focusPath: string, run: () => T): Promise<T> {
+  // Serialize read-modify-write per file so concurrent POSTs do not lose updates.
+  const prev = focusWriteChains.get(focusPath) ?? Promise.resolve();
+  const next = prev.then(run);
+  const tail = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  focusWriteChains.set(focusPath, tail);
+  void tail.then(() => {
+    if (focusWriteChains.get(focusPath) === tail) {
+      focusWriteChains.delete(focusPath);
+    }
+  });
+  return next;
+}
 
 class PayloadTooLargeError extends Error {
   constructor() {
     super("Request body exceeds 1 MiB limit");
   }
 }
+
+class FocusValidationError extends Error {}
 
 /** Resolve the path to `.flumemap/focus.json` for a given repository directory. */
 export function getFocusPath(cwd: string): string {
@@ -78,7 +98,7 @@ function writeFocusAtomic(focusPath: string, store: FocusStore): FocusStore {
 
 function applyFocusAction(current: FocusStore, body: unknown): FocusStore {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new Error("Request body must be a JSON object");
+    throw new FocusValidationError("Request body must be a JSON object");
   }
   const payload = body as Record<string, unknown>;
   switch (payload.action) {
@@ -87,7 +107,9 @@ function applyFocusAction(current: FocusStore, body: unknown): FocusStore {
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
         const path = issue?.path.length ? `${issue.path.join(".")}: ` : "";
-        throw new Error(`Invalid focus entry (${path}${issue?.message ?? "validation failed"})`);
+        throw new FocusValidationError(
+          `Invalid focus entry (${path}${issue?.message ?? "validation failed"})`,
+        );
       }
       return pushFocusEntry(current, parsed.data);
     }
@@ -95,7 +117,7 @@ function applyFocusAction(current: FocusStore, body: unknown): FocusStore {
       return clearActiveFocus(current);
     case "restore":
       if (typeof payload.entryId !== "string" || payload.entryId.length === 0) {
-        throw new Error("restore action requires a non-empty entryId string");
+        throw new FocusValidationError("restore action requires a non-empty entryId string");
       }
       return restoreFocusFromHistory(current, payload.entryId);
     case "setMaxHistory":
@@ -104,11 +126,11 @@ function applyFocusAction(current: FocusStore, body: unknown): FocusStore {
         !Number.isInteger(payload.maxHistory) ||
         payload.maxHistory < 1
       ) {
-        throw new Error("setMaxHistory action requires an integer maxHistory >= 1");
+        throw new FocusValidationError("setMaxHistory action requires an integer maxHistory >= 1");
       }
       return setFocusMaxHistory(current, payload.maxHistory);
     default:
-      throw new Error(
+      throw new FocusValidationError(
         "Invalid focus action. Expected one of: push, clear, restore, setMaxHistory",
       );
   }
@@ -131,21 +153,18 @@ export async function handleFocusPost(
   }
 
   const focusPath = getFocusPath(cwd);
-  let next: FocusStore;
   try {
-    next = applyFocusAction(readFocus(focusPath), body);
-  } catch (err) {
-    sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid focus payload" });
-    return;
-  }
-
-  try {
-    sendJson(res, 200, writeFocusAtomic(focusPath, next));
+    const updated = await withFocusLock(focusPath, () => {
+      const next = applyFocusAction(readFocus(focusPath), body);
+      return { status: 200 as const, store: writeFocusAtomic(focusPath, next) };
+    });
+    sendJson(res, updated.status, updated.store);
   } catch (err) {
     if (res.headersSent) {
       res.end();
       return;
     }
-    sendJson(res, 500, { error: err instanceof Error ? err.message : "Internal server error" });
+    const status = err instanceof FocusValidationError ? 400 : 500;
+    sendJson(res, status, { error: err instanceof Error ? err.message : "Internal server error" });
   }
 }

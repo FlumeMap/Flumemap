@@ -491,4 +491,76 @@ describe("startServer", () => {
     expect(deleteFocus.status).toBe(405);
     expect(await deleteFocus.json()).toEqual({ error: "Method not allowed" });
   });
+
+  it("handles corrupt focus.json, unknown restore entryId, oversized bodies, and concurrent POST /api/focus writes", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+
+    const focusPath = join(repoDir, ".flumemap", "focus.json");
+    writeFileSync(focusPath, "{ corrupt", "utf8");
+    const corruptGet = await fetch(`${server.url}/api/focus`);
+    expect(corruptGet.status).toBe(200);
+    expect(await corruptGet.json()).toEqual({
+      version: 1,
+      active: null,
+      history: [],
+      maxHistory: 20,
+    });
+
+    const restoreUnknown = await fetch(`${server.url}/api/focus`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "restore", entryId: "does-not-exist" }),
+    });
+    expect(restoreUnknown.status).toBe(200);
+    expect(await restoreUnknown.json()).toEqual({
+      version: 1,
+      active: null,
+      history: [],
+      maxHistory: 20,
+    });
+
+    const oversized = await fetch(`${server.url}/api/focus`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "push", pad: "x".repeat(1024 * 1024 + 16) }),
+    });
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toEqual({ error: "Request body exceeds 1 MiB limit" });
+
+    const entryA = {
+      id: "concurrent-a",
+      items: [{ id: "file:src/lib/greet.ts", tone: "info" }],
+      source: "ui",
+      createdAt: "2026-12-28T07:05:00.000Z",
+    };
+    const entryB = {
+      id: "concurrent-b",
+      items: [{ id: "file:src/routes/health.ts", tone: "warn" }],
+      source: "cli",
+      createdAt: "2026-12-28T07:05:01.000Z",
+    };
+    const [resA, resB] = await Promise.all([
+      fetch(`${server.url}/api/focus`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "push", entry: entryA }),
+      }),
+      fetch(`${server.url}/api/focus`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "push", entry: entryB }),
+      }),
+    ]);
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+
+    const finalStore = (await fetch(`${server.url}/api/focus`).then((r) => r.json())) as {
+      active: { id: string } | null;
+      history: Array<{ id: string }>;
+    };
+    const allIds = [finalStore.active?.id, ...finalStore.history.map((e) => e.id)].sort();
+    expect(allIds).toEqual(["concurrent-a", "concurrent-b"]);
+  });
 });
