@@ -361,6 +361,20 @@ describe("TerminalPanel", () => {
     expect(container.textContent).toContain("desktop app");
   });
 
+  it("keeps padding off terminal-container so FitAddon measures exact inner height", async () => {
+    const fake = createFakePtyClient(true);
+    const container = dom.window.document.getElementById("root")!;
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(createElement(TerminalPanel, { ptyClient: fake.client }));
+    });
+
+    const termContainer = container.querySelector('[data-testid="terminal-container"]')!;
+    expect(termContainer.className).not.toContain("p-2");
+    expect(termContainer.parentElement?.className).toContain("p-2");
+  });
+
   it("ignores ResizeObserver events when container is hidden (zero dimensions)", async () => {
     const fake = createFakePtyClient(true);
     const container = dom.window.document.getElementById("root")!;

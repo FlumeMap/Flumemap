@@ -246,11 +246,13 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     }
 
     return (
-      <div className={`relative h-full w-full overflow-hidden bg-[#0b0e14] ${className}`}>
+      // Keep padding on the outer wrapper so FitAddon measures the exact content box
+      // of containerRef (border-box height includes padding, which would add ~1 extra row).
+      <div className={`relative h-full w-full overflow-hidden bg-[#0b0e14] p-2 ${className}`}>
         <div
           ref={containerRef}
           data-testid="terminal-container"
-          className="h-full w-full p-2"
+          className="h-full w-full"
         />
         {error ? (
           <div
