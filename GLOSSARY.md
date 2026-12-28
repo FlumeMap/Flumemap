@@ -56,6 +56,14 @@ _Avoid_: Plugin, extractor
 An index File that re-exports symbols from other Files so consumers can import from a single Module boundary.
 _Avoid_: Re-export hub, aggregator file
 
+**Summary**:
+A short, plain-English description of a File or Function that explains what it does, tracked for freshness against the current source code.
+_Avoid_: Comment, JSDoc, docstring
+
+**Focus**:
+A persisted snapshot identifying one or more targeted Nodes—such as a single Function, a Flow, or a multi-Node selection—used to coordinate what the map highlights and what an agent inspects, with bounded history of prior snapshots.
+_Avoid_: Bookmark, selection (when referring to the persisted snapshot)
+
 ## Release Versioning
 
 Follows Semantic Versioning (`major.minor.patch`). Bump the `"version"` field in every published `package.json` (`packages/core/package.json` and `packages/cli/package.json`) in sync.

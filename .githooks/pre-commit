@@ -4,3 +4,7 @@ set -e
 pnpm typecheck
 pnpm lint
 pnpm test
+
+if git diff --cached --name-only | grep -q '^packages/desktop/'; then
+  pnpm desktop:test
+fi

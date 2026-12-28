@@ -2,18 +2,18 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod env;
+mod logger;
 mod pty;
 mod recents;
 mod server;
 
 use serde::Serialize;
 use std::path::PathBuf;
-use std::process::Child;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, Url, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
-struct ServerState(Mutex<Option<Child>>);
+struct ServerState(Mutex<Option<server::RunningServer>>);
 struct ActiveRepoState(Mutex<Option<PathBuf>>);
 struct PtyState(pty::PtyManager);
 
@@ -47,9 +47,9 @@ fn parse_cli_repo_arg(args: &[String]) -> Result<Option<String>, String> {
 }
 
 fn stop_active_server(state: &ServerState) {
-    let child = state.0.lock().ok().and_then(|mut guard| guard.take());
-    if let Some(c) = child {
-        server::terminate_child(c);
+    let running = state.0.lock().ok().and_then(|mut guard| guard.take());
+    if let Some(server) = running {
+        server::terminate_child(server.child);
     }
 }
 
@@ -169,19 +169,22 @@ async fn open_repo(
     shutdown_active_session(&pty_state, &state, &repo_state);
 
     let spawn_path = repo_path.clone();
-    let running = tauri::async_runtime::spawn_blocking(move || server::spawn_and_wait(&spawn_path))
+    let log_path = app.path().app_log_dir().ok().map(|dir| logger::app_log_path(&dir));
+    let running = tauri::async_runtime::spawn_blocking(move || {
+        server::spawn_and_wait(&spawn_path, log_path)
+    })
         .await
         .map_err(|e| format!("Failed to spawn server task: {e}"))??;
 
     let url = running.url.clone();
     let prev = if let Ok(mut guard) = state.0.lock() {
-        guard.replace(running.child)
+        guard.replace(running)
     } else {
         server::terminate_child(running.child);
         return Err("Internal error: server state lock poisoned.".to_string());
     };
-    if let Some(prev_child) = prev {
-        server::terminate_child(prev_child);
+    if let Some(prev_server) = prev {
+        server::terminate_child(prev_server.child);
     }
 
     if let Ok(config_dir) = app.path().app_config_dir() {

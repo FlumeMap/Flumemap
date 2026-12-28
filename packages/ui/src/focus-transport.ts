@@ -312,8 +312,8 @@ export function createFocusTransport(
     },
 
     async push(entry: FocusEntry): Promise<FocusStore> {
-      // Do not auto-retry push because the server may have already appended history.
-      const store = await postFocusAction(fetchImpl, { action: "push", entry }, false);
+      // Safe to retry once: pushFocusEntry is idempotent by entry.id.
+      const store = await postFocusAction(fetchImpl, { action: "push", entry }, true);
       const pointer = formatFocusPointer(entry);
       if (options.onNotify) {
         await options.onNotify(pointer, entry);

@@ -419,6 +419,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   const server = createServer((req, res) =>
     handleRequest(req, res, graph, summaries, uiDistDir, options.cwd),
   );
+  // Keep localhost sockets alive longer than Node's 5s default to avoid stale
+  // keep-alive connection resets under WebKitGTK (which surface as "Load failed").
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 
   const port = await listenWithFallback(server, options.port ?? DEFAULT_PORT);
   const url = `http://localhost:${port}`;

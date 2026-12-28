@@ -315,4 +315,14 @@ describe("focus history helpers", () => {
     expect(() => setFocusMaxHistory(store, 0)).toThrow();
     expect(() => setFocusMaxHistory(store, -1)).toThrow();
   });
+
+  it("treats pushing an already-active entry ID as idempotent", () => {
+    const entry = makeEntry("same-id");
+    const store = pushFocusEntry(createEmptyFocusStore(), entry);
+    const retried = pushFocusEntry(store, entry);
+
+    expect(retried).toBe(store);
+    expect(retried.active?.id).toBe("same-id");
+    expect(retried.history).toEqual([]);
+  });
 });

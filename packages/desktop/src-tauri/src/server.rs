@@ -1,10 +1,12 @@
 //! Local `flumemap` HTTP server discovery, spawning, readiness polling, and shutdown.
 
 use std::env;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -24,6 +26,9 @@ pub enum CliEntry {
 pub struct RunningServer {
     pub child: Child,
     pub url: String,
+    // Keeps the Linux spawning thread alive so `PR_SET_PDEATHSIG` only fires
+    // when the desktop process exits, not when a worker thread is retired.
+    _owner_guard: mpsc::Sender<()>,
 }
 
 /// Find an executable named `bin_name` in the given `PATH` string.
@@ -173,8 +178,36 @@ pub fn build_server_command(
     cmd
 }
 
+fn spawn_command_with_owner_thread(
+    mut cmd: Command,
+) -> Result<(Child, mpsc::Sender<()>), String> {
+    let (result_tx, result_rx) = mpsc::channel();
+    let (guard_tx, guard_rx) = mpsc::channel::<()>();
+
+    thread::Builder::new()
+        .name("flumemap-server-owner".to_string())
+        .spawn(move || {
+            let spawned = cmd
+                .spawn()
+                .map_err(|e| format!("Failed to launch FlumeMap server: {e}"));
+            let ok = spawned.is_ok();
+            let _ = result_tx.send(spawned);
+            if ok {
+                // On Linux, `PR_SET_PDEATHSIG` tracks the spawning OS thread.
+                // Park this thread until the server handle is dropped.
+                let _ = guard_rx.recv();
+            }
+        })
+        .map_err(|e| format!("Failed to start server owner thread: {e}"))?;
+
+    let child = result_rx
+        .recv()
+        .map_err(|_| "Server owner thread exited before spawning server.".to_string())??;
+    Ok((child, guard_tx))
+}
+
 /// Spawn the local FlumeMap server for `repo_dir` and wait until `/api/overview` returns HTTP 200.
-pub fn spawn_and_wait(repo_dir: &Path) -> Result<RunningServer, String> {
+pub fn spawn_and_wait(repo_dir: &Path, log_path: Option<PathBuf>) -> Result<RunningServer, String> {
     if !repo_dir.is_dir() {
         return Err(format!(
             "Directory does not exist: {}",
@@ -195,32 +228,53 @@ pub fn spawn_and_wait(repo_dir: &Path) -> Result<RunningServer, String> {
         })?;
 
     let port = pick_free_port()?;
-    let mut child = build_server_command(&node_bin, &entry, repo_dir, port)
-        .spawn()
-        .map_err(|e| format!("Failed to launch FlumeMap server: {e}"))?;
+    let (mut child, owner_guard) =
+        spawn_command_with_owner_thread(build_server_command(&node_bin, &entry, repo_dir, port))?;
 
-    // Drain stderr continuously so the pipe never fills and blocks Node, while
-    // retaining recent output to surface actionable startup failures.
+    // Stream stderr line-by-line so post-startup crashes and runtime errors are
+    // never swallowed, while retaining startup output for actionable failures.
     let stderr_tail = Arc::new(Mutex::new(String::new()));
+    let ready = Arc::new(AtomicBool::new(false));
     if let Some(stderr) = child.stderr.take() {
         let tail = Arc::clone(&stderr_tail);
-        thread::spawn(move || {
-            let mut buf = String::new();
-            let _ = BufReader::new(stderr).read_to_string(&mut buf);
-            if let Ok(mut guard) = tail.lock() {
-                *guard = buf;
-            }
-        });
+        let ready_flag = Arc::clone(&ready);
+        let log_file = log_path;
+        thread::Builder::new()
+            .name("flumemap-server-stderr".to_string())
+            .spawn(move || {
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    if !ready_flag.load(Ordering::Relaxed) {
+                        if let Ok(mut guard) = tail.lock() {
+                            if !guard.is_empty() {
+                                guard.push('\n');
+                            }
+                            guard.push_str(&line);
+                        }
+                    }
+                    crate::logger::log_line(log_file.as_deref(), "server", &line);
+                }
+                if ready_flag.load(Ordering::Relaxed) {
+                    crate::logger::log_line(
+                        log_file.as_deref(),
+                        "server",
+                        "server stderr closed (process exited)",
+                    );
+                }
+            })
+            .ok();
     }
 
     if let Err(err) = wait_for_server_ready(port, DEFAULT_READY_TIMEOUT, &mut child, &stderr_tail) {
         terminate_child(child);
+        drop(owner_guard);
         return Err(err);
     }
+    ready.store(true, Ordering::Relaxed);
 
     Ok(RunningServer {
         child,
         url: format!("http://127.0.0.1:{port}"),
+        _owner_guard: owner_guard,
     })
 }
 
@@ -391,5 +445,61 @@ mod tests {
         assert_eq!(find_in_path("does-not-exist", Some(&path_var)), None);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn server_owner_thread_keeps_child_alive_after_caller_thread_exits() {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let cmd = build_server_command(
+                Path::new("sh"),
+                &CliEntry::GlobalBin(PathBuf::from("sleep")),
+                Path::new("/tmp"),
+                0,
+            );
+            // Replace args so we just run `sleep 5` under the same process/pdeathsig flags.
+            let _ = cmd;
+            let mut sleep_cmd = Command::new("sleep");
+            sleep_cmd.arg("5").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                sleep_cmd.process_group(0);
+            }
+            #[cfg(target_os = "linux")]
+            {
+                use std::os::unix::process::CommandExt;
+                const PR_SET_PDEATHSIG: std::ffi::c_int = 1;
+                const SIGTERM: std::ffi::c_ulong = 15;
+                extern "C" {
+                    fn prctl(
+                        option: std::ffi::c_int,
+                        arg2: std::ffi::c_ulong,
+                        arg3: std::ffi::c_ulong,
+                        arg4: std::ffi::c_ulong,
+                        arg5: std::ffi::c_ulong,
+                    ) -> std::ffi::c_int;
+                }
+                unsafe {
+                    sleep_cmd.pre_exec(|| {
+                        if prctl(PR_SET_PDEATHSIG, SIGTERM, 0, 0, 0) != 0 {
+                            return Err(std::io::Error::last_os_error());
+                        }
+                        Ok(())
+                    });
+                }
+            }
+            tx.send(spawn_command_with_owner_thread(sleep_cmd)).unwrap();
+        })
+        .join()
+        .unwrap();
+
+        let (mut child, guard) = rx.recv().unwrap().unwrap();
+        thread::sleep(Duration::from_millis(150));
+        let status = child.try_wait().unwrap();
+        terminate_child(child);
+        drop(guard);
+        assert!(status.is_none(), "child should stay alive after caller thread exits");
     }
 }

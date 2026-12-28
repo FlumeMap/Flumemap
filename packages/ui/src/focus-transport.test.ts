@@ -206,16 +206,37 @@ describe("focus-transport", () => {
     warnSpy.mockRestore();
   });
 
-  it("does not retry push on TypeError and logs failure details", async () => {
+  it("retries push once on TypeError network failures", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const entry = buildFocusEntry({ items: [{ id: "file:src/a.ts" }] });
+    const returnedStore = makeStore({ active: entry });
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("Load failed"))
+      .mockResolvedValueOnce(new Response(JSON.stringify(returnedStore), { status: 200 }));
+
+    const transport = createFocusTransport({ fetchImpl });
+    const result = await transport.push(entry);
+
+    expect(result).toEqual(returnedStore);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
+  it("logs failure details when push still fails after retry", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const entry = buildFocusEntry({ items: [{ id: "file:src/a.ts" }] });
-    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("Load failed"));
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Load failed"));
 
     const transport = createFocusTransport({ fetchImpl });
     await expect(transport.push(entry)).rejects.toThrow("Load failed");
 
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(errorSpy).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
     errorSpy.mockRestore();
   });
 });

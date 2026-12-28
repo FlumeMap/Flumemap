@@ -117,6 +117,10 @@ export function pushFocusEntry(
   entry: FocusEntry,
 ): FocusStore {
   const parsedEntry = FocusEntrySchema.parse(entry);
+  // Idempotent by entry ID so retrying a push after a dropped connection never duplicates history.
+  if (store.active?.id === parsedEntry.id) {
+    return store;
+  }
   return {
     ...store,
     active: parsedEntry,
