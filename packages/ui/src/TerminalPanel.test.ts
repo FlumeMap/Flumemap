@@ -259,6 +259,10 @@ describe("TerminalPanel", () => {
       root.render(createElement(TerminalPanel, { ptyClient: fake.client }));
     });
 
+    const termContainer = container.querySelector('[data-testid="terminal-container"]')!;
+    Object.defineProperty(termContainer, "clientWidth", { value: 800, configurable: true });
+    Object.defineProperty(termContainer, "clientHeight", { value: 240, configurable: true });
+
     const initialFitCalls = mockTerminalState.fitCalls;
     expect(resizeCallbacks.length).toBeGreaterThan(0);
 
@@ -355,5 +359,29 @@ describe("TerminalPanel", () => {
 
     expect(fake.client.spawn).not.toHaveBeenCalled();
     expect(container.textContent).toContain("desktop app");
+  });
+
+  it("ignores ResizeObserver events when container is hidden (zero dimensions)", async () => {
+    const fake = createFakePtyClient(true);
+    const container = dom.window.document.getElementById("root")!;
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(createElement(TerminalPanel, { ptyClient: fake.client }));
+    });
+
+    const termContainer = container.querySelector('[data-testid="terminal-container"]')!;
+    Object.defineProperty(termContainer, "clientWidth", { value: 0, configurable: true });
+    Object.defineProperty(termContainer, "clientHeight", { value: 0, configurable: true });
+
+    const initialFitCalls = mockTerminalState.fitCalls;
+
+    await act(async () => {
+      resizeCallbacks[0]?.();
+      vi.advanceTimersByTime(150);
+    });
+
+    expect(mockTerminalState.fitCalls).toBe(initialFitCalls);
+    expect(fake.client.resize).not.toHaveBeenCalled();
   });
 });

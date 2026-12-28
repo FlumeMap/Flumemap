@@ -202,6 +202,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
               resizeTimer = setTimeout(() => {
                 resizeTimer = null;
                 if (disposed) return;
+                // Skip fitting while hidden (`display: none`) so collapsing the dock
+                // does not push a bogus resize to the active PTY.
+                if (container.clientWidth === 0 || container.clientHeight === 0) return;
                 try {
                   fitAddon.fit();
                 } catch {

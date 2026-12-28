@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, Search, Settings } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Search, Settings, Terminal } from "lucide-react";
 import { formatFrameworkLabel } from "./detail-panel/helpers.js";
 import { MAX_ANIMATED_EDGES } from "./graph-highlight.js";
 import type { CanvasSettings, EdgeAnimationMode, PrototypeDataset } from "./types.js";
@@ -97,6 +97,10 @@ export interface HeaderBarProps {
   onOpenPalette: () => void;
   onCanvasSettingsChange: (patch: Partial<CanvasSettings>) => void;
   focusHistoryControl?: ReactNode;
+  terminal?: {
+    open: boolean;
+    onToggle: () => void;
+  };
 }
 
 /**
@@ -113,6 +117,7 @@ export function HeaderBar({
   onOpenPalette,
   onCanvasSettingsChange,
   focusHistoryControl,
+  terminal,
 }: HeaderBarProps) {
   const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, zoomLodEnabled, minimapEnabled } = canvasSettings;
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -338,6 +343,23 @@ export function HeaderBar({
         )}
 
         {focusHistoryControl}
+
+        {terminal && (
+          <button
+            type="button"
+            onClick={terminal.onToggle}
+            aria-label="Toggle terminal"
+            aria-pressed={terminal.open}
+            title="Toggle terminal"
+            className={`inline-flex h-7 w-7 items-center justify-center rounded border transition-colors duration-150 active:scale-[0.98] ${
+              terminal.open
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
+            }`}
+          >
+            <Terminal className="h-3.5 w-3.5" />
+          </button>
+        )}
 
         <div ref={settingsRef} className="relative">
           <button

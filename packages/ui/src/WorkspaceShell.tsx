@@ -11,6 +11,8 @@ import { HeaderBar, extractInstallWarning } from "./HeaderBar.js";
 import { NavigatorSidebar, type NavigatorTab } from "./NavigatorPanel.js";
 import type { InsightItem } from "./rail-insights.js";
 import { RightDetailPane } from "./detail-panel/index.js";
+import { TerminalDock } from "./TerminalDock.js";
+import { createTauriPtyClient } from "./tauri-pty.js";
 import type { IssueItem, VariantProps } from "./types.js";
 
 const PALETTE_PAGE_SIZE = 50;
@@ -62,6 +64,11 @@ export function WorkspaceShell(props: VariantProps) {
 
   // TODO(settings): allow user to pick sidebar vs. floating navigator mode inside Settings
   const [navigatorOpen, setNavigatorOpen] = useState(true);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const terminalClient = useMemo(
+    () => props.terminalPtyClient ?? createTauriPtyClient(),
+    [props.terminalPtyClient],
+  );
   const [hudTab, setHudTab] = useState<NavigatorTab>("entries");
   const [insightsRequestKey, setInsightsRequestKey] = useState(0);
   const [search, setSearch] = useState("");
@@ -288,6 +295,14 @@ export function WorkspaceShell(props: VariantProps) {
             />
           ) : null
         }
+        terminal={
+          terminalClient.isAvailable
+            ? {
+                open: terminalOpen,
+                onToggle: () => setTerminalOpen((prev) => !prev),
+              }
+            : undefined
+        }
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -363,6 +378,14 @@ export function WorkspaceShell(props: VariantProps) {
           onViewModeChange={onViewModeChange}
         />
       </div>
+
+      {/* Full-width bottom terminal dock (VS Code style) below both side panels */}
+      <TerminalDock
+        open={terminalOpen}
+        repoKey={dataset.repoName}
+        ptyClient={terminalClient}
+        onClose={() => setTerminalOpen(false)}
+      />
 
       {/* Missing node_modules install popup */}
       {installWarning && !installToastDismissed && (

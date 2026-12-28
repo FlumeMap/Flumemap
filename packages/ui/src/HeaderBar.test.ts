@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { SCHEMA_VERSION, type UnresolvedReference } from "@flumemap/core/schema";
-import { computeImportResolutionSummary, extractInstallWarning } from "./HeaderBar.js";
-import type { PrototypeDataset } from "./types.js";
+import { HeaderBar, computeImportResolutionSummary, extractInstallWarning } from "./HeaderBar.js";
+import { installJsdomGlobals } from "./test-setup.js";
+import { DEFAULT_CANVAS_SETTINGS, type PrototypeDataset } from "./types.js";
 
 function makeUnresolved(
   count: number,
@@ -150,5 +153,70 @@ describe("extractInstallWarning", () => {
   it("returns null when warnings are absent or unrelated", () => {
     expect(extractInstallWarning(undefined)).toBeNull();
     expect(extractInstallWarning(["some other warning"])).toBeNull();
+  });
+});
+
+describe("HeaderBar terminal toggle", () => {
+  it("hides the terminal toggle in browser mode and toggles it when available", async () => {
+    const dom = installJsdomGlobals();
+    const container = dom.window.document.getElementById("root")!;
+    const root = createRoot(container);
+    const dataset = makeDataset(5, 5);
+    const onToggleTerminal = vi.fn();
+
+    const baseProps = {
+      dataset,
+      activeEntryPointId: null,
+      depthCap: 8,
+      canvasSettings: DEFAULT_CANVAS_SETTINGS,
+      onOpenNavigatorInsights: vi.fn(),
+      onBackToArchitectureMap: vi.fn(),
+      onDepthCapChange: vi.fn(),
+      onOpenPalette: vi.fn(),
+      onCanvasSettingsChange: vi.fn(),
+    };
+
+    try {
+      // Browser mode: toggle hidden
+      await act(async () => {
+        root.render(createElement(HeaderBar, baseProps));
+      });
+      expect(container.querySelector('button[aria-label="Toggle terminal"]')).toBeNull();
+
+      // Desktop mode (closed)
+      await act(async () => {
+        root.render(
+          createElement(HeaderBar, {
+            ...baseProps,
+            terminal: { open: false, onToggle: onToggleTerminal },
+          }),
+        );
+      });
+      const toggle = container.querySelector(
+        'button[aria-label="Toggle terminal"]',
+      ) as HTMLButtonElement;
+      expect(toggle).not.toBeNull();
+      expect(toggle.getAttribute("aria-pressed")).toBe("false");
+
+      await act(async () => {
+        toggle.click();
+      });
+      expect(onToggleTerminal).toHaveBeenCalledTimes(1);
+
+      // Desktop mode (open)
+      await act(async () => {
+        root.render(
+          createElement(HeaderBar, {
+            ...baseProps,
+            terminal: { open: true, onToggle: onToggleTerminal },
+          }),
+        );
+      });
+      expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+    }
   });
 });

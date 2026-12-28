@@ -10,6 +10,7 @@ import type {
 } from "@flumemap/core/schema";
 import type { SummariesStore, SummaryFreshness } from "@flumemap/core/summary";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
+import type { TauriPtyClient } from "./tauri-pty.js";
 import type {
   AmbientPresetId,
   SignalLatticeConfig,
@@ -72,6 +73,8 @@ export interface VariantProps {
   onClearFocus?: () => void;
   onRestoreFocus?: (entryId: string) => void;
   onSetFocusMaxHistory?: (maxHistory: number) => void;
+  /** Optional PTY client override (defaults to Tauri global IPC adapter). */
+  terminalPtyClient?: TauriPtyClient;
 }
 
 export type IssueItem =
