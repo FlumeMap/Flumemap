@@ -1,12 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <title>FlumeMap — Small Optical Cut (16px-24px)</title>
-  <circle cx="28" cy="130" r="13" fill="#E11D48" />
-  <path fill="#E11D48" d="M 28 123 H 64 V 137 H 28 Z" />
-  <path fill="#10B981" d="M 190 83 H 214 V 69 L 240 90 L 214 111 V 97 H 190 Z" />
-  <path fill="#E11D48" fill-rule="evenodd" d="M 88.2 114.0 H 95.9 V 135.0 H 91.5 V 119.1 H 88.2 Z M 108.2 114.0 H 118.8 L 122.0 117.2 V 131.8 L 118.8 135.0 H 108.2 L 105.0 131.8 V 117.2 Z M 110.9 118.4 L 109.4 119.9 V 129.1 L 110.9 130.6 H 116.1 L 117.6 129.1 V 119.9 L 116.1 118.4 Z" />
-  <path fill="#10B981" fill-rule="evenodd" d="M 130.2 86.0 H 140.8 L 144.0 89.2 V 103.8 L 140.8 107.0 H 130.2 L 127.0 103.8 V 89.2 Z M 132.9 90.4 L 131.4 91.9 V 101.1 L 132.9 102.6 H 138.1 L 139.6 101.1 V 91.9 L 138.1 90.4 Z M 150.2 86.0 H 157.9 V 107.0 H 153.5 V 91.1 H 150.2 Z" />
-  <path fill="#18181B" fill-rule="evenodd" d="
-    M 127 38 A 72 72 0 1 1 127 182 A 72 72 0 1 1 127 38 Z
-    M 127 65 A 45 45 0 1 0 127 155 A 45 45 0 1 0 127 65 Z" />
-  <path fill="#18181B" d="M 178 143 L 230 195 A 14 14 0 0 1 210 215 L 158 163 Z" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">FlumeMap</title>
+  <g transform="translate(-15.36 -15.36) scale(1.1200)">
+  <path fill="#0891B2" d="
+    M 32 60.15
+    A 14 14 0 0 1 42.4 47.35
+    L 96 33.00
+    L 160 50.15
+    L 210 36.70
+    A 14 14 0 0 1 224 50.20
+    V 136
+    H 186
+    C 138 136, 128 90, 80 90
+    H 32
+    Z" />
+  <path fill="#0E7490" d="
+    M 32 126
+    H 76
+    C 124 126, 134 172, 182 172
+    H 224
+    V 195.85
+    A 14 14 0 0 1 213.6 208.65
+    L 160 223.00
+    L 96 205.85
+    L 46 219.30
+    A 14 14 0 0 1 32 205.80
+    Z" />
+  </g>
 </svg>

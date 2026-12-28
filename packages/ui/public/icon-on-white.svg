@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">FlumeMap</title>
+  <rect width="256" height="256" rx="52" fill="#FFFFFF" />
+  <g transform="translate(23.04 23.04) scale(0.8200)">
+  <path fill="#0891B2" d="
+    M 32 60.15
+    A 14 14 0 0 1 42.4 47.35
+    L 96 33.00
+    L 160 50.15
+    L 210 36.70
+    A 14 14 0 0 1 224 50.20
+    V 136
+    H 186
+    C 138 136, 128 90, 80 90
+    H 32
+    Z" />
+  <path fill="#0E7490" d="
+    M 32 126
+    H 76
+    C 124 126, 134 172, 182 172
+    H 224
+    V 195.85
+    A 14 14 0 0 1 213.6 208.65
+    L 160 223.00
+    L 96 205.85
+    L 46 219.30
+    A 14 14 0 0 1 32 205.80
+    Z" />
+  </g>
+</svg>
