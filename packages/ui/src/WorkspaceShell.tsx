@@ -313,10 +313,7 @@ export function WorkspaceShell(props: VariantProps) {
         }
         terminal={
           terminalClient.isAvailable
-            ? {
-                open: terminalOpen,
-                onToggle: () => setTerminalOpen(!terminalOpen),
-              }
+            ? { open: terminalOpen, onToggle: () => setTerminalOpen(!terminalOpen) }
             : undefined
         }
       />
@@ -397,11 +394,13 @@ export function WorkspaceShell(props: VariantProps) {
 
       {/* Full-width bottom terminal dock (VS Code style) below both side panels */}
       <TerminalDock
+        ref={props.terminalRef}
         open={terminalOpen}
         repoKey={dataset.repoName}
         ptyClient={terminalClient}
         onClose={() => setTerminalOpen(false)}
         onReadyChange={props.onTerminalReadyChange}
+        onUserInput={props.onTerminalUserInput}
       />
 
       {/* Missing node_modules install popup */}

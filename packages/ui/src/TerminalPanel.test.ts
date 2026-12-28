@@ -17,6 +17,8 @@ const mockTerminalState = vi.hoisted(() => ({
     loadAddon: ReturnType<typeof vi.fn>;
     onData: ReturnType<typeof vi.fn>;
     emitData: (data: string) => void;
+    triggerKey: (event: Partial<KeyboardEvent>) => boolean | undefined;
+    paste: ReturnType<typeof vi.fn>;
   }>,
   fitCalls: 0,
   webglShouldThrow: false,
@@ -41,6 +43,15 @@ vi.mock("@xterm/xterm", () => ({
       addon.activate?.(this);
     });
     private dataHandlers: Array<(data: string) => void> = [];
+    private keyHandler: ((event: KeyboardEvent) => boolean) | null = null;
+    paste = vi.fn();
+    refresh = vi.fn();
+    buffer = { active: { cursorY: 0 } };
+    hasSelection = vi.fn(() => true);
+    getSelection = vi.fn(() => "selected output");
+    attachCustomKeyEventHandler = vi.fn((cb: (event: KeyboardEvent) => boolean) => {
+      this.keyHandler = cb;
+    });
     onData = vi.fn((cb: (data: string) => void) => {
       this.dataHandlers.push(cb);
       return { dispose: vi.fn() };
@@ -61,6 +72,9 @@ vi.mock("@xterm/xterm", () => ({
         emitData: (data: string) => {
           for (const handler of this.dataHandlers) handler(data);
         },
+        triggerKey: (event: Partial<KeyboardEvent>) =>
+          this.keyHandler?.(event as KeyboardEvent),
+        paste: this.paste,
       });
     }
   },
@@ -438,5 +452,56 @@ describe("TerminalPanel", () => {
       root.unmount();
     });
     expect(onReadyChange).toHaveBeenCalledWith(false);
+  });
+
+  it("handles Ctrl+Shift+C copy and Ctrl+Shift+V paste and reports user input", async () => {
+    const fake = createFakePtyClient(true);
+    const onUserInput = vi.fn();
+    const writeText = vi.fn(async () => {});
+    const readText = vi.fn(async () => "pasted text");
+    Object.defineProperty(globalThis.navigator, "clipboard", {
+      value: { writeText, readText },
+      configurable: true,
+    });
+
+    const container = dom.window.document.getElementById("root")!;
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        createElement(TerminalPanel, { ptyClient: fake.client, onUserInput }),
+      );
+    });
+
+    const term = mockTerminalState.instances[0]!;
+    const copyHandled = term.triggerKey({
+      type: "keydown",
+      ctrlKey: true,
+      shiftKey: true,
+      key: "C",
+    });
+    expect(copyHandled).toBe(false);
+    expect(writeText).toHaveBeenCalledWith("selected output");
+
+    await act(async () => {
+      const pasteHandled = term.triggerKey({
+        type: "keydown",
+        ctrlKey: true,
+        shiftKey: true,
+        key: "V",
+      });
+      expect(pasteHandled).toBe(false);
+      await Promise.resolve();
+    });
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(term.paste).toHaveBeenCalledWith("pasted text");
+
+    term.emitData("\x1b[O");
+    term.emitData("\x1b[I");
+    term.emitData("\x1b[?1;2c");
+    expect(onUserInput).not.toHaveBeenCalled();
+
+    term.emitData("a");
+    expect(onUserInput).toHaveBeenCalledTimes(1);
   });
 });

@@ -297,4 +297,33 @@ describe("createPtyFocusNotifier", () => {
     expect(errorSpy).toHaveBeenCalledTimes(1);
     errorSpy.mockRestore();
   });
+
+  it("replaces the previous Focus pointer when no user input happened in between", async () => {
+    const openTerminal = vi.fn();
+    const writePty = vi.fn<(data: string) => Promise<void>>(async () => {});
+    const notifier = createPtyFocusNotifier({ openTerminal, writePty });
+    notifier.setReady(true);
+
+    const first = buildFocusEntry({ items: [{ id: "module:src/app" }] });
+    const firstPointer = formatFocusPointer(first);
+    await notifier.notify(firstPointer, first);
+    expect(writePty).toHaveBeenLastCalledWith(firstPointer);
+
+    // Second Focus without typing in between deletes the previous pointer first.
+    const second = buildFocusEntry({
+      items: [{ id: "module:src/app" }, { id: "module:src/api" }],
+    });
+    const secondPointer = formatFocusPointer(second);
+    await notifier.notify(secondPointer, second);
+    expect(writePty).toHaveBeenLastCalledWith(
+      `${"\x7f".repeat([...firstPointer].length)}${secondPointer}`,
+    );
+
+    // Once the user types anything, the next Focus does NOT delete their line.
+    notifier.markUserInput();
+    const third = buildFocusEntry({ items: [{ id: "module:src/ui" }] });
+    const thirdPointer = formatFocusPointer(third);
+    await notifier.notify(thirdPointer, third);
+    expect(writePty).toHaveBeenLastCalledWith(thirdPointer);
+  });
 });

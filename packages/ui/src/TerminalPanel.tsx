@@ -18,6 +18,8 @@ import {
 
 const DEFAULT_RESIZE_DEBOUNCE_MS = 100;
 const SOFTWARE_RENDERER_PATTERN = /swiftshader|llvmpipe|software|basic render/i;
+// Focus in/out and DSR/DA/OSC/DCS replies emitted by xterm.js on its own (not user typing).
+const TERMINAL_AUTO_RESPONSE_PATTERN = /^\x1b(\[[IO]|\[\??[\d;]*[Rcn]|[\]P_])/;
 
 /**
  * Probes whether hardware-accelerated WebGL is available and not backed by a
@@ -57,6 +59,8 @@ export interface TerminalPanelProps {
   onExit?: () => void;
   /** Called with `true` after the PTY finishes spawning and `false` on exit/unmount. */
   onReadyChange?: (ready: boolean) => void;
+  /** Called when the user types or pastes directly into the terminal. */
+  onUserInput?: () => void;
   className?: string;
 }
 
@@ -72,6 +76,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       resizeDebounceMs = DEFAULT_RESIZE_DEBOUNCE_MS,
       onExit,
       onReadyChange,
+      onUserInput,
       className = "",
     },
     ref,
@@ -83,6 +88,8 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     onExitRef.current = onExit;
     const onReadyChangeRef = useRef(onReadyChange);
     onReadyChangeRef.current = onReadyChange;
+    const onUserInputRef = useRef(onUserInput);
+    onUserInputRef.current = onUserInput;
 
     const [error, setError] = useState<string | null>(null);
 
@@ -151,11 +158,51 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       }
 
       let disposed = false;
+      let refreshFrameId: number | null = null;
       let unlistenData: TauriUnlistenFn | null = null;
       let unlistenExit: TauriUnlistenFn | null = null;
 
+      // Schedule a single-row repaint on the next frame so WebKitGTK does not hold
+      // the latest typed character until the next cursor blink tick.
+      const scheduleCursorRowRefresh = () => {
+        if (refreshFrameId !== null) return;
+        refreshFrameId = window.requestAnimationFrame(() => {
+          refreshFrameId = null;
+          if (disposed) return;
+          const row = terminal.buffer.active.cursorY;
+          terminal.refresh(row, row);
+        });
+      };
+
       const dataSubscription = terminal.onData((data) => {
+        if (!TERMINAL_AUTO_RESPONSE_PATTERN.test(data)) {
+          onUserInputRef.current?.();
+        }
         void client.write(data).catch(() => {});
+      });
+
+      terminal.attachCustomKeyEventHandler((event) => {
+        if (event.type !== "keydown") return true;
+        if (!(event.ctrlKey || event.metaKey) || !event.shiftKey) return true;
+        const key = event.key.toLowerCase();
+        if (key === "c") {
+          if (terminal.hasSelection()) {
+            void navigator.clipboard?.writeText(terminal.getSelection()).catch(() => {});
+          }
+          return false;
+        }
+        if (key === "v") {
+          void navigator.clipboard
+            ?.readText()
+            .then((text) => {
+              if (!disposed && text) {
+                terminal.paste(text);
+              }
+            })
+            .catch(() => {});
+          return false;
+        }
+        return true;
       });
 
       const startSession = async () => {
@@ -165,6 +212,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             client.onData((chunk) => {
               if (!disposed) {
                 terminal.write(chunk);
+                scheduleCursorRowRefresh();
               }
             }),
             client.onExit(() => {
@@ -189,6 +237,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             rows: terminal.rows,
           });
           if (!disposed) {
+            terminal.focus();
             onReadyChangeRef.current?.(true);
           }
         } catch (err) {
@@ -229,6 +278,10 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       return () => {
         disposed = true;
         onReadyChangeRef.current?.(false);
+        if (refreshFrameId !== null) {
+          window.cancelAnimationFrame(refreshFrameId);
+          refreshFrameId = null;
+        }
         if (resizeTimer !== null) {
           clearTimeout(resizeTimer);
         }

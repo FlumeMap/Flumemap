@@ -31,6 +31,8 @@ export interface TerminalDockProps {
   onClose: () => void;
   /** Called with `true` after the PTY finishes spawning and `false` on exit/unmount. */
   onReadyChange?: (ready: boolean) => void;
+  /** Called when the user types or pastes directly into the terminal. */
+  onUserInput?: () => void;
 }
 
 /**
@@ -39,7 +41,7 @@ export interface TerminalDockProps {
  * drag-resizing its top border within viewport-relative bounds.
  */
 export const TerminalDock = forwardRef<TerminalPanelHandle, TerminalDockProps>(
-  function TerminalDock({ open, repoKey, ptyClient, onClose, onReadyChange }, ref) {
+  function TerminalDock({ open, repoKey, ptyClient, onClose, onReadyChange, onUserInput }, ref) {
     const [hasOpened, setHasOpened] = useState(open);
     const [sessionId, setSessionId] = useState(0);
     const [height, setHeight] = useState(DEFAULT_TERMINAL_HEIGHT);
@@ -150,6 +152,7 @@ export const TerminalDock = forwardRef<TerminalPanelHandle, TerminalDockProps>(
             ref={ref}
             ptyClient={ptyClient}
             onReadyChange={onReadyChange}
+            onUserInput={onUserInput}
           />
         </div>
       </section>

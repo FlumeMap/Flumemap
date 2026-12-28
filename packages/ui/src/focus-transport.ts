@@ -150,6 +150,8 @@ export interface PtyFocusNotifier {
   notify: FocusNotifyHook;
   /** Called by the terminal panel when the PTY session finishes spawning or exits/unmounts. */
   setReady: (ready: boolean) => void;
+  /** Called on user keyboard/paste input so a later Focus click will not erase user text. */
+  markUserInput: () => void;
 }
 
 /**
@@ -163,14 +165,19 @@ export function createPtyFocusNotifier(params: {
 }): PtyFocusNotifier {
   let ready = false;
   let pendingPointer: string | null = null;
+  let lastPastedPointer: string | null = null;
 
   const flush = async () => {
     if (!ready || pendingPointer === null) return;
     const pointer = pendingPointer;
     pendingPointer = null;
+    const prefix =
+      lastPastedPointer !== null ? "\x7f".repeat([...lastPastedPointer].length) : "";
     try {
-      await params.writePty(pointer);
+      await params.writePty(`${prefix}${pointer}`);
+      lastPastedPointer = pointer;
     } catch (err) {
+      lastPastedPointer = null;
       // Do not reject push() after /api/focus already persisted focus.json,
       // or UI state would diverge from disk if the PTY died before onExit fired.
       console.error("[flumemap:focus] Failed to paste pointer into PTY", err);
@@ -187,9 +194,16 @@ export function createPtyFocusNotifier(params: {
     },
     setReady: (nextReady) => {
       ready = nextReady;
-      if (ready && pendingPointer !== null) {
+      if (!ready) {
+        lastPastedPointer = null;
+        return;
+      }
+      if (pendingPointer !== null) {
         void flush();
       }
+    },
+    markUserInput: () => {
+      lastPastedPointer = null;
     },
   };
 }

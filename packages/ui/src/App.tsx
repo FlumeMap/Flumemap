@@ -17,6 +17,7 @@ import {
 import { applyFolderFolding } from "./folder-folding.js";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import { createTauriPtyClient } from "./tauri-pty.js";
+import type { TerminalPanelHandle } from "./TerminalPanel.js";
 import {
   DEFAULT_CANVAS_SETTINGS,
   type CanvasSettings,
@@ -114,30 +115,31 @@ export function App() {
   const [depthCap, setDepthCap] = useState<number>(initial.depthCap);
   const [focusStore, setFocusStore] = useState<FocusStore>(() => createEmptyUiFocusStore());
   const terminalClient = useMemo(() => createTauriPtyClient(), []);
+  const terminalRef = useRef<TerminalPanelHandle | null>(null);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const ptyFocusNotifier = useMemo(
     () =>
       terminalClient.isAvailable
         ? createPtyFocusNotifier({
-            openTerminal: () => setTerminalOpen(true),
+            openTerminal: () => {
+              setTerminalOpen(true);
+              // Focus after React renders/unhides the dock so WebKitGTK paints immediately.
+              window.requestAnimationFrame(() => terminalRef.current?.focus());
+            },
             writePty: (data) => terminalClient.write(data),
           })
         : null,
     [terminalClient],
   );
   const focusTransport = useMemo(
-    () =>
-      createFocusTransport(
-        ptyFocusNotifier ? { onNotify: ptyFocusNotifier.notify } : undefined,
-      ),
+    () => createFocusTransport(ptyFocusNotifier ? { onNotify: ptyFocusNotifier.notify } : undefined),
     [ptyFocusNotifier],
   );
   const handleTerminalReadyChange = useCallback(
-    (ready: boolean) => {
-      ptyFocusNotifier?.setReady(ready);
-    },
+    (ready: boolean) => ptyFocusNotifier?.setReady(ready),
     [ptyFocusNotifier],
   );
+  const handleTerminalUserInput = useCallback(() => ptyFocusNotifier?.markUserInput(), [ptyFocusNotifier]);
   const [canvasSettings, setCanvasSettings] = useState<CanvasSettings>(
     DEFAULT_CANVAS_SETTINGS,
   );
@@ -513,6 +515,8 @@ export function App() {
     terminalOpen,
     onTerminalOpenChange: setTerminalOpen,
     onTerminalReadyChange: handleTerminalReadyChange,
+    onTerminalUserInput: handleTerminalUserInput,
+    terminalRef,
   };
 
   return (

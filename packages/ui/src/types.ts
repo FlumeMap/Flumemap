@@ -9,8 +9,10 @@ import type {
   UnresolvedReference,
 } from "@flumemap/core/schema";
 import type { SummariesStore, SummaryFreshness } from "@flumemap/core/summary";
+import type { Ref } from "react";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import type { TauriPtyClient } from "./tauri-pty.js";
+import type { TerminalPanelHandle } from "./TerminalPanel.js";
 import type {
   AmbientPresetId,
   SignalLatticeConfig,
@@ -81,6 +83,10 @@ export interface VariantProps {
   onTerminalOpenChange?: (open: boolean) => void;
   /** Called when the embedded PTY becomes ready or stops. */
   onTerminalReadyChange?: (ready: boolean) => void;
+  /** Called when the user types or pastes directly into the embedded terminal. */
+  onTerminalUserInput?: () => void;
+  /** Optional ref to focus or write to the embedded terminal handle. */
+  terminalRef?: Ref<TerminalPanelHandle>;
 }
 
 export type IssueItem =
