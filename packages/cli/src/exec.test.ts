@@ -242,7 +242,7 @@ console.log("block-2-a\\n" + "x".repeat(120));`,
     // Verify real CLI binary with -e, stdin, type error, and timeout
     const binPath = resolve(process.cwd(), "packages", "cli", "dist", "bin.js");
     if (!existsSync(binPath)) {
-      execFileSync("pnpm", ["--filter", "@flumemap/cli", "build"], { stdio: "pipe" });
+      execFileSync("pnpm", ["--filter", "flumemap", "build"], { stdio: "pipe" });
     }
 
     const okRes = spawnSync(process.execPath, [binPath, "exec", "-e", `console.log("ok");`], {

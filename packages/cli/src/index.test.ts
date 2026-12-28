@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, parseGraph, safeParseGraph } from "@flumemap/core/schema";
 
-describe("@flumemap/cli", () => {
+describe("flumemap", () => {
   it("validates a sample graph from @flumemap/core/schema", () => {
     const sampleGraph = {
       metadata: {
