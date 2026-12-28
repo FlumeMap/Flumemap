@@ -3,6 +3,20 @@
   "version": "0.1.0",
   "description": "Deterministic code graph parser, flow traversal, and summary engine for FlumeMap",
   "license": "Apache-2.0",
+  "keywords": [
+    "code-graph",
+    "ast",
+    "static-analysis",
+    "call-graph",
+    "dependency-graph",
+    "oxc-parser",
+    "ts-morph",
+    "typescript",
+    "blast-radius",
+    "framework-adapter",
+    "summaries",
+    "flumemap"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://gitlab.com/FlumeMap/flumemap.git",
@@ -21,7 +35,8 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "README.md"
   ],
   "exports": {
     ".": {

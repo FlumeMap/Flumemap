@@ -1,23 +1,48 @@
-# FlumeMap
+<p align="center">
+  <img alt="FlumeMap" src="https://gitlab.com/FlumeMap/flumemap/-/raw/main/packages/ui/public/final-symbol-light.svg" width="88">
+</p>
 
-> **Zero-setup, local-first codebase intelligence & plain-English visual flow explorer.**
+<h1 align="center">FlumeMap</h1>
 
-Run one command inside any repository:
+<p align="center">
+  <strong>Zero-setup, local-first codebase intelligence & visual flow explorer — built from deterministic AST parsing.</strong>
+</p>
+
+## Quick Start
+
+> Requires **Node.js >= 24**
 
 ```bash
 npx flumemap
 ```
 
-It parses your real code deterministically, renders an interactive visual flow where every step has plain-English explanations, and works offline without a cloud account or database setup.
+No cloud account, no database, and no MCP server required. Everything runs locally on your machine.
 
-## Requirements
+## Commands
 
-- Node.js `>=24`
+| Command | Purpose |
+| :--- | :--- |
+| `flumemap serve` | Start the local UI server and open the browser (default, port `4310`) |
+| `flumemap parse` | Parse the repo and write `.flumemap/graph.json` + `flumemap.d.ts` |
+| `flumemap exec` | Run a TypeScript query against the graph (`g`) in a sandbox |
+| `flumemap summarize` | List missing/stale Summaries, apply JSON entries, or run a local Ollama model |
 
-## Documentation & Source
+```bash
+npx flumemap serve --port 4310 --no-open
+npx flumemap parse --dry-run
+npx flumemap exec -e "g.entries()"
+npx flumemap summarize --missing
+```
 
-- Repository: https://gitlab.com/FlumeMap/flumemap
+## Framework Support
+
+- **TypeScript / JavaScript:** Express, Fastify, Next.js App Router, Next.js Pages Router (plus plain imports/calls with no adapter).
+
+## Links
+
+- Source & Docs: https://gitlab.com/FlumeMap/flumemap
 - Issues: https://gitlab.com/FlumeMap/flumemap/-/issues
+- Core library: https://www.npmjs.com/package/@flumemap/core
 
 ## License
 
