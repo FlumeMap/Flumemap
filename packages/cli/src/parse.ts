@@ -7,6 +7,7 @@ export const FLUMEMAP_DIR = ".flumemap";
 export const GRAPH_FILENAME = "graph.json";
 export const DTS_FILENAME = "flumemap.d.ts";
 export const SUMMARIES_FILENAME = "summaries.json";
+export const FOCUS_FILENAME = "focus.json";
 
 /** TypeScript declarations for the synchronous `g` sandbox helper used by `flumemap exec`. */
 export const FLUMEMAP_DTS = `interface GraphNode {

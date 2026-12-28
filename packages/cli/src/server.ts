@@ -9,6 +9,7 @@ import {
   findCycles,
   getFlow,
   getHubs,
+  readFocus,
   readSummaries,
   type Edge,
   type EdgeKind,
@@ -19,6 +20,7 @@ import {
   type OverviewResponse,
   type SummariesStore,
 } from "@flumemap/core";
+import { getFocusPath, handleFocusPost } from "./focus-api.js";
 import { FLUMEMAP_DIR, SUMMARIES_FILENAME, loadOrParseGraph } from "./parse.js";
 
 export interface StartServerOptions {
@@ -288,6 +290,11 @@ function handleRequest(
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const { pathname, searchParams } = url;
 
+    if (pathname === "/api/focus" && req.method === "POST") {
+      void handleFocusPost(req, res, cwd, sendJson);
+      return;
+    }
+
     if (req.method !== "GET" && req.method !== "HEAD") {
       sendJson(res, 405, { error: "Method not allowed" });
       return;
@@ -315,6 +322,11 @@ function handleRequest(
         return;
       }
       sendJson(res, 200, getFlow(graph, entry as NodeId));
+      return;
+    }
+
+    if (pathname === "/api/focus") {
+      sendJson(res, 200, readFocus(getFocusPath(cwd)));
       return;
     }
 

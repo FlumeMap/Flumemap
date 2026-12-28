@@ -328,4 +328,167 @@ describe("startServer", () => {
     expect(body.summaryFreshness["fn:src/lib/greet.ts#buildGreeting"]).toBe("stale");
     expect(body.summaryFreshness["file:src/routes/health.ts"]).toBe("missing");
   });
+
+  it("returns an empty v1 FocusStore from GET /api/focus when .flumemap/focus.json is missing", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+
+    const res = await fetch(`${server.url}/api/focus`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(await res.json()).toEqual({
+      version: 1,
+      active: null,
+      history: [],
+      maxHistory: 20,
+    });
+  });
+
+  it("supports push, clear, restore, and setMaxHistory actions on POST /api/focus and persists to .flumemap/focus.json", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+
+    const postFocus = (payload: unknown) =>
+      fetch(`${server.url}/api/focus`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+    const entry1 = {
+      id: "focus-1",
+      items: [{ id: "file:src/lib/greet.ts", tone: "info" }],
+      label: "Greet helper",
+      source: "ui",
+      createdAt: "2026-12-28T07:00:00.000Z",
+    };
+    const entry2 = {
+      id: "focus-2",
+      items: [{ id: "fn:src/lib/greet.ts#buildGreeting", tone: "warn" }],
+      note: "Check signature",
+      entryPointId: "entry:http:GET /health",
+      view: "flow",
+      source: "cli",
+      createdAt: "2026-12-28T07:01:00.000Z",
+    };
+
+    const push1 = await postFocus({ action: "push", entry: entry1 });
+    expect(push1.status).toBe(200);
+    expect(await push1.json()).toEqual({
+      version: 1,
+      active: entry1,
+      history: [],
+      maxHistory: 20,
+    });
+
+    const push2 = await postFocus({ action: "push", entry: entry2 });
+    expect(push2.status).toBe(200);
+    expect(await push2.json()).toEqual({
+      version: 1,
+      active: entry2,
+      history: [entry1],
+      maxHistory: 20,
+    });
+
+    const focusPath = join(repoDir, ".flumemap", "focus.json");
+    expect(existsSync(focusPath)).toBe(true);
+    expect(JSON.parse(readFileSync(focusPath, "utf8"))).toEqual({
+      version: 1,
+      active: entry2,
+      history: [entry1],
+      maxHistory: 20,
+    });
+
+    const clearRes = await postFocus({ action: "clear" });
+    expect(clearRes.status).toBe(200);
+    expect(await clearRes.json()).toEqual({
+      version: 1,
+      active: null,
+      history: [entry1],
+      maxHistory: 20,
+    });
+
+    const restoreRes = await postFocus({ action: "restore", entryId: "focus-1" });
+    expect(restoreRes.status).toBe(200);
+    expect(await restoreRes.json()).toEqual({
+      version: 1,
+      active: entry1,
+      history: [],
+      maxHistory: 20,
+    });
+
+    // Push two more so history has 2 entries, then lower maxHistory to 1.
+    await postFocus({ action: "push", entry: entry2 });
+    const entry3 = {
+      id: "focus-3",
+      items: [{ id: "file:src/routes/health.ts", tone: "danger" }],
+      source: "exec",
+      createdAt: "2026-12-28T07:02:00.000Z",
+    };
+    await postFocus({ action: "push", entry: entry3 });
+
+    const maxRes = await postFocus({ action: "setMaxHistory", maxHistory: 1 });
+    expect(maxRes.status).toBe(200);
+    const maxBody = await maxRes.json();
+    expect(maxBody).toEqual({
+      version: 1,
+      active: entry3,
+      history: [entry2],
+      maxHistory: 1,
+    });
+
+    const getAfter = await fetch(`${server.url}/api/focus`);
+    expect(getAfter.status).toBe(200);
+    expect(await getAfter.json()).toEqual(maxBody);
+  });
+
+  it("rejects invalid POST /api/focus payloads with 400 and preserves 405 on read-only endpoints", async () => {
+    const repoDir = createExpressFixture();
+    const server = await startServer({ cwd: repoDir, port: 0, open: false });
+    runningServers.push(server);
+
+    const invalidCases: Array<{ label: string; rawBody: string; match: RegExp }> = [
+      { label: "malformed JSON", rawBody: "{ broken", match: /invalid json/i },
+      { label: "non-object JSON", rawBody: "[]", match: /json object/i },
+      { label: "unknown action", rawBody: JSON.stringify({ action: "nope" }), match: /invalid focus action/i },
+      {
+        label: "invalid push entry",
+        rawBody: JSON.stringify({ action: "push", entry: { id: "bad", items: [] } }),
+        match: /invalid focus entry/i,
+      },
+      {
+        label: "invalid restore entryId",
+        rawBody: JSON.stringify({ action: "restore", entryId: "" }),
+        match: /entryId/i,
+      },
+      {
+        label: "invalid setMaxHistory",
+        rawBody: JSON.stringify({ action: "setMaxHistory", maxHistory: 0 }),
+        match: /maxHistory/i,
+      },
+    ];
+
+    for (const tc of invalidCases) {
+      const res = await fetch(`${server.url}/api/focus`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: tc.rawBody,
+      });
+      expect(res.status, tc.label).toBe(400);
+      const body = (await res.json()) as { error: string };
+      expect(body.error, tc.label).toMatch(tc.match);
+    }
+
+    for (const path of ["/api/overview", "/api/entries", "/api/flow"]) {
+      const res = await fetch(`${server.url}${path}`, { method: "POST" });
+      expect(res.status, path).toBe(405);
+      expect(await res.json()).toEqual({ error: "Method not allowed" });
+    }
+
+    const deleteFocus = await fetch(`${server.url}/api/focus`, { method: "DELETE" });
+    expect(deleteFocus.status).toBe(405);
+    expect(await deleteFocus.json()).toEqual({ error: "Method not allowed" });
+  });
 });
