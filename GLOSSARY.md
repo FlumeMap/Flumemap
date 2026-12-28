@@ -56,3 +56,19 @@ _Avoid_: Plugin, extractor
 An index File that re-exports symbols from other Files so consumers can import from a single Module boundary.
 _Avoid_: Re-export hub, aggregator file
 
+## Release Versioning
+
+Follows Semantic Versioning (`major.minor.patch`). Bump the `"version"` field in every published `package.json` (`packages/core/package.json` and `packages/cli/package.json`) in sync.
+
+**0.0.1**:
+Internal development placeholder before the first public release.
+_When to edit_: Move off `0.0.1` once the package is built, tested, and ready for external users to install via `npx flumemap`.
+
+**0.1.0**:
+First working public pre-release. Users can install and run it, but CLI flags, output formats, and `@flumemap/core` APIs may still change between `0.x` releases.
+_When to edit_: Bump the **patch** (`0.1.1`) for bug fixes and the **minor** (`0.2.0`) for new features or changes before stability is locked.
+
+**1.0.0**:
+First stable public release. Promises that CLI flags, config formats, and `@flumemap/core` public APIs will not break without bumping the **major** version (`2.0.0`).
+_When to edit_: Bump to `1.0.0` once the CLI contract and core API are settled and ready for long-term team use. Afterward: **patch** (`1.0.1`) for bug fixes, **minor** (`1.1.0`) for backward-compatible features, **major** (`2.0.0`) for breaking changes.
+
