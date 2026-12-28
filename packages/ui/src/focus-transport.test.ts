@@ -187,4 +187,34 @@ describe("focus-transport", () => {
     const store = await transport.fetchFocus();
     expect(store).toEqual(createEmptyUiFocusStore());
   });
+
+  it("retries idempotent requests once on TypeError network failures", async () => {
+    const empty = createEmptyUiFocusStore();
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("Load failed"))
+      .mockResolvedValueOnce(new Response(JSON.stringify(empty), { status: 200 }));
+
+    const transport = createFocusTransport({ fetchImpl });
+    const store = await transport.clear();
+
+    expect(store).toEqual(empty);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
+  it("does not retry push on TypeError and logs failure details", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const entry = buildFocusEntry({ items: [{ id: "file:src/a.ts" }] });
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("Load failed"));
+
+    const transport = createFocusTransport({ fetchImpl });
+    await expect(transport.push(entry)).rejects.toThrow("Load failed");
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+  });
 });

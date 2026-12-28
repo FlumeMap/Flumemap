@@ -90,6 +90,7 @@ export function App() {
   const [entriesRes, setEntriesRes] = useState<EntriesResponse | null>(null);
   const [flowsByEntry, setFlowsByEntry] = useState<Record<string, FlowResponse>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [flowLoading, setFlowLoading] = useState(false);
 
   const [activeModuleId, setActiveModuleId] = useState<string | null>(initial.moduleId);
@@ -164,8 +165,9 @@ export function App() {
       void focusTransport.push(entry).then((nextStore) => {
         lastAppliedFocusIdRef.current = nextStore.active?.id ?? null;
         setFocusStore(nextStore);
+        setActionError(null);
       }).catch((err) => {
-        setLoadError(err instanceof Error ? err.message : String(err));
+        setActionError(err instanceof Error ? err.message : String(err));
       });
     },
     [activeEntryPointId, focusStore.active, focusTransport],
@@ -188,8 +190,9 @@ export function App() {
       void focusTransport.push(entry).then((nextStore) => {
         lastAppliedFocusIdRef.current = nextStore.active?.id ?? null;
         setFocusStore(nextStore);
+        setActionError(null);
       }).catch((err) => {
-        setLoadError(err instanceof Error ? err.message : String(err));
+        setActionError(err instanceof Error ? err.message : String(err));
       });
     },
     [activeEntryPointId, focusStore.active, focusTransport],
@@ -197,8 +200,11 @@ export function App() {
 
   const handleClearFocus = useCallback(() => {
     lastAppliedFocusIdRef.current = null;
-    void focusTransport.clear().then(setFocusStore).catch((err) => {
-      setLoadError(err instanceof Error ? err.message : String(err));
+    void focusTransport.clear().then((nextStore) => {
+      setFocusStore(nextStore);
+      setActionError(null);
+    }).catch((err) => {
+      setActionError(err instanceof Error ? err.message : String(err));
     });
   }, [focusTransport]);
 
@@ -207,8 +213,9 @@ export function App() {
       void focusTransport.restore(entryId).then((nextStore) => {
         setFocusStore(nextStore);
         applyFocusViewSwitch(nextStore.active);
+        setActionError(null);
       }).catch((err) => {
-        setLoadError(err instanceof Error ? err.message : String(err));
+        setActionError(err instanceof Error ? err.message : String(err));
       });
     },
     [focusTransport, applyFocusViewSwitch],
@@ -216,8 +223,11 @@ export function App() {
 
   const handleSetFocusMaxHistory = useCallback(
     (maxHistory: number) => {
-      void focusTransport.setMaxHistory(maxHistory).then(setFocusStore).catch((err) => {
-        setLoadError(err instanceof Error ? err.message : String(err));
+      void focusTransport.setMaxHistory(maxHistory).then((nextStore) => {
+        setFocusStore(nextStore);
+        setActionError(null);
+      }).catch((err) => {
+        setActionError(err instanceof Error ? err.message : String(err));
       });
     },
     [focusTransport],
@@ -279,11 +289,12 @@ export function App() {
       .then((flow) => {
         if (!cancelled) {
           setFlowsByEntry((prev) => ({ ...prev, [entryId]: flow }));
+          setActionError(null);
         }
       })
       .catch((err) => {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : String(err));
+          setActionError(err instanceof Error ? err.message : String(err));
         }
       })
       .finally(() => {
@@ -480,6 +491,22 @@ export function App() {
       {flowLoading && (
         <div className="pointer-events-none fixed bottom-3 right-3 z-50 rounded border border-white/[0.1] bg-[#0b0d11]/90 px-2.5 py-1 font-mono text-[0.6875rem] text-zinc-300">
           Loading flow…
+        </div>
+      )}
+      {actionError && (
+        <div
+          role="alert"
+          className="fixed bottom-3 right-3 z-50 flex max-w-sm items-start gap-2.5 rounded-md border border-rose-500/40 bg-[#1a0d12]/95 px-3 py-2 font-mono text-[0.6875rem] text-rose-200 shadow-lg shadow-black/50 backdrop-blur-sm"
+        >
+          <span className="min-w-0 flex-1 break-words">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="shrink-0 rounded px-1 text-rose-300/80 transition-colors hover:bg-rose-500/20 hover:text-rose-100"
+          >
+            ×
+          </button>
         </div>
       )}
     </>

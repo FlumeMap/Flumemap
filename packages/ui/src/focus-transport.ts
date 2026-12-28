@@ -170,17 +170,51 @@ async function defaultWriteClipboard(text: string): Promise<void> {
   }
 }
 
+async function fetchWithSingleRetry(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit | undefined,
+  label: string,
+  retryOnNetworkError: boolean,
+): Promise<Response> {
+  try {
+    return await fetchImpl(url, init);
+  } catch (err) {
+    if (retryOnNetworkError && err instanceof TypeError) {
+      console.warn(`[flumemap:focus] ${label} hit network error, retrying once`, err);
+      try {
+        return await fetchImpl(url, init);
+      } catch (retryErr) {
+        console.error(`[flumemap:focus] ${label} failed after retry`, retryErr);
+        throw retryErr;
+      }
+    }
+    console.error(`[flumemap:focus] ${label} failed`, err);
+    throw err;
+  }
+}
+
 async function postFocusAction(
   fetchImpl: typeof fetch,
   payload: Record<string, unknown>,
+  retryOnNetworkError: boolean,
 ): Promise<FocusStore> {
-  const res = await fetchImpl("/api/focus", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(payload),
-  });
+  const action = String(payload.action ?? "unknown");
+  const res = await fetchWithSingleRetry(
+    fetchImpl,
+    "/api/focus",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    `POST /api/focus (${action})`,
+    retryOnNetworkError,
+  );
   if (!res.ok) {
-    throw new Error(`Failed to update /api/focus (${res.status})`);
+    const err = new Error(`Failed to update /api/focus (${res.status})`);
+    console.error(`[flumemap:focus] POST /api/focus (${action}) returned ${res.status}`);
+    throw err;
   }
   return (await res.json()) as FocusStore;
 }
@@ -198,7 +232,13 @@ export function createFocusTransport(
   return {
     async fetchFocus(): Promise<FocusStore> {
       try {
-        const res = await fetchImpl("/api/focus");
+        const res = await fetchWithSingleRetry(
+          fetchImpl,
+          "/api/focus",
+          undefined,
+          "GET /api/focus",
+          true,
+        );
         if (!res.ok) {
           return createEmptyUiFocusStore();
         }
@@ -209,7 +249,8 @@ export function createFocusTransport(
     },
 
     async push(entry: FocusEntry): Promise<FocusStore> {
-      const store = await postFocusAction(fetchImpl, { action: "push", entry });
+      // Do not auto-retry push because the server may have already appended history.
+      const store = await postFocusAction(fetchImpl, { action: "push", entry }, false);
       const pointer = formatFocusPointer(entry);
       if (options.onNotify) {
         await options.onNotify(pointer, entry);
@@ -220,15 +261,15 @@ export function createFocusTransport(
     },
 
     async clear(): Promise<FocusStore> {
-      return postFocusAction(fetchImpl, { action: "clear" });
+      return postFocusAction(fetchImpl, { action: "clear" }, true);
     },
 
     async restore(entryId: string): Promise<FocusStore> {
-      return postFocusAction(fetchImpl, { action: "restore", entryId });
+      return postFocusAction(fetchImpl, { action: "restore", entryId }, true);
     },
 
     async setMaxHistory(maxHistory: number): Promise<FocusStore> {
-      return postFocusAction(fetchImpl, { action: "setMaxHistory", maxHistory });
+      return postFocusAction(fetchImpl, { action: "setMaxHistory", maxHistory }, true);
     },
   };
 }
