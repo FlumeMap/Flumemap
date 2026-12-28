@@ -55,6 +55,8 @@ export interface TerminalPanelProps {
   resizeDebounceMs?: number;
   /** Called when the active shell exits. */
   onExit?: () => void;
+  /** Called with `true` after the PTY finishes spawning and `false` on exit/unmount. */
+  onReadyChange?: (ready: boolean) => void;
   className?: string;
 }
 
@@ -69,6 +71,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       ptyClient,
       resizeDebounceMs = DEFAULT_RESIZE_DEBOUNCE_MS,
       onExit,
+      onReadyChange,
       className = "",
     },
     ref,
@@ -78,6 +81,8 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
     const terminalRef = useRef<Terminal | null>(null);
     const onExitRef = useRef(onExit);
     onExitRef.current = onExit;
+    const onReadyChangeRef = useRef(onReadyChange);
+    onReadyChangeRef.current = onReadyChange;
 
     const [error, setError] = useState<string | null>(null);
 
@@ -164,6 +169,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             }),
             client.onExit(() => {
               if (!disposed) {
+                onReadyChangeRef.current?.(false);
                 onExitRef.current?.();
               }
             }),
@@ -182,6 +188,9 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
             cols: terminal.cols,
             rows: terminal.rows,
           });
+          if (!disposed) {
+            onReadyChangeRef.current?.(true);
+          }
         } catch (err) {
           if (!disposed) {
             const message = err instanceof Error ? err.message : String(err);
@@ -219,6 +228,7 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
 
       return () => {
         disposed = true;
+        onReadyChangeRef.current?.(false);
         if (resizeTimer !== null) {
           clearTimeout(resizeTimer);
         }

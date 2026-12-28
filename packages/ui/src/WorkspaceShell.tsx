@@ -66,7 +66,9 @@ export function WorkspaceShell(props: VariantProps) {
   const workspaceRowRef = useRef<HTMLDivElement | null>(null);
   // TODO(settings): allow user to pick sidebar vs. floating navigator mode inside Settings
   const [navigatorOpen, setNavigatorOpen] = useState(true);
-  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [internalTerminalOpen, setInternalTerminalOpen] = useState(false);
+  const terminalOpen = props.terminalOpen ?? internalTerminalOpen;
+  const setTerminalOpen = props.onTerminalOpenChange ?? setInternalTerminalOpen;
 
   // Re-clamp sidebar scroll containers when the workspace row resizes (e.g., terminal drag),
   // preventing WebKitGTK from leaving stale scrollTop and blank space below panel lists.
@@ -313,7 +315,7 @@ export function WorkspaceShell(props: VariantProps) {
           terminalClient.isAvailable
             ? {
                 open: terminalOpen,
-                onToggle: () => setTerminalOpen((prev) => !prev),
+                onToggle: () => setTerminalOpen(!terminalOpen),
               }
             : undefined
         }
@@ -399,6 +401,7 @@ export function WorkspaceShell(props: VariantProps) {
         repoKey={dataset.repoName}
         ptyClient={terminalClient}
         onClose={() => setTerminalOpen(false)}
+        onReadyChange={props.onTerminalReadyChange}
       />
 
       {/* Missing node_modules install popup */}

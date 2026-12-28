@@ -398,4 +398,45 @@ describe("TerminalPanel", () => {
     expect(mockTerminalState.fitCalls).toBe(initialFitCalls);
     expect(fake.client.resize).not.toHaveBeenCalled();
   });
+
+  it("reports ready state changes after spawn resolves, on exit, and on unmount", async () => {
+    let resolveSpawn!: () => void;
+    const fake = createFakePtyClient(true);
+    fake.client.spawn = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSpawn = resolve;
+        }),
+    );
+    const onReadyChange = vi.fn();
+    const container = dom.window.document.getElementById("root")!;
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        createElement(TerminalPanel, { ptyClient: fake.client, onReadyChange }),
+      );
+    });
+
+    // Not ready while spawn is still pending
+    expect(onReadyChange).not.toHaveBeenCalledWith(true);
+
+    await act(async () => {
+      resolveSpawn();
+      await Promise.resolve();
+    });
+    expect(onReadyChange).toHaveBeenCalledWith(true);
+
+    // Exiting resets readiness to false
+    await act(async () => {
+      fake.emitExit();
+    });
+    expect(onReadyChange).toHaveBeenLastCalledWith(false);
+
+    onReadyChange.mockClear();
+    await act(async () => {
+      root.unmount();
+    });
+    expect(onReadyChange).toHaveBeenCalledWith(false);
+  });
 });

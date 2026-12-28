@@ -10,11 +10,13 @@ import {
   buildFocusEntry,
   createEmptyUiFocusStore,
   createFocusTransport,
+  createPtyFocusNotifier,
   focusItemsEqual,
   mergeFocusItem,
 } from "./focus-transport.js";
 import { applyFolderFolding } from "./folder-folding.js";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
+import { createTauriPtyClient } from "./tauri-pty.js";
 import {
   DEFAULT_CANVAS_SETTINGS,
   type CanvasSettings,
@@ -111,7 +113,31 @@ export function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("plain");
   const [depthCap, setDepthCap] = useState<number>(initial.depthCap);
   const [focusStore, setFocusStore] = useState<FocusStore>(() => createEmptyUiFocusStore());
-  const focusTransport = useMemo(() => createFocusTransport(), []);
+  const terminalClient = useMemo(() => createTauriPtyClient(), []);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const ptyFocusNotifier = useMemo(
+    () =>
+      terminalClient.isAvailable
+        ? createPtyFocusNotifier({
+            openTerminal: () => setTerminalOpen(true),
+            writePty: (data) => terminalClient.write(data),
+          })
+        : null,
+    [terminalClient],
+  );
+  const focusTransport = useMemo(
+    () =>
+      createFocusTransport(
+        ptyFocusNotifier ? { onNotify: ptyFocusNotifier.notify } : undefined,
+      ),
+    [ptyFocusNotifier],
+  );
+  const handleTerminalReadyChange = useCallback(
+    (ready: boolean) => {
+      ptyFocusNotifier?.setReady(ready);
+    },
+    [ptyFocusNotifier],
+  );
   const [canvasSettings, setCanvasSettings] = useState<CanvasSettings>(
     DEFAULT_CANVAS_SETTINGS,
   );
@@ -483,6 +509,10 @@ export function App() {
     onClearFocus: handleClearFocus,
     onRestoreFocus: handleRestoreFocus,
     onSetFocusMaxHistory: handleSetFocusMaxHistory,
+    terminalPtyClient: terminalClient,
+    terminalOpen,
+    onTerminalOpenChange: setTerminalOpen,
+    onTerminalReadyChange: handleTerminalReadyChange,
   };
 
   return (

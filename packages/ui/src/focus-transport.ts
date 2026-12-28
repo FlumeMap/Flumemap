@@ -145,6 +145,55 @@ export function buildFocusEntry(params: {
 
 export type FocusNotifyHook = (pointer: string, entry: FocusEntry) => void | Promise<void>;
 
+export interface PtyFocusNotifier {
+  /** `onNotify` hook passed to `createFocusTransport`. */
+  notify: FocusNotifyHook;
+  /** Called by the terminal panel when the PTY session finishes spawning or exits/unmounts. */
+  setReady: (ready: boolean) => void;
+}
+
+/**
+ * Bridges `FocusTransport.onNotify` to the Tauri PTY dock: opens the dock on
+ * Focus, pastes immediately when the shell is ready, or holds the latest pointer
+ * until spawn finishes. Never appends a newline/Enter so the user can review first.
+ */
+export function createPtyFocusNotifier(params: {
+  openTerminal: () => void;
+  writePty: (data: string) => Promise<void>;
+}): PtyFocusNotifier {
+  let ready = false;
+  let pendingPointer: string | null = null;
+
+  const flush = async () => {
+    if (!ready || pendingPointer === null) return;
+    const pointer = pendingPointer;
+    pendingPointer = null;
+    try {
+      await params.writePty(pointer);
+    } catch (err) {
+      // Do not reject push() after /api/focus already persisted focus.json,
+      // or UI state would diverge from disk if the PTY died before onExit fired.
+      console.error("[flumemap:focus] Failed to paste pointer into PTY", err);
+    }
+  };
+
+  return {
+    notify: async (pointer) => {
+      params.openTerminal();
+      pendingPointer = pointer;
+      if (ready) {
+        await flush();
+      }
+    },
+    setReady: (nextReady) => {
+      ready = nextReady;
+      if (ready && pendingPointer !== null) {
+        void flush();
+      }
+    },
+  };
+}
+
 export interface FocusTransport {
   fetchFocus: () => Promise<FocusStore>;
   push: (entry: FocusEntry) => Promise<FocusStore>;

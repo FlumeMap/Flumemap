@@ -29,6 +29,8 @@ export interface TerminalDockProps {
   ptyClient: TauriPtyClient;
   /** Called when the user clicks the dock's hide button. */
   onClose: () => void;
+  /** Called with `true` after the PTY finishes spawning and `false` on exit/unmount. */
+  onReadyChange?: (ready: boolean) => void;
 }
 
 /**
@@ -37,7 +39,7 @@ export interface TerminalDockProps {
  * drag-resizing its top border within viewport-relative bounds.
  */
 export const TerminalDock = forwardRef<TerminalPanelHandle, TerminalDockProps>(
-  function TerminalDock({ open, repoKey, ptyClient, onClose }, ref) {
+  function TerminalDock({ open, repoKey, ptyClient, onClose, onReadyChange }, ref) {
     const [hasOpened, setHasOpened] = useState(open);
     const [sessionId, setSessionId] = useState(0);
     const [height, setHeight] = useState(DEFAULT_TERMINAL_HEIGHT);
@@ -147,6 +149,7 @@ export const TerminalDock = forwardRef<TerminalPanelHandle, TerminalDockProps>(
             key={`${repoKey}:${sessionId}`}
             ref={ref}
             ptyClient={ptyClient}
+            onReadyChange={onReadyChange}
           />
         </div>
       </section>

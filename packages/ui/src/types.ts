@@ -75,6 +75,12 @@ export interface VariantProps {
   onSetFocusMaxHistory?: (maxHistory: number) => void;
   /** Optional PTY client override (defaults to Tauri global IPC adapter). */
   terminalPtyClient?: TauriPtyClient;
+  /** Optional controlled open state for the bottom terminal dock. */
+  terminalOpen?: boolean;
+  /** Called when the bottom terminal dock is opened or closed. */
+  onTerminalOpenChange?: (open: boolean) => void;
+  /** Called when the embedded PTY becomes ready or stops. */
+  onTerminalReadyChange?: (ready: boolean) => void;
 }
 
 export type IssueItem =

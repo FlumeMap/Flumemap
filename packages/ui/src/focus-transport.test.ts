@@ -5,6 +5,7 @@ import {
   buildFocusEntry,
   createEmptyUiFocusStore,
   createFocusTransport,
+  createPtyFocusNotifier,
   focusItemsEqual,
   formatFocusPointer,
   mergeFocusItem,
@@ -214,6 +215,85 @@ describe("focus-transport", () => {
     await expect(transport.push(entry)).rejects.toThrow("Load failed");
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+  });
+});
+
+describe("createPtyFocusNotifier", () => {
+  it("opens the terminal and writes immediately without Enter when PTY is already ready", async () => {
+    const openTerminal = vi.fn();
+    const writePty = vi.fn<(data: string) => Promise<void>>(async () => {});
+    const notifier = createPtyFocusNotifier({ openTerminal, writePty });
+    notifier.setReady(true);
+
+    const entry = buildFocusEntry({ items: [{ id: "file:src/a.ts" }] });
+    const pointer = formatFocusPointer(entry);
+    await notifier.notify(pointer, entry);
+
+    expect(openTerminal).toHaveBeenCalledTimes(1);
+    expect(writePty).toHaveBeenCalledTimes(1);
+    expect(writePty).toHaveBeenCalledWith(pointer);
+    expect(writePty.mock.calls[0]?.[0]).not.toMatch(/[\r\n]/);
+  });
+
+  it("opens the terminal and waits to paste until the PTY finishes spawning", async () => {
+    const openTerminal = vi.fn();
+    const writePty = vi.fn(async () => {});
+    const notifier = createPtyFocusNotifier({ openTerminal, writePty });
+
+    const entry = buildFocusEntry({ items: [{ id: "file:src/auth.ts" }] });
+    const pointer = formatFocusPointer(entry);
+    await notifier.notify(pointer, entry);
+
+    expect(openTerminal).toHaveBeenCalledTimes(1);
+    expect(writePty).not.toHaveBeenCalled();
+
+    notifier.setReady(true);
+    await Promise.resolve();
+
+    expect(writePty).toHaveBeenCalledTimes(1);
+    expect(writePty).toHaveBeenCalledWith(pointer);
+  });
+
+  it("keeps only the latest queued pointer before spawn finishes and pauses writes after exit", async () => {
+    const openTerminal = vi.fn();
+    const writePty = vi.fn(async () => {});
+    const notifier = createPtyFocusNotifier({ openTerminal, writePty });
+
+    const first = buildFocusEntry({ items: [{ id: "file:src/first.ts" }] });
+    const second = buildFocusEntry({ items: [{ id: "file:src/second.ts" }] });
+    await notifier.notify(formatFocusPointer(first), first);
+    await notifier.notify(formatFocusPointer(second), second);
+
+    notifier.setReady(true);
+    await Promise.resolve();
+    expect(writePty).toHaveBeenCalledTimes(1);
+    expect(writePty).toHaveBeenCalledWith(formatFocusPointer(second));
+
+    // After shell exits or restarts, new Focus clicks queue again until ready.
+    notifier.setReady(false);
+    const third = buildFocusEntry({ items: [{ id: "file:src/third.ts" }] });
+    await notifier.notify(formatFocusPointer(third), third);
+    expect(writePty).toHaveBeenCalledTimes(1);
+
+    notifier.setReady(true);
+    await Promise.resolve();
+    expect(writePty).toHaveBeenCalledTimes(2);
+    expect(writePty).toHaveBeenLastCalledWith(formatFocusPointer(third));
+  });
+
+  it("logs and swallows PTY write errors so focus persistence does not fail", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const openTerminal = vi.fn();
+    const writePty = vi.fn<(data: string) => Promise<void>>(async () => {
+      throw new Error("PTY closed");
+    });
+    const notifier = createPtyFocusNotifier({ openTerminal, writePty });
+    notifier.setReady(true);
+
+    const entry = buildFocusEntry({ items: [{ id: "file:src/a.ts" }] });
+    await expect(notifier.notify(formatFocusPointer(entry), entry)).resolves.toBeUndefined();
     expect(errorSpy).toHaveBeenCalledTimes(1);
     errorSpy.mockRestore();
   });
