@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy, PanelLeft, Search, X } from "lucide-react";
+import { clampDescendantScrolls } from "./clamp-scroll.js";
 import { FocusCanvasOverlay, FocusHistoryControl } from "./FocusBar.js";
 import {
   buildActiveFocusToneMap,
@@ -62,9 +63,22 @@ export function WorkspaceShell(props: VariantProps) {
     [focusStore?.active],
   );
 
+  const workspaceRowRef = useRef<HTMLDivElement | null>(null);
   // TODO(settings): allow user to pick sidebar vs. floating navigator mode inside Settings
   const [navigatorOpen, setNavigatorOpen] = useState(true);
   const [terminalOpen, setTerminalOpen] = useState(false);
+
+  // Re-clamp sidebar scroll containers when the workspace row resizes (e.g., terminal drag),
+  // preventing WebKitGTK from leaving stale scrollTop and blank space below panel lists.
+  useEffect(() => {
+    const row = workspaceRowRef.current;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      clampDescendantScrolls(row);
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
   const terminalClient = useMemo(
     () => props.terminalPtyClient ?? createTauriPtyClient(),
     [props.terminalPtyClient],
@@ -305,7 +319,7 @@ export function WorkspaceShell(props: VariantProps) {
         }
       />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div ref={workspaceRowRef} className="flex min-h-0 flex-1 overflow-hidden">
         <NavigatorSidebar {...navigatorProps} />
 
         {/* Center Column: Map / Flow Canvas */}
