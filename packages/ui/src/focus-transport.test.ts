@@ -5,7 +5,9 @@ import {
   buildFocusEntry,
   createEmptyUiFocusStore,
   createFocusTransport,
+  focusItemsEqual,
   formatFocusPointer,
+  mergeFocusItem,
 } from "./focus-transport.js";
 
 function makeStore(overrides: Partial<FocusStore> = {}): FocusStore {
@@ -48,10 +50,71 @@ describe("focus-transport", () => {
       createdAt: "2026-12-28T10:00:00.000Z",
     };
     const pointer = formatFocusPointer(entry);
-    expect(pointer).toContain("Read .flumemap/focus.json");
+    expect(pointer).toContain("Read active in .flumemap/focus.json");
     expect(pointer).toContain("Login regression");
     expect(pointer).toContain("2 targets");
     expect(pointer).not.toContain("\n");
+  });
+
+  it("uses short summary in pointer pointing to active in .flumemap/focus.json", () => {
+    const single: FocusEntry = {
+      id: "focus-1",
+      items: [{ id: "module:src", tone: "info" }],
+      source: "ui",
+      createdAt: "2026-12-28T10:00:00.000Z",
+    };
+    expect(formatFocusPointer(single)).toBe(
+      "Read active in .flumemap/focus.json — src (1 target)",
+    );
+
+    const multi: FocusEntry = {
+      id: "focus-2",
+      items: [
+        { id: "module:src", tone: "info" },
+        { id: "module:src/app", tone: "warn" },
+        { id: "file:.storybook/main.ts", tone: "danger" },
+        { id: "module:.", tone: "success" },
+      ],
+      source: "ui",
+      createdAt: "2026-12-28T10:00:00.000Z",
+    };
+    expect(formatFocusPointer(multi)).toBe(
+      "Read active in .flumemap/focus.json — src +3 (4 targets)",
+    );
+  });
+
+  it("focusItemsEqual checks id and tone equality regardless of order", () => {
+    const a = [
+      { id: "module:src", tone: "info" as const },
+      { id: "file:a.ts", tone: "warn" as const },
+    ];
+    expect(
+      focusItemsEqual(a, [
+        { id: "file:a.ts", tone: "warn" },
+        { id: "module:src", tone: "info" },
+      ]),
+    ).toBe(true);
+    expect(
+      focusItemsEqual(a, [
+        { id: "module:src", tone: "danger" },
+        { id: "file:a.ts", tone: "warn" },
+      ]),
+    ).toBe(false);
+    expect(focusItemsEqual(a, [{ id: "module:src", tone: "info" }])).toBe(false);
+  });
+
+  it("mergeFocusItem appends new targets and updates tone for existing IDs", () => {
+    const initial = [{ id: "module:src", tone: "info" as const }];
+    const added = mergeFocusItem(initial, "file:.storybook/main.ts", "danger");
+    expect(added).toEqual([
+      { id: "module:src", tone: "info" },
+      { id: "file:.storybook/main.ts", tone: "danger" },
+    ]);
+    const updated = mergeFocusItem(added, "module:src", "warn");
+    expect(updated).toEqual([
+      { id: "module:src", tone: "warn" },
+      { id: "file:.storybook/main.ts", tone: "danger" },
+    ]);
   });
 
   it("always persists push via POST /api/focus and notifies browser clipboard hook", async () => {

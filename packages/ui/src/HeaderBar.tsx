@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowLeft, Search, Settings } from "lucide-react";
 import { formatFrameworkLabel } from "./detail-panel/helpers.js";
 import { MAX_ANIMATED_EDGES } from "./graph-highlight.js";
@@ -96,6 +96,7 @@ export interface HeaderBarProps {
   onDepthCapChange: (depth: number) => void;
   onOpenPalette: () => void;
   onCanvasSettingsChange: (patch: Partial<CanvasSettings>) => void;
+  focusHistoryControl?: ReactNode;
 }
 
 /**
@@ -111,6 +112,7 @@ export function HeaderBar({
   onDepthCapChange,
   onOpenPalette,
   onCanvasSettingsChange,
+  focusHistoryControl,
 }: HeaderBarProps) {
   const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, zoomLodEnabled, minimapEnabled } = canvasSettings;
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -334,6 +336,8 @@ export function HeaderBar({
             )}
           </div>
         )}
+
+        {focusHistoryControl}
 
         <div ref={settingsRef} className="relative">
           <button

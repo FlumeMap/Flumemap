@@ -65,12 +65,16 @@ export function createEmptyUiFocusStore(
   };
 }
 
+export function formatFocusItemShortLabel(id: string): string {
+  return id.includes("#")
+    ? id.split("#")[1]!
+    : id.replace(/^(module|file|entry):/, "");
+}
+
 export function formatFocusEntrySummary(entry: FocusEntry): string {
   if (entry.label?.trim()) return entry.label.trim();
   const first = entry.items[0]?.id ?? "";
-  const short = first.includes("#")
-    ? first.split("#")[1]!
-    : first.replace(/^(module|file|entry):/, "");
+  const short = formatFocusItemShortLabel(first);
   if (entry.items.length <= 1) return short || "Focus";
   return `${short} +${entry.items.length - 1}`;
 }
@@ -80,7 +84,34 @@ export function formatFocusPointer(entry: FocusEntry): string {
   const count = entry.items.length;
   const countLabel = `${count} ${count === 1 ? "target" : "targets"}`;
   const summary = formatFocusEntrySummary(entry);
-  return `Read .flumemap/focus.json — ${summary} (${countLabel})`;
+  return `Read active in .flumemap/focus.json — ${summary} (${countLabel})`;
+}
+
+/** Order-independent equality check for Focus items (matches both id and tone). */
+export function focusItemsEqual(
+  a: ReadonlyArray<FocusItem>,
+  b: ReadonlyArray<FocusItem>,
+): boolean {
+  if (a.length !== b.length) return false;
+  const byId = new Map<string, FocusTone>();
+  for (const item of a) {
+    byId.set(item.id, item.tone);
+  }
+  if (byId.size !== b.length) return false;
+  return b.every((item) => byId.get(item.id) === item.tone);
+}
+
+/** Appends a Focus item or updates its tone if the same node ID is already present. */
+export function mergeFocusItem(
+  items: ReadonlyArray<FocusItem>,
+  id: string,
+  tone: FocusTone = DEFAULT_UI_FOCUS_TONE,
+): FocusItem[] {
+  const index = items.findIndex((item) => item.id === id);
+  if (index === -1) {
+    return [...items, { id, tone }];
+  }
+  return items.map((item, i) => (i === index ? { id, tone } : item));
 }
 
 export function buildFocusEntry(params: {

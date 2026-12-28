@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Copy, PanelLeft, Search, X } from "lucide-react";
-import { FocusBar } from "./FocusBar.js";
+import { FocusCanvasOverlay, FocusHistoryControl } from "./FocusBar.js";
 import {
   buildActiveFocusToneMap,
   resolveFocusEscAction,
@@ -49,6 +49,7 @@ export function WorkspaceShell(props: VariantProps) {
     onCanvasSettingsChange,
     focusStore,
     onFocusNode,
+    onAddFocusNode,
     onClearFocus,
     onRestoreFocus,
     onSetFocusMaxHistory,
@@ -278,32 +279,42 @@ export function WorkspaceShell(props: VariantProps) {
         onDepthCapChange={onDepthCapChange}
         onOpenPalette={() => setPaletteOpen(true)}
         onCanvasSettingsChange={onCanvasSettingsChange}
+        focusHistoryControl={
+          focusStore && onRestoreFocus && onSetFocusMaxHistory ? (
+            <FocusHistoryControl
+              focusStore={focusStore}
+              onRestoreFocus={onRestoreFocus}
+              onSetMaxHistory={onSetFocusMaxHistory}
+            />
+          ) : null
+        }
       />
-
-      {focusStore && onClearFocus && onRestoreFocus && onSetFocusMaxHistory && (
-        <FocusBar
-          focusStore={focusStore}
-          onClearFocus={onClearFocus}
-          onRestoreFocus={onRestoreFocus}
-          onSetMaxHistory={onSetFocusMaxHistory}
-        />
-      )}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <NavigatorSidebar {...navigatorProps} />
 
         {/* Center Column: Map / Flow Canvas */}
         <div className="relative min-w-0 flex-1 bg-[#090B0F]">
-          {!navigatorOpen && (
-            <button
-              type="button"
-              onClick={() => setNavigatorOpen(true)}
-              aria-label="Expand navigator"
-              title="Expand navigator"
-              className="absolute left-3 top-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded border border-white/[0.08] bg-[#0b0d11]/90 text-zinc-400 transition-colors duration-150 hover:border-white/[0.16] hover:text-zinc-100 active:scale-[0.98]"
-            >
-              <PanelLeft className="h-3.5 w-3.5" />
-            </button>
+          {(!navigatorOpen || (focusStore?.active && onClearFocus)) && (
+            <div className="pointer-events-none absolute left-3 top-3 z-20 flex max-w-[calc(100%-5rem)] items-center gap-2">
+              {!navigatorOpen && (
+                <button
+                  type="button"
+                  onClick={() => setNavigatorOpen(true)}
+                  aria-label="Expand navigator"
+                  title="Expand navigator"
+                  className="pointer-events-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border border-white/[0.08] bg-[#0b0d11]/90 text-zinc-400 transition-colors duration-150 hover:border-white/[0.16] hover:text-zinc-100 active:scale-[0.98]"
+                >
+                  <PanelLeft className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {focusStore?.active && onClearFocus && (
+                <FocusCanvasOverlay
+                  active={focusStore.active}
+                  onClearFocus={onClearFocus}
+                />
+              )}
+            </div>
           )}
           <GraphCanvas
             dataset={dataset}
@@ -328,6 +339,7 @@ export function WorkspaceShell(props: VariantProps) {
             externalBlastPath={hoveredBlastPath}
             focusTones={focusTones}
             onFocusNode={onFocusNode}
+            onAddFocusNode={focusStore?.active ? onAddFocusNode : undefined}
             onHoverChange={handleCanvasHoverChange}
           />
         </div>

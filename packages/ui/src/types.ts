@@ -68,6 +68,7 @@ export interface VariantProps {
   onDatasetPresetChange: (preset: DatasetPreset) => void;
   focusStore?: FocusStore;
   onFocusNode?: (nodeId: string, tone?: FocusTone) => void;
+  onAddFocusNode?: (nodeId: string, tone?: FocusTone) => void;
   onClearFocus?: () => void;
   onRestoreFocus?: (entryId: string) => void;
   onSetFocusMaxHistory?: (maxHistory: number) => void;

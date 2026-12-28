@@ -96,6 +96,7 @@ export interface GraphCanvasProps {
   externalBlastPath?: BlastPathHover | null;
   focusTones?: ReadonlyMap<string, FocusTone>;
   onFocusNode?: (nodeId: string, tone?: FocusTone) => void;
+  onAddFocusNode?: (nodeId: string, tone?: FocusTone) => void;
   onHoverChange?: (nodeId: string | null, fileId: string | null) => void;
 }
 
@@ -105,7 +106,7 @@ function GraphCanvasInner({
   canvasSettings, ambientPreset = "signal-lattice", latticeConfig,
   onSelectModule, onSelectNode, onPaneClick,
   externalHoveredNodeId = null, externalHoveredFileId = null, externalBlastPath = null,
-  focusTones, onFocusNode, onHoverChange,
+  focusTones, onFocusNode, onAddFocusNode, onHoverChange,
 }: GraphCanvasProps) {
   const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges } = canvasSettings;
   const { fitView, getViewport, getNodesBounds } = useReactFlow();
@@ -517,7 +518,7 @@ function GraphCanvasInner({
         onCloseContextMenu={closeContextMenu}
       />
       {nodeMenu && onFocusNode && (
-        <NodeContextMenu menu={nodeMenu} onFocusNode={onFocusNode} onClose={() => setNodeMenu(null)} />
+        <NodeContextMenu menu={nodeMenu} onFocusNode={onFocusNode} onAddFocusNode={onAddFocusNode} onClose={() => setNodeMenu(null)} />
       )}
     </div>
   );

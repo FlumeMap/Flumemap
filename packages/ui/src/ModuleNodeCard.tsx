@@ -179,7 +179,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
     <div
       data-focus-tone={focusTone ?? undefined}
       className={`relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-md border bg-[#0b0d11] transition-[opacity,border-color,background-color] duration-150 ease-out ${
-        !hasMatchingRole || isDimmed ? "opacity-25" : ""
+        !hasMatchingRole || isDimmed ? "opacity-55 hover:opacity-100" : ""
       } ${
         moduleToneStyle
           ? moduleToneStyle.border
@@ -353,7 +353,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
               }}
               onMouseEnter={() => onHoverFile?.(file.id)}
               onMouseLeave={() => onHoverFile?.(null)}
-              className={`group relative flex w-full items-center justify-between gap-2 border-b border-white/[0.06] px-3 text-left font-mono text-xs transition-colors duration-150 last:border-b-0 ${
+              className={`group relative flex w-full items-center justify-between gap-2 border-b border-white/[0.06] px-3 text-left font-mono text-xs transition-[opacity,color,background-color] duration-150 last:border-b-0 ${
                 isExpanded ? "h-7 shrink-0" : "h-[1.625rem]"
               } ${
                 fileToneStyle
@@ -363,7 +363,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                     : fileHovered
                       ? "bg-emerald-500/10 text-emerald-200"
                       : "hover:bg-white/[0.04]"
-              } ${dimmed || dimmedByFocus ? "opacity-25" : ""}`}
+              } ${dimmed || dimmedByFocus ? "opacity-55 hover:opacity-100" : ""}`}
             >
               <HiddenHandle id={`${file.id}:target:left`} type="target" position={Position.Left} />
               <HiddenHandle id={`${file.id}:source:left`} type="source" position={Position.Left} />

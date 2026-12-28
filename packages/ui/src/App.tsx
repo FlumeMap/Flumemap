@@ -10,6 +10,8 @@ import {
   buildFocusEntry,
   createEmptyUiFocusStore,
   createFocusTransport,
+  focusItemsEqual,
+  mergeFocusItem,
 } from "./focus-transport.js";
 import { applyFolderFolding } from "./folder-folding.js";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
@@ -149,8 +151,12 @@ export function App() {
 
   const handleFocusNode = useCallback(
     (nodeId: string, tone: FocusTone = "info") => {
+      const items = [{ id: nodeId, tone }];
+      if (focusStore.active && focusItemsEqual(focusStore.active.items, items)) {
+        return;
+      }
       const entry = buildFocusEntry({
-        items: [{ id: nodeId, tone }],
+        items,
         ...(activeEntryPointId
           ? { entryPointId: activeEntryPointId, view: "flow" as const }
           : { view: "architecture" as const }),
@@ -162,7 +168,31 @@ export function App() {
         setLoadError(err instanceof Error ? err.message : String(err));
       });
     },
-    [activeEntryPointId, focusTransport],
+    [activeEntryPointId, focusStore.active, focusTransport],
+  );
+
+  const handleAddFocusNode = useCallback(
+    (nodeId: string, tone: FocusTone = "info") => {
+      const current = focusStore.active;
+      const items = current ? mergeFocusItem(current.items, nodeId, tone) : [{ id: nodeId, tone }];
+      if (current && focusItemsEqual(current.items, items)) {
+        return;
+      }
+      const entryPointId = current?.entryPointId ?? activeEntryPointId ?? undefined;
+      const view = current?.view ?? (activeEntryPointId ? "flow" : "architecture");
+      const entry = buildFocusEntry({
+        items,
+        ...(entryPointId ? { entryPointId } : {}),
+        view,
+      });
+      void focusTransport.push(entry).then((nextStore) => {
+        lastAppliedFocusIdRef.current = nextStore.active?.id ?? null;
+        setFocusStore(nextStore);
+      }).catch((err) => {
+        setLoadError(err instanceof Error ? err.message : String(err));
+      });
+    },
+    [activeEntryPointId, focusStore.active, focusTransport],
   );
 
   const handleClearFocus = useCallback(() => {
@@ -438,6 +468,7 @@ export function App() {
     onDatasetPresetChange: () => {},
     focusStore,
     onFocusNode: handleFocusNode,
+    onAddFocusNode: handleAddFocusNode,
     onClearFocus: handleClearFocus,
     onRestoreFocus: handleRestoreFocus,
     onSetFocusMaxHistory: handleSetFocusMaxHistory,

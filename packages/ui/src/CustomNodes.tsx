@@ -44,7 +44,7 @@ export const EntryPointNodeCard = memo(function EntryPointNodeCard({ data }: Nod
     <div
       data-focus-tone={focusTone ?? undefined}
       className={`flex h-full w-full flex-col justify-center rounded-md border bg-[#0b0d11] px-3.5 py-2.5 transition-[opacity,border-color,background-color] ${
-        isDimmed ? "opacity-25" : ""
+        isDimmed ? "opacity-55 hover:opacity-100" : ""
       } ${
         toneStyle
           ? toneStyle.border
@@ -129,7 +129,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     <div
       data-focus-tone={focusTone ?? undefined}
       className={`h-full w-full overflow-hidden rounded-md border bg-[#0b0d11] transition-opacity duration-150 ${
-        isDimmed && !isSelected ? "opacity-25" : ""
+        isDimmed && !isSelected ? "opacity-55 hover:opacity-100" : ""
       } ${
         fileToneStyle
           ? fileToneStyle.border
@@ -223,7 +223,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                   }
                 }}
                 className={`relative flex h-[3.75rem] cursor-pointer flex-col justify-between rounded border px-2.5 py-1.5 transition-[opacity,border-color,background-color] ${
-                  fnDimmed ? "opacity-25" : ""
+                  fnDimmed ? "opacity-55 hover:opacity-100" : ""
                 } ${
                   fnToneStyle
                     ? fnToneStyle.border
@@ -345,7 +345,7 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
     <div
       data-focus-tone={focusTone ?? undefined}
       className={`flex h-full w-full flex-col justify-between overflow-hidden rounded-md border bg-[#0b0d11] transition-[opacity,border-color,background-color] ${
-        isDimmed ? "opacity-25" : ""
+        isDimmed ? "opacity-55 hover:opacity-100" : ""
       } ${
         fnToneStyle
           ? fnToneStyle.border
