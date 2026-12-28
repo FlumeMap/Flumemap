@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { EntryPointNode, FileNode, FunctionNode } from "@flumemap/core/schema";
 import { FOCUS_TONE_STYLES } from "./focus-transport.js";
+import { isRowDimmedByFocus } from "./node-focus.js";
 import { roleBadgeClass } from "./rail-taxonomy.js";
 import { StaleSummaryBadge } from "./SummaryCoverageFilter.js";
 import { extractFirstSentence, type ResolvedSummary } from "./summary-resolution.js";
@@ -87,13 +88,16 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     isCollapsed,
     isSelected,
     isDimmed,
+    hasActiveFocus = false,
     focusTone = null,
     focusFunctionTones,
     selectedNodeId,
     highlightedNodeId,
+    hoveredFunctionId = null,
     onToggleCollapse,
     onSelectFunction,
     onHoverFunction,
+    onContextMenuFunction,
   } = data as {
     file: FileNode;
     functions?: FileFunctionItem[];
@@ -102,17 +106,24 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     isCollapsed: boolean;
     isSelected: boolean;
     isDimmed?: boolean;
+    hasActiveFocus?: boolean;
     focusTone?: FocusTone | null;
     focusFunctionTones?: Record<string, FocusTone>;
     selectedNodeId?: string | null;
     highlightedNodeId?: string | null;
+    hoveredFunctionId?: string | null;
     onToggleCollapse?: (fileId: string) => void;
     onSelectFunction?: (fnId: string) => void;
     onHoverFunction?: (fnId: string | null) => void;
+    onContextMenuFunction?: (fnId: string, clientX: number, clientY: number) => void;
   };
 
   const relPath = file.id.replace("file:", "");
   const fileToneStyle = focusTone ? FOCUS_TONE_STYLES[focusTone] : null;
+  const hasFocusFunctionTones =
+    focusFunctionTones !== undefined && Object.keys(focusFunctionTones).length > 0;
+  const hasHoveredFunctionInFile =
+    hoveredFunctionId !== null && functions.some((item) => item.fn.id === hoveredFunctionId);
 
   return (
     <div
@@ -176,6 +187,15 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
             const fnHighlighted = highlightedNodeId === fn.id;
             const fnFocusTone = focusFunctionTones?.[fn.id] ?? null;
             const fnToneStyle = fnFocusTone ? FOCUS_TONE_STYLES[fnFocusTone] : null;
+            const fnDimmed = isRowDimmedByFocus({
+              rowId: fn.id,
+              hasRowFocusTone: fnFocusTone !== null,
+              containerHasFocusTone: focusTone !== null,
+              hasContainerRowFocusTones: hasFocusFunctionTones,
+              hasActiveFocus,
+              hoveredRowId: hoveredFunctionId,
+              hasHoveredRowInContainer: hasHoveredFunctionInFile,
+            });
 
             return (
               <div
@@ -187,6 +207,12 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                   e.stopPropagation();
                   onSelectFunction?.(fn.id);
                 }}
+                onContextMenu={(e) => {
+                  if (!onContextMenuFunction) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onContextMenuFunction(fn.id, e.clientX, e.clientY);
+                }}
                 onMouseEnter={() => onHoverFunction?.(fn.id)}
                 onMouseLeave={() => onHoverFunction?.(null)}
                 onKeyDown={(e) => {
@@ -196,7 +222,9 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                     onSelectFunction?.(fn.id);
                   }
                 }}
-                className={`relative flex h-[3.75rem] cursor-pointer flex-col justify-between rounded border px-2.5 py-1.5 transition-colors ${
+                className={`relative flex h-[3.75rem] cursor-pointer flex-col justify-between rounded border px-2.5 py-1.5 transition-[opacity,border-color,background-color] ${
+                  fnDimmed ? "opacity-25" : ""
+                } ${
                   fnToneStyle
                     ? fnToneStyle.border
                     : fnHighlighted

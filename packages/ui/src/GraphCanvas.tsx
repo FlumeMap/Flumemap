@@ -128,12 +128,10 @@ function GraphCanvasInner({
     autoCollapsed: boolean;
   } | null>(null);
 
-  const onSelectNodeRef = useRef(onSelectNode);
-  onSelectNodeRef.current = onSelectNode;
-  const onPaneClickRef = useRef(onPaneClick);
-  onPaneClickRef.current = onPaneClick;
-  const onHoverChangeRef = useRef(onHoverChange);
-  onHoverChangeRef.current = onHoverChange;
+  const onSelectNodeRef = useRef(onSelectNode); onSelectNodeRef.current = onSelectNode;
+  const onPaneClickRef = useRef(onPaneClick); onPaneClickRef.current = onPaneClick;
+  const onHoverChangeRef = useRef(onHoverChange); onHoverChangeRef.current = onHoverChange;
+  const onFocusNodeRef = useRef(onFocusNode); onFocusNodeRef.current = onFocusNode;
 
   useEffect(() => { onHoverChangeRef.current?.(hoveredNodeId, hoveredFileId); }, [hoveredNodeId, hoveredFileId]);
 
@@ -195,6 +193,12 @@ function GraphCanvasInner({
 
   const handleSelectNodeStable = useCallback((id: string) => { onSelectNodeRef.current(id); }, []);
   const handleCollapseStable = useCallback(() => { onPaneClickRef.current?.(); }, []);
+  const closeContextMenuRef = useRef(closeContextMenu); closeContextMenuRef.current = closeContextMenu;
+  const handleContextMenuNodeStable = useCallback((nodeId: string, x: number, y: number) => {
+    if (!onFocusNodeRef.current) return;
+    closeContextMenuRef.current();
+    setNodeMenu({ position: { x, y }, nodeId, label: nodeId.replace(/^(module|file|entry|fn):/, "") });
+  }, []);
 
   const handleToggleCollapse = useCallback((fileId: string) => {
     setFileCollapseOverrides((prev) => {
@@ -235,6 +239,7 @@ function GraphCanvasInner({
                     ...n.data,
                     onSelectFile: handleSelectNodeStable,
                     onHoverFile: setHoveredFileId,
+                    onContextMenuFile: handleContextMenuNodeStable,
                     onCollapse: handleCollapseStable,
                     onScrollWindowChange: handleScrollWindowChange,
                   },
@@ -263,6 +268,7 @@ function GraphCanvasInner({
                     onToggleCollapse: handleToggleCollapse,
                     onSelectFunction: handleSelectNodeStable,
                     onHoverFunction: setHoveredFunctionId,
+                    onContextMenuFunction: handleContextMenuNodeStable,
                   },
                 }
               : n,
@@ -334,31 +340,16 @@ function GraphCanvasInner({
 
     const { edgeEndpoints, highlightFileIds: edgeHighlightFileIds, contextMenuEdgeIds } =
       resolveEdgeFocusContext(edgesRef.current, hoveredEdgeId, selectedEdgeId, contextMenu);
-
-    setNodes((prev) =>
-      updateNodesForFocus({
-        nodes: prev,
-        dataset,
-        activeModuleId,
-        expandedModuleId,
-        selectedNodeId,
-        highlightedNodeId,
-        hoveredNodeId: effectiveHoveredNodeId,
-        hoveredFileId: effectiveHoveredFileId,
-        activeRoleFilter,
-        archFocus,
-        edgeEndpoints,
-        edgeHighlightFileIds,
-        focusTones,
-        callbacks: {
-          onSelectFile: handleSelectNodeStable,
-          onHoverFile: setHoveredFileId,
-          onHoverFunction: setHoveredFunctionId,
-          onCollapse: handleCollapseStable,
-          onScrollWindowChange: handleScrollWindowChange,
-        },
-      }),
-    );
+    setNodes((prev) => updateNodesForFocus({
+      nodes: prev, dataset, activeModuleId, expandedModuleId, selectedNodeId, highlightedNodeId,
+      hoveredNodeId: effectiveHoveredNodeId, hoveredFileId: effectiveHoveredFileId, hoveredFunctionId,
+      activeRoleFilter, archFocus, edgeEndpoints, edgeHighlightFileIds, focusTones,
+      callbacks: {
+        onSelectFile: handleSelectNodeStable, onHoverFile: setHoveredFileId, onHoverFunction: setHoveredFunctionId,
+        onContextMenuFile: handleContextMenuNodeStable, onContextMenuFunction: handleContextMenuNodeStable,
+        onCollapse: handleCollapseStable, onScrollWindowChange: handleScrollWindowChange,
+      },
+    }));
 
     setEdges((prev) =>
       styleEdgesForFocus({
@@ -384,10 +375,9 @@ function GraphCanvasInner({
   }, [
     dataset, activeModuleId, activeEntryPointId, expandedModuleId, expandedScrollWindow,
     selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId, hoveredFunctionId, externalBlastPath,
-    hoveredEdgeId, selectedEdgeId, contextMenu,
-    highlightedNodeId, highlightedFileId, activeRoleFilter,
+    hoveredEdgeId, selectedEdgeId, contextMenu, highlightedNodeId, highlightedFileId, activeRoleFilter,
     edgeAnimationMode, bundleOverflowEdges, focusTones,
-    handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable,
+    handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable, handleContextMenuNodeStable,
   ]);
 
   const handleNodesChange: OnNodesChange<RFNode> = useCallback(
@@ -435,9 +425,9 @@ function GraphCanvasInner({
   );
   const handleNodeContextMenu = useCallback((event: React.MouseEvent, node: RFNode) => {
     if (!onFocusNode) return;
-    event.preventDefault(); event.stopPropagation(); closeContextMenu();
-    setNodeMenu({ position: { x: event.clientX, y: event.clientY }, nodeId: node.id, label: node.id.replace(/^(module|file|entry|fn):/, "") });
-  }, [onFocusNode, closeContextMenu]);
+    event.preventDefault(); event.stopPropagation();
+    handleContextMenuNodeStable(node.id, event.clientX, event.clientY);
+  }, [onFocusNode, handleContextMenuNodeStable]);
   const handlePaneClick = useCallback(() => {
     clearSelectedEdge(); setNodeMenu(null); onPaneClick?.();
   }, [onPaneClick, clearSelectedEdge]);

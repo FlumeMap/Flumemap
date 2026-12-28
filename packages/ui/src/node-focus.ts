@@ -12,11 +12,76 @@ export interface NodeFocusCallbacks {
   onSelectFile: (fileId: string) => void;
   onHoverFile: (fileId: string | null) => void;
   onHoverFunction?: (fnId: string | null) => void;
+  onContextMenuFile?: (fileId: string, clientX: number, clientY: number) => void;
+  onContextMenuFunction?: (fnId: string, clientX: number, clientY: number) => void;
   onCollapse: () => void;
   onScrollWindowChange: (window: ExpandedScrollWindow) => void;
 }
 
 const EMPTY_FOCUS_TONES: ReadonlyMap<string, FocusTone> = new Map();
+
+/**
+ * Returns whether a top-level node should dim under active Focus or a temporary
+ * hover/click lens. Temporary lenses dim everything else, including active Focus targets.
+ */
+export function isNodeDimmedByFocus(params: {
+  nodeId: string;
+  hasActiveFocus: boolean;
+  hasTemporaryLens: boolean;
+  hoveredNodeId: string | null;
+  hoveredFileId: string | null;
+  hoveredFunctionId: string | null;
+  selectedNodeId: string | null;
+  isUndimmedByFocus: boolean;
+  ownsLensChild?: boolean;
+}): boolean {
+  const {
+    nodeId,
+    hasActiveFocus,
+    hasTemporaryLens,
+    hoveredNodeId,
+    hoveredFileId,
+    hoveredFunctionId,
+    selectedNodeId,
+    isUndimmedByFocus,
+    ownsLensChild = false,
+  } = params;
+  if (!hasActiveFocus) return false;
+  if (!hasTemporaryLens) return !isUndimmedByFocus;
+  if (hoveredFunctionId !== null) return hoveredFunctionId !== nodeId && !ownsLensChild;
+  if (hoveredFileId !== null) return hoveredFileId !== nodeId && !ownsLensChild;
+  if (hoveredNodeId !== null) return hoveredNodeId !== nodeId;
+  return selectedNodeId !== nodeId && !ownsLensChild;
+}
+
+/**
+ * Returns whether a File row inside a Module or Function row inside a File should
+ * dim because Focus or a temporary row hover lens targets a sibling row.
+ */
+export function isRowDimmedByFocus(params: {
+  rowId: string;
+  hasRowFocusTone: boolean;
+  containerHasFocusTone: boolean;
+  hasContainerRowFocusTones: boolean;
+  hasActiveFocus: boolean;
+  hoveredRowId: string | null;
+  hasHoveredRowInContainer: boolean;
+}): boolean {
+  const {
+    rowId,
+    hasRowFocusTone,
+    containerHasFocusTone,
+    hasContainerRowFocusTones,
+    hasActiveFocus,
+    hoveredRowId,
+    hasHoveredRowInContainer,
+  } = params;
+  if (hasHoveredRowInContainer) return hoveredRowId !== rowId;
+  if (hasContainerRowFocusTones || (hasActiveFocus && !containerHasFocusTone)) {
+    return !hasRowFocusTone;
+  }
+  return false;
+}
 
 /** Updates node focus/hover/role fields in-place, returning `nodes` unchanged when nothing differs. */
 export function updateNodesForFocus(params: {
@@ -28,6 +93,7 @@ export function updateNodesForFocus(params: {
   highlightedNodeId: string | null;
   hoveredNodeId: string | null;
   hoveredFileId: string | null;
+  hoveredFunctionId?: string | null;
   activeRoleFilter: string | null;
   archFocus: ArchFocusContext;
   edgeEndpoints: Set<string> | null;
@@ -44,6 +110,7 @@ export function updateNodesForFocus(params: {
     highlightedNodeId,
     hoveredNodeId,
     hoveredFileId,
+    hoveredFunctionId = null,
     activeRoleFilter,
     archFocus,
     edgeEndpoints,
@@ -52,15 +119,21 @@ export function updateNodesForFocus(params: {
     callbacks,
   } = params;
 
+  const getParentId = (id: string | null): string | null =>
+    id !== null ? (dataset.allNodesById[id]?.parentId ?? null) : null;
+
   const focusTargets = computeFocusNodeTargets(focusTones, dataset);
-  const lensNodeId = hoveredNodeId ?? hoveredFileId ?? selectedNodeId;
+  const lensNodeId = hoveredFunctionId ?? hoveredFileId ?? hoveredNodeId ?? selectedNodeId;
   const hasTemporaryLens = focusTargets.hasActiveFocus && lensNodeId !== null;
   const hoveredFileParentModuleId =
-    hoveredFileId !== null
-      ? dataset.allNodesById[hoveredFileId]?.kind === "file"
-        ? dataset.allNodesById[hoveredFileId]?.parentId ?? null
-        : null
+    hoveredFileId !== null && dataset.allNodesById[hoveredFileId]?.kind === "file"
+      ? getParentId(hoveredFileId)
       : null;
+  const hoveredFunctionParentFileId =
+    hoveredFunctionId !== null && dataset.allNodesById[hoveredFunctionId]?.kind === "function"
+      ? getParentId(hoveredFunctionId)
+      : null;
+  const selectedParentId = getParentId(selectedNodeId);
 
   let changed = false;
   const next = nodes.map((n) => {
@@ -73,15 +146,26 @@ export function updateNodesForFocus(params: {
         ? (focusTones.get(n.id) ?? null)
         : null;
       const nextFocusFileTones = focusTargets.fileTonesByModule.get(n.id);
-      const dimmedByFocus =
-        focusTargets.hasActiveFocus &&
-        (hasTemporaryLens
-          ? hoveredFileId !== null
-            ? hoveredFileParentModuleId !== n.id
-            : hoveredNodeId !== null
-              ? hoveredNodeId !== n.id
-              : !archFocus.connectedModules.has(n.id) && selectedNodeId !== n.id
-          : !focusTargets.undimmedModuleIds.has(n.id));
+      const ownsLensChild =
+        hoveredFunctionId !== null
+          ? false
+          : hoveredFileId !== null
+            ? hoveredFileParentModuleId === n.id
+            : hoveredNodeId === null &&
+              (selectedParentId === n.id ||
+                (archFocus.selectedFileId !== null &&
+                  getParentId(archFocus.selectedFileId) === n.id));
+      const dimmedByFocus = isNodeDimmedByFocus({
+        nodeId: n.id,
+        hasActiveFocus: focusTargets.hasActiveFocus,
+        hasTemporaryLens,
+        hoveredNodeId,
+        hoveredFileId,
+        hoveredFunctionId,
+        selectedNodeId,
+        isUndimmedByFocus: focusTargets.undimmedModuleIds.has(n.id),
+        ownsLensChild,
+      });
       const nextIsDimmed =
         dimmedByEdge ||
         dimmedByFocus ||
@@ -106,12 +190,14 @@ export function updateNodesForFocus(params: {
         n.data.isDimmed === nextIsDimmed &&
         n.data.selectedNodeId === nextSelectedNodeId &&
         n.data.hoveredFileId === hoveredFileId &&
+        n.data.hasActiveFocus === focusTargets.hasActiveFocus &&
         n.data.focusTone === nextFocusTone &&
         focusFileTonesUnchanged &&
         edgeIdsUnchanged &&
         n.data.activeRoleFilter === activeRoleFilter &&
         n.data.onSelectFile === callbacks.onSelectFile &&
         n.data.onHoverFile === callbacks.onHoverFile &&
+        n.data.onContextMenuFile === callbacks.onContextMenuFile &&
         n.data.onCollapse === callbacks.onCollapse &&
         n.data.onScrollWindowChange === callbacks.onScrollWindowChange
       ) {
@@ -128,12 +214,14 @@ export function updateNodesForFocus(params: {
           isDimmed: nextIsDimmed,
           selectedNodeId: nextSelectedNodeId,
           hoveredFileId,
+          hasActiveFocus: focusTargets.hasActiveFocus,
           focusTone: nextFocusTone,
           focusFileTones: focusFileTonesUnchanged ? prevFocusFileTones : nextFocusFileTones,
           edgeHighlightFileIds: edgeIdsUnchanged ? prevEdgeIds : edgeHighlightFileIds,
           activeRoleFilter,
           onSelectFile: callbacks.onSelectFile,
           onHoverFile: callbacks.onHoverFile,
+          onContextMenuFile: callbacks.onContextMenuFile,
           onCollapse: callbacks.onCollapse,
           onScrollWindowChange: callbacks.onScrollWindowChange,
         },
@@ -142,13 +230,16 @@ export function updateNodesForFocus(params: {
     if (n.type === "entryPointNode") {
       const nextIsSelected = selectedNodeId === n.id;
       const nextFocusTone: FocusTone | null = focusTones.get(n.id) ?? null;
-      const nextIsDimmed =
-        focusTargets.hasActiveFocus &&
-        (hasTemporaryLens
-          ? hoveredNodeId !== null
-            ? hoveredNodeId !== n.id
-            : selectedNodeId !== n.id
-          : nextFocusTone === null);
+      const nextIsDimmed = isNodeDimmedByFocus({
+        nodeId: n.id,
+        hasActiveFocus: focusTargets.hasActiveFocus,
+        hasTemporaryLens,
+        hoveredNodeId,
+        hoveredFileId,
+        hoveredFunctionId,
+        selectedNodeId,
+        isUndimmedByFocus: nextFocusTone !== null,
+      });
       if (
         n.data.isSelected === nextIsSelected &&
         n.data.focusTone === nextFocusTone &&
@@ -183,13 +274,21 @@ export function updateNodesForFocus(params: {
         prevFocusFunctionTones,
         nextFocusFunctionTones,
       );
-      const dimmedByFocus =
-        focusTargets.hasActiveFocus &&
-        (hasTemporaryLens
-          ? hoveredNodeId !== null
-            ? hoveredNodeId !== n.id
-            : selectedNodeId !== n.id
-          : !focusTargets.undimmedFileIds.has(n.id));
+      const ownsLensChild =
+        hoveredFunctionId !== null
+          ? hoveredFunctionParentFileId === n.id
+          : hoveredFileId === null && hoveredNodeId === null && selectedParentId === n.id;
+      const dimmedByFocus = isNodeDimmedByFocus({
+        nodeId: n.id,
+        hasActiveFocus: focusTargets.hasActiveFocus,
+        hasTemporaryLens,
+        hoveredNodeId,
+        hoveredFileId,
+        hoveredFunctionId,
+        selectedNodeId,
+        isUndimmedByFocus: focusTargets.undimmedFileIds.has(n.id),
+        ownsLensChild,
+      });
       const nextIsDimmed =
         isRoleDimmed ||
         dimmedByFocus ||
@@ -198,10 +297,13 @@ export function updateNodesForFocus(params: {
         n.data.isSelected === nextIsSelected &&
         n.data.isDimmed === nextIsDimmed &&
         n.data.focusTone === nextFocusTone &&
+        n.data.hasActiveFocus === focusTargets.hasActiveFocus &&
+        n.data.hoveredFunctionId === hoveredFunctionId &&
         fnTonesUnchanged &&
         n.data.selectedNodeId === selectedNodeId &&
         n.data.highlightedNodeId === highlightedNodeId &&
-        n.data.onHoverFunction === callbacks.onHoverFunction
+        n.data.onHoverFunction === callbacks.onHoverFunction &&
+        n.data.onContextMenuFunction === callbacks.onContextMenuFunction
       ) {
         return n;
       }
@@ -213,12 +315,15 @@ export function updateNodesForFocus(params: {
           isSelected: nextIsSelected,
           isDimmed: nextIsDimmed,
           focusTone: nextFocusTone,
+          hasActiveFocus: focusTargets.hasActiveFocus,
+          hoveredFunctionId,
           focusFunctionTones: fnTonesUnchanged
             ? prevFocusFunctionTones
             : nextFocusFunctionTones,
           selectedNodeId,
           highlightedNodeId,
           onHoverFunction: callbacks.onHoverFunction,
+          onContextMenuFunction: callbacks.onContextMenuFunction,
         },
       };
     }
@@ -226,13 +331,16 @@ export function updateNodesForFocus(params: {
       const nextIsSelected = selectedNodeId === n.id;
       const nextIsHighlighted = highlightedNodeId === n.id;
       const nextFocusTone: FocusTone | null = focusTones.get(n.id) ?? null;
-      const nextIsDimmed =
-        focusTargets.hasActiveFocus &&
-        (hasTemporaryLens
-          ? hoveredNodeId !== null
-            ? hoveredNodeId !== n.id
-            : selectedNodeId !== n.id
-          : nextFocusTone === null);
+      const nextIsDimmed = isNodeDimmedByFocus({
+        nodeId: n.id,
+        hasActiveFocus: focusTargets.hasActiveFocus,
+        hasTemporaryLens,
+        hoveredNodeId,
+        hoveredFileId,
+        hoveredFunctionId,
+        selectedNodeId,
+        isUndimmedByFocus: nextFocusTone !== null,
+      });
       if (
         n.data.isSelected === nextIsSelected &&
         n.data.isHighlighted === nextIsHighlighted &&

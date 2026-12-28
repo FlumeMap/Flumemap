@@ -123,10 +123,7 @@ export function App() {
     (entry: FocusEntry | null) => {
       if (!entry || lastAppliedFocusIdRef.current === entry.id) return;
       lastAppliedFocusIdRef.current = entry.id;
-      if (entry.view === "flow" && entry.entryPointId) {
-        setActiveEntryPointId(entry.entryPointId);
-        writeUrlState({ moduleId: null, entryId: entry.entryPointId, depthCap });
-      } else if (entry.entryPointId) {
+      if (entry.entryPointId) {
         setActiveEntryPointId(entry.entryPointId);
         writeUrlState({ moduleId: null, entryId: entry.entryPointId, depthCap });
       } else if (entry.view === "architecture") {

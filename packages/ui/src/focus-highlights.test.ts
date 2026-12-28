@@ -7,7 +7,7 @@ import {
   resolveFocusEscAction,
 } from "./focus-highlights.js";
 import type { ArchFocusContext } from "./graph-highlight.js";
-import { updateNodesForFocus } from "./node-focus.js";
+import { isRowDimmedByFocus, updateNodesForFocus } from "./node-focus.js";
 import type { PrototypeDataset } from "./types.js";
 
 const emptyArchFocus: ArchFocusContext = {
@@ -256,5 +256,178 @@ describe("focus-highlights", () => {
     expect(restored.find((n) => n.id === "module:src/auth")!.data.isDimmed).toBe(false);
     expect(restored.find((n) => n.id === "module:src/auth")!.data.focusTone).toBe("info");
     expect(restored.find((n) => n.id === "module:src/billing")!.data.isDimmed).toBe(true);
+  });
+
+  it("clicking another Module dims active Focus Module even if connectedModules includes it", () => {
+    const dataset = makeDataset();
+    const nodes: RFNode[] = [
+      { id: "module:src/auth", type: "moduleNode", position: { x: 0, y: 0 }, data: {} },
+      { id: "module:src/billing", type: "moduleNode", position: { x: 100, y: 0 }, data: {} },
+    ];
+    const focusTones = new Map([["module:src/auth", "info" as const]]);
+    const archFocus: ArchFocusContext = {
+      connectedModules: new Set(["module:src/auth", "module:src/billing"]),
+      hasModuleDimming: true,
+      hasSelection: true,
+      archSelectId: "module:src/billing",
+      selectedFileId: null,
+    };
+
+    const next = updateNodesForFocus({
+      nodes,
+      dataset,
+      activeModuleId: "module:src/billing",
+      expandedModuleId: null,
+      selectedNodeId: "module:src/billing",
+      highlightedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+      archFocus,
+      edgeEndpoints: null,
+      edgeHighlightFileIds: [],
+      focusTones,
+      callbacks: noopCallbacks,
+    });
+
+    expect(next.find((n) => n.id === "module:src/billing")!.data.isDimmed).toBe(false);
+    expect(next.find((n) => n.id === "module:src/auth")!.data.isDimmed).toBe(true);
+  });
+
+  it("hoveredFunctionId lens keeps hovered function and parent file container lit while dimming others", () => {
+    const dataset = makeDataset();
+    const nodes: RFNode[] = [
+      { id: "entry:login", type: "entryPointNode", position: { x: 0, y: 0 }, data: {} },
+      { id: "file:src/auth/login.ts", type: "fileContainerNode", position: { x: 100, y: 0 }, data: {} },
+      { id: "file:src/billing/charge.ts", type: "fileContainerNode", position: { x: 200, y: 0 }, data: {} },
+      { id: "fn:src/auth/login.ts#verifyPassword", type: "functionNode", position: { x: 100, y: 100 }, data: {} },
+    ];
+    const focusTones = new Map([["file:src/billing/charge.ts", "warn" as const]]);
+
+    const next = updateNodesForFocus({
+      nodes,
+      dataset,
+      activeModuleId: null,
+      expandedModuleId: null,
+      selectedNodeId: null,
+      highlightedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      hoveredFunctionId: "fn:src/auth/login.ts#verifyPassword",
+      activeRoleFilter: null,
+      archFocus: emptyArchFocus,
+      edgeEndpoints: null,
+      edgeHighlightFileIds: [],
+      focusTones,
+      callbacks: noopCallbacks,
+    });
+
+    expect(next.find((n) => n.id === "fn:src/auth/login.ts#verifyPassword")!.data.isDimmed).toBe(false);
+    expect(next.find((n) => n.id === "file:src/auth/login.ts")!.data.isDimmed).toBe(false);
+    expect(next.find((n) => n.id === "file:src/auth/login.ts")!.data.hoveredFunctionId).toBe(
+      "fn:src/auth/login.ts#verifyPassword",
+    );
+    expect(next.find((n) => n.id === "file:src/billing/charge.ts")!.data.isDimmed).toBe(true);
+    expect(next.find((n) => n.id === "entry:login")!.data.isDimmed).toBe(true);
+  });
+
+  it("hoveredFileId lens dims non-matching flow nodes and keeps parent Module readable", () => {
+    const dataset = makeDataset();
+    const nodes: RFNode[] = [
+      { id: "module:src/auth", type: "moduleNode", position: { x: 0, y: 0 }, data: {} },
+      { id: "module:src/billing", type: "moduleNode", position: { x: 100, y: 0 }, data: {} },
+      { id: "entry:login", type: "entryPointNode", position: { x: 0, y: 100 }, data: {} },
+      { id: "file:src/auth/login.ts", type: "fileContainerNode", position: { x: 100, y: 100 }, data: {} },
+      { id: "fn:src/auth/login.ts#verifyPassword", type: "functionNode", position: { x: 200, y: 100 }, data: {} },
+    ];
+    const focusTones = new Map([["entry:login", "info" as const]]);
+
+    const next = updateNodesForFocus({
+      nodes,
+      dataset,
+      activeModuleId: null,
+      expandedModuleId: null,
+      selectedNodeId: null,
+      highlightedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: "file:src/auth/login.ts",
+      activeRoleFilter: null,
+      archFocus: emptyArchFocus,
+      edgeEndpoints: null,
+      edgeHighlightFileIds: [],
+      focusTones,
+      callbacks: noopCallbacks,
+    });
+
+    expect(next.find((n) => n.id === "module:src/auth")!.data.isDimmed).toBe(false);
+    expect(next.find((n) => n.id === "module:src/billing")!.data.isDimmed).toBe(true);
+    expect(next.find((n) => n.id === "file:src/auth/login.ts")!.data.isDimmed).toBe(false);
+    expect(next.find((n) => n.id === "entry:login")!.data.isDimmed).toBe(true);
+    expect(next.find((n) => n.id === "fn:src/auth/login.ts#verifyPassword")!.data.isDimmed).toBe(true);
+  });
+
+  it("isRowDimmedByFocus dims sibling rows under Focus and temporary hover lenses", () => {
+    expect(
+      isRowDimmedByFocus({
+        rowId: "file:src/auth/token.ts",
+        hasRowFocusTone: false,
+        containerHasFocusTone: false,
+        hasContainerRowFocusTones: true,
+        hasActiveFocus: true,
+        hoveredRowId: null,
+        hasHoveredRowInContainer: false,
+      }),
+    ).toBe(true);
+
+    expect(
+      isRowDimmedByFocus({
+        rowId: "file:src/auth/login.ts",
+        hasRowFocusTone: true,
+        containerHasFocusTone: false,
+        hasContainerRowFocusTones: true,
+        hasActiveFocus: true,
+        hoveredRowId: null,
+        hasHoveredRowInContainer: false,
+      }),
+    ).toBe(false);
+
+    // Temporary hover on a sibling dims even a row with an active Focus tone.
+    expect(
+      isRowDimmedByFocus({
+        rowId: "file:src/auth/login.ts",
+        hasRowFocusTone: true,
+        containerHasFocusTone: false,
+        hasContainerRowFocusTones: true,
+        hasActiveFocus: true,
+        hoveredRowId: "file:src/auth/token.ts",
+        hasHoveredRowInContainer: true,
+      }),
+    ).toBe(true);
+
+    // Directly focused container with no row focus tones keeps all rows readable.
+    expect(
+      isRowDimmedByFocus({
+        rowId: "file:src/auth/token.ts",
+        hasRowFocusTone: false,
+        containerHasFocusTone: true,
+        hasContainerRowFocusTones: false,
+        hasActiveFocus: true,
+        hoveredRowId: null,
+        hasHoveredRowInContainer: false,
+      }),
+    ).toBe(false);
+
+    // Unfocused container under active Focus dims its non-matching rows.
+    expect(
+      isRowDimmedByFocus({
+        rowId: "file:src/auth/token.ts",
+        hasRowFocusTone: false,
+        containerHasFocusTone: false,
+        hasContainerRowFocusTones: false,
+        hasActiveFocus: true,
+        hoveredRowId: null,
+        hasHoveredRowInContainer: false,
+      }),
+    ).toBe(true);
   });
 });

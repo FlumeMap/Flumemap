@@ -13,6 +13,7 @@ import {
 import { HiddenHandle } from "./CustomNodes.js";
 import { FOCUS_TONE_STYLES } from "./focus-transport.js";
 import type { ExpandedScrollWindow } from "./graph-highlight.js";
+import { isRowDimmedByFocus } from "./node-focus.js";
 import { matchesRailFilter, roleDotClass } from "./rail-taxonomy.js";
 import type { ModuleSummary } from "./types.js";
 
@@ -28,6 +29,7 @@ interface ModuleNodeData {
   isHovered?: boolean;
   isExpanded: boolean;
   isDimmed?: boolean;
+  hasActiveFocus?: boolean;
   focusTone?: FocusTone | null;
   focusFileTones?: Record<string, FocusTone>;
   selectedNodeId?: string | null;
@@ -36,6 +38,7 @@ interface ModuleNodeData {
   activeRoleFilter: string | null;
   onSelectFile?: (fileId: string) => void;
   onHoverFile?: (fileId: string | null) => void;
+  onContextMenuFile?: (fileId: string, clientX: number, clientY: number) => void;
   onCollapse?: () => void;
   onScrollWindowChange?: (window: ExpandedScrollWindow) => void;
 }
@@ -50,6 +53,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
     isHovered,
     isExpanded,
     isDimmed,
+    hasActiveFocus = false,
     focusTone = null,
     focusFileTones,
     selectedNodeId,
@@ -58,6 +62,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
     activeRoleFilter,
     onSelectFile,
     onHoverFile,
+    onContextMenuFile,
     onCollapse,
     onScrollWindowChange,
   } = data as unknown as ModuleNodeData;
@@ -166,6 +171,9 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
   const hasHiddenFiles = module.files.length > 6;
 
   const moduleToneStyle = focusTone ? FOCUS_TONE_STYLES[focusTone] : null;
+  const hasFocusFileTones = focusFileTones !== undefined && Object.keys(focusFileTones).length > 0;
+  const hasHoveredFileInModule =
+    hoveredFileId !== null && hoveredFileId !== undefined && module.files.some((f) => f.id === hoveredFileId);
 
   return (
     <div
@@ -315,6 +323,15 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           const fileSelected = selectedNodeId === file.id;
           const fileFocusTone = focusFileTones?.[file.id] ?? null;
           const fileToneStyle = fileFocusTone ? FOCUS_TONE_STYLES[fileFocusTone] : null;
+          const dimmedByFocus = isRowDimmedByFocus({
+            rowId: file.id,
+            hasRowFocusTone: fileFocusTone !== null,
+            containerHasFocusTone: focusTone !== null,
+            hasContainerRowFocusTones: hasFocusFileTones,
+            hasActiveFocus,
+            hoveredRowId: hoveredFileId ?? null,
+            hasHoveredRowInContainer: hasHoveredFileInModule,
+          });
           const edgeLit = edgeHighlightFileIds.includes(file.id);
           const fileHovered = hoveredFileId === file.id || edgeLit;
           const showIo = fileSelected || fileHovered || fileFocusTone !== null;
@@ -328,6 +345,12 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                 e.stopPropagation();
                 onSelectFile?.(file.id);
               }}
+              onContextMenu={(e) => {
+                if (!onContextMenuFile) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onContextMenuFile(file.id, e.clientX, e.clientY);
+              }}
               onMouseEnter={() => onHoverFile?.(file.id)}
               onMouseLeave={() => onHoverFile?.(null)}
               className={`group relative flex w-full items-center justify-between gap-2 border-b border-white/[0.06] px-3 text-left font-mono text-xs transition-colors duration-150 last:border-b-0 ${
@@ -340,7 +363,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                     : fileHovered
                       ? "bg-emerald-500/10 text-emerald-200"
                       : "hover:bg-white/[0.04]"
-              } ${dimmed ? "opacity-25" : ""}`}
+              } ${dimmed || dimmedByFocus ? "opacity-25" : ""}`}
             >
               <HiddenHandle id={`${file.id}:target:left`} type="target" position={Position.Left} />
               <HiddenHandle id={`${file.id}:source:left`} type="source" position={Position.Left} />
