@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Check, Copy, PanelLeft, Search, X } from "lucide-react";
+import { FocusBar } from "./FocusBar.js";
+import {
+  buildActiveFocusToneMap,
+  resolveFocusEscAction,
+} from "./focus-highlights.js";
 import { GraphCanvas } from "./GraphCanvas.js";
 import type { BlastPathHover } from "./graph-highlight.js";
 import { HeaderBar, extractInstallWarning } from "./HeaderBar.js";
@@ -42,7 +47,17 @@ export function WorkspaceShell(props: VariantProps) {
     onViewModeChange,
     onDepthCapChange,
     onCanvasSettingsChange,
+    focusStore,
+    onFocusNode,
+    onClearFocus,
+    onRestoreFocus,
+    onSetFocusMaxHistory,
   } = props;
+
+  const focusTones = useMemo(
+    () => buildActiveFocusToneMap(focusStore?.active),
+    [focusStore?.active],
+  );
 
   // TODO(settings): allow user to pick sidebar vs. floating navigator mode inside Settings
   const [navigatorOpen, setNavigatorOpen] = useState(true);
@@ -125,12 +140,48 @@ export function WorkspaceShell(props: VariantProps) {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
       } else if (e.key === "Escape") {
-        setPaletteOpen(false);
+        const hasContextMenu =
+          document.querySelector('[role="menu"][aria-label="Node actions"], [role="menu"][aria-label="Overlapping edges"], [role="dialog"][aria-label="Display settings"], [data-testid="focus-history-menu"]') !==
+          null;
+        const hasTemporaryLens =
+          selectedNodeId !== null ||
+          hoveredFromCanvas.nodeId !== null ||
+          hoveredFromCanvas.fileId !== null ||
+          hoveredFromPane.nodeId !== null ||
+          hoveredFromPane.fileId !== null ||
+          hoveredBlastPath !== null;
+        const action = resolveFocusEscAction({
+          paletteOpen,
+          hasContextMenu,
+          hasTemporaryLens,
+          hasActiveFocus: Boolean(focusStore?.active),
+        });
+        if (action === "palette") {
+          setPaletteOpen(false);
+        } else if (action === "temporaryLens") {
+          setHoveredBlastPath(null);
+          setHoveredFromPane({ nodeId: null, fileId: null });
+          setHoveredFromCanvas({ nodeId: null, fileId: null });
+          onSelectNode(null);
+          onClearModuleFilter();
+        } else if (action === "focus") {
+          onClearFocus?.();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [
+    paletteOpen,
+    selectedNodeId,
+    hoveredFromCanvas,
+    hoveredFromPane,
+    hoveredBlastPath,
+    focusStore?.active,
+    onSelectNode,
+    onClearModuleFilter,
+    onClearFocus,
+  ]);
 
   const handlePaneClick = () => {
     onSelectNode(null);
@@ -229,6 +280,15 @@ export function WorkspaceShell(props: VariantProps) {
         onCanvasSettingsChange={onCanvasSettingsChange}
       />
 
+      {focusStore && onClearFocus && onRestoreFocus && onSetFocusMaxHistory && (
+        <FocusBar
+          focusStore={focusStore}
+          onClearFocus={onClearFocus}
+          onRestoreFocus={onRestoreFocus}
+          onSetMaxHistory={onSetFocusMaxHistory}
+        />
+      )}
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <NavigatorSidebar {...navigatorProps} />
 
@@ -266,6 +326,8 @@ export function WorkspaceShell(props: VariantProps) {
             externalHoveredNodeId={hoveredFromPane.nodeId}
             externalHoveredFileId={hoveredFromPane.fileId}
             externalBlastPath={hoveredBlastPath}
+            focusTones={focusTones}
+            onFocusNode={onFocusNode}
             onHoverChange={handleCanvasHoverChange}
           />
         </div>
@@ -279,6 +341,7 @@ export function WorkspaceShell(props: VariantProps) {
           viewMode={viewMode}
           canGoBack={canGoBack}
           onBack={onInspectorBack}
+          onFocusNode={onFocusNode}
           onClose={() => onSelectNode(null)}
           onSelectNode={(id) => onSelectNode(id)}
           onSelectFile={handleNavigateToFile}

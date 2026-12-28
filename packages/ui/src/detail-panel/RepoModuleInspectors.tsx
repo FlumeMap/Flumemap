@@ -95,6 +95,7 @@ export function ModuleInspector({
   onShowMoreFiles,
   canGoBack,
   onBack,
+  onFocusNode,
   onClose,
   onChangeReviewStatus,
   onSelectEntryPoint,
@@ -113,6 +114,7 @@ export function ModuleInspector({
   onShowMoreFiles: () => void;
   canGoBack?: boolean;
   onBack?: () => void;
+  onFocusNode?: (nodeId: string) => void;
   onClose: () => void;
   onChangeReviewStatus: (nodeId: string, status: ReviewStatus) => void;
   onSelectEntryPoint: (entryPointId: string) => void;
@@ -139,7 +141,14 @@ export function ModuleInspector({
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
-      <StickyHeader title={folderPath} kindLabel="Module" canGoBack={canGoBack} onBack={onBack} onClose={onClose} />
+      <StickyHeader
+        title={folderPath}
+        kindLabel="Module"
+        canGoBack={canGoBack}
+        onBack={onBack}
+        onFocus={onFocusNode ? () => onFocusNode(moduleSummary.node.id) : undefined}
+        onClose={onClose}
+      />
       <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2">
         <span className="flex items-center gap-1.5 text-xs text-zinc-400">
           <FolderGit2 className="h-3.5 w-3.5 text-emerald-400" /> Review

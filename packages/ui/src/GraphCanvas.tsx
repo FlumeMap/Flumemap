@@ -1,3 +1,4 @@
+import type { FocusTone } from "@flumemap/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Background,
@@ -49,6 +50,7 @@ import {
   type ExpandedScrollWindow,
 } from "./graph-highlight.js";
 import { updateNodesForFocus } from "./node-focus.js";
+import { NodeContextMenu, type NodeContextMenuState } from "./NodeContextMenu.js";
 import { ZoomLodController } from "./ZoomLodController.js";
 import type { CanvasSettings, IssueItem, PrototypeDataset, ViewMode } from "./types.js";
 
@@ -92,30 +94,18 @@ export interface GraphCanvasProps {
   externalHoveredNodeId?: string | null;
   externalHoveredFileId?: string | null;
   externalBlastPath?: BlastPathHover | null;
+  focusTones?: ReadonlyMap<string, FocusTone>;
+  onFocusNode?: (nodeId: string, tone?: FocusTone) => void;
   onHoverChange?: (nodeId: string | null, fileId: string | null) => void;
 }
 
 function GraphCanvasInner({
-  dataset,
-  activeModuleId,
-  activeEntryPointId,
-  expandedModuleId,
-  selectedNodeId,
-  highlightedNodeId,
-  highlightedFileId,
-  activeRoleFilter,
-  viewMode,
-  depthCap,
-  canvasSettings,
-  ambientPreset = "signal-lattice",
-  latticeConfig,
-  onSelectModule,
-  onSelectNode,
-  onPaneClick,
-  externalHoveredNodeId = null,
-  externalHoveredFileId = null,
-  externalBlastPath = null,
-  onHoverChange,
+  dataset, activeModuleId, activeEntryPointId, expandedModuleId, selectedNodeId,
+  highlightedNodeId, highlightedFileId, activeRoleFilter, viewMode, depthCap,
+  canvasSettings, ambientPreset = "signal-lattice", latticeConfig,
+  onSelectModule, onSelectNode, onPaneClick,
+  externalHoveredNodeId = null, externalHoveredFileId = null, externalBlastPath = null,
+  focusTones, onFocusNode, onHoverChange,
 }: GraphCanvasProps) {
   const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges } = canvasSettings;
   const { fitView, getViewport, getNodesBounds } = useReactFlow();
@@ -129,6 +119,7 @@ function GraphCanvasInner({
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredFileId, setHoveredFileId] = useState<string | null>(null);
   const [hoveredFunctionId, setHoveredFunctionId] = useState<string | null>(null);
+  const [nodeMenu, setNodeMenu] = useState<NodeContextMenuState | null>(null);
   const [expandedScrollWindow, setExpandedScrollWindow] =
     useState<ExpandedScrollWindow | null>(null);
   const [flowMeta, setFlowMeta] = useState<{
@@ -358,6 +349,7 @@ function GraphCanvasInner({
         archFocus,
         edgeEndpoints,
         edgeHighlightFileIds,
+        focusTones,
         callbacks: {
           onSelectFile: handleSelectNodeStable,
           onHoverFile: setHoveredFileId,
@@ -394,7 +386,7 @@ function GraphCanvasInner({
     selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId, hoveredFunctionId, externalBlastPath,
     hoveredEdgeId, selectedEdgeId, contextMenu,
     highlightedNodeId, highlightedFileId, activeRoleFilter,
-    edgeAnimationMode, bundleOverflowEdges,
+    edgeAnimationMode, bundleOverflowEdges, focusTones,
     handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable,
   ]);
 
@@ -435,19 +427,19 @@ function GraphCanvasInner({
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: RFNode) => {
-      clearSelectedEdge();
-      if (node.type === "moduleNode") {
-        onSelectModule(node.id);
-      } else {
-        onSelectNodeRef.current(node.id);
-      }
+      clearSelectedEdge(); setNodeMenu(null);
+      if (node.type === "moduleNode") onSelectModule(node.id);
+      else onSelectNodeRef.current(node.id);
     },
     [onSelectModule, clearSelectedEdge],
   );
-
+  const handleNodeContextMenu = useCallback((event: React.MouseEvent, node: RFNode) => {
+    if (!onFocusNode) return;
+    event.preventDefault(); event.stopPropagation(); closeContextMenu();
+    setNodeMenu({ position: { x: event.clientX, y: event.clientY }, nodeId: node.id, label: node.id.replace(/^(module|file|entry|fn):/, "") });
+  }, [onFocusNode, closeContextMenu]);
   const handlePaneClick = useCallback(() => {
-    clearSelectedEdge();
-    onPaneClick?.();
+    clearSelectedEdge(); setNodeMenu(null); onPaneClick?.();
   }, [onPaneClick, clearSelectedEdge]);
 
   useEffect(() => () => { if (moveEndTimerRef.current !== null) window.clearTimeout(moveEndTimerRef.current); }, []);
@@ -502,6 +494,7 @@ function GraphCanvasInner({
         onNodesChange={handleNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeClick={handleNodeClick}
+        onNodeContextMenu={handleNodeContextMenu}
         onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
         onNodeMouseLeave={() => setHoveredNodeId(null)}
         onPaneClick={handlePaneClick}
@@ -533,6 +526,9 @@ function GraphCanvasInner({
         onSelectContextEdge={(edgeId) => setSelectedEdgeId(edgeId)}
         onCloseContextMenu={closeContextMenu}
       />
+      {nodeMenu && onFocusNode && (
+        <NodeContextMenu menu={nodeMenu} onFocusNode={onFocusNode} onClose={() => setNodeMenu(null)} />
+      )}
     </div>
   );
 }

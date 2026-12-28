@@ -43,6 +43,7 @@ export function FileInspector({
   onWalkDirectionChange,
   canGoBack,
   onBack,
+  onFocusNode,
   onClose,
   onChangeFileRole,
   onChangeReviewStatus,
@@ -62,6 +63,7 @@ export function FileInspector({
   onWalkDirectionChange: (direction: WalkDirection) => void;
   canGoBack?: boolean;
   onBack?: () => void;
+  onFocusNode?: (nodeId: string) => void;
   onClose: () => void;
   onChangeFileRole: (fileId: string, role: string) => void;
   onChangeReviewStatus: (nodeId: string, status: ReviewStatus) => void;
@@ -125,7 +127,14 @@ export function FileInspector({
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
-      <StickyHeader title={relPath} kindLabel="File" canGoBack={canGoBack} onBack={onBack} onClose={onClose} />
+      <StickyHeader
+        title={relPath}
+        kindLabel="File"
+        canGoBack={canGoBack}
+        onBack={onBack}
+        onFocus={onFocusNode ? () => onFocusNode(fileNode.id) : undefined}
+        onClose={onClose}
+      />
       {viewMode === "plain" && (
         <div className="border-b border-white/[0.08] px-4 py-2.5">
           <div className="flex items-start justify-between gap-2">
@@ -285,6 +294,7 @@ export function NodeInspector({
   onCopyFocus,
   canGoBack,
   onBack,
+  onFocusNode,
   onClose,
   onViewModeChange,
   onChangeReviewStatus,
@@ -300,6 +310,7 @@ export function NodeInspector({
   onCopyFocus: () => void;
   canGoBack?: boolean;
   onBack?: () => void;
+  onFocusNode?: (nodeId: string) => void;
   onClose: () => void;
   onViewModeChange: (mode: ViewMode) => void;
   onChangeReviewStatus: (nodeId: string, status: ReviewStatus) => void;
@@ -332,6 +343,7 @@ export function NodeInspector({
         kindLabel={selectedNode.kind === "entry_point" ? "Entry" : "Function"}
         canGoBack={canGoBack}
         onBack={onBack}
+        onFocus={onFocusNode ? () => onFocusNode(selectedNode.id) : undefined}
         onClose={onClose}
       />
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-2">

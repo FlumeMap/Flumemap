@@ -1,3 +1,4 @@
+import type { FocusEntry, FocusStore, FocusTone } from "@flumemap/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   buildDatasetFromApi,
@@ -5,6 +6,11 @@ import {
   type FlowResponse,
   type OverviewResponse,
 } from "./api-dataset.js";
+import {
+  buildFocusEntry,
+  createEmptyUiFocusStore,
+  createFocusTransport,
+} from "./focus-transport.js";
 import { applyFolderFolding } from "./folder-folding.js";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import {
@@ -101,6 +107,8 @@ export function App() {
     useState<SummaryCoverageFilter>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("plain");
   const [depthCap, setDepthCap] = useState<number>(initial.depthCap);
+  const [focusStore, setFocusStore] = useState<FocusStore>(() => createEmptyUiFocusStore());
+  const focusTransport = useMemo(() => createFocusTransport(), []);
   const [canvasSettings, setCanvasSettings] = useState<CanvasSettings>(
     DEFAULT_CANVAS_SETTINGS,
   );
@@ -109,6 +117,84 @@ export function App() {
   }, []);
 
   const inFlightFlowsRef = useRef<Set<string>>(new Set());
+  const lastAppliedFocusIdRef = useRef<string | null>(null);
+
+  const applyFocusViewSwitch = useCallback(
+    (entry: FocusEntry | null) => {
+      if (!entry || lastAppliedFocusIdRef.current === entry.id) return;
+      lastAppliedFocusIdRef.current = entry.id;
+      if (entry.view === "flow" && entry.entryPointId) {
+        setActiveEntryPointId(entry.entryPointId);
+        writeUrlState({ moduleId: null, entryId: entry.entryPointId, depthCap });
+      } else if (entry.entryPointId) {
+        setActiveEntryPointId(entry.entryPointId);
+        writeUrlState({ moduleId: null, entryId: entry.entryPointId, depthCap });
+      } else if (entry.view === "architecture") {
+        setActiveEntryPointId(null);
+        writeUrlState({ moduleId: null, entryId: null, depthCap });
+      }
+    },
+    [depthCap],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void focusTransport.fetchFocus().then((store) => {
+      if (!cancelled) {
+        setFocusStore(store);
+        applyFocusViewSwitch(store.active);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [focusTransport, applyFocusViewSwitch]);
+
+  const handleFocusNode = useCallback(
+    (nodeId: string, tone: FocusTone = "info") => {
+      const entry = buildFocusEntry({
+        items: [{ id: nodeId, tone }],
+        ...(activeEntryPointId
+          ? { entryPointId: activeEntryPointId, view: "flow" as const }
+          : { view: "architecture" as const }),
+      });
+      void focusTransport.push(entry).then((nextStore) => {
+        lastAppliedFocusIdRef.current = nextStore.active?.id ?? null;
+        setFocusStore(nextStore);
+      }).catch((err) => {
+        setLoadError(err instanceof Error ? err.message : String(err));
+      });
+    },
+    [activeEntryPointId, focusTransport],
+  );
+
+  const handleClearFocus = useCallback(() => {
+    lastAppliedFocusIdRef.current = null;
+    void focusTransport.clear().then(setFocusStore).catch((err) => {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    });
+  }, [focusTransport]);
+
+  const handleRestoreFocus = useCallback(
+    (entryId: string) => {
+      void focusTransport.restore(entryId).then((nextStore) => {
+        setFocusStore(nextStore);
+        applyFocusViewSwitch(nextStore.active);
+      }).catch((err) => {
+        setLoadError(err instanceof Error ? err.message : String(err));
+      });
+    },
+    [focusTransport, applyFocusViewSwitch],
+  );
+
+  const handleSetFocusMaxHistory = useCallback(
+    (maxHistory: number) => {
+      void focusTransport.setMaxHistory(maxHistory).then(setFocusStore).catch((err) => {
+        setLoadError(err instanceof Error ? err.message : String(err));
+      });
+    },
+    [focusTransport],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -353,6 +439,11 @@ export function App() {
     onDepthCapChange: handleDepthCapChange,
     onCanvasSettingsChange: handleCanvasSettingsChange,
     onDatasetPresetChange: () => {},
+    focusStore,
+    onFocusNode: handleFocusNode,
+    onClearFocus: handleClearFocus,
+    onRestoreFocus: handleRestoreFocus,
+    onSetFocusMaxHistory: handleSetFocusMaxHistory,
   };
 
   return (

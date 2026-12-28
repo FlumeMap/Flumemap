@@ -1,4 +1,4 @@
-import { ArrowLeft, Loader2, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Crosshair, Loader2, Sparkles, X } from "lucide-react";
 import { roleDotClass } from "../rail-taxonomy.js";
 import { RichProse } from "../RichProse.js";
 import type { PrototypeDataset } from "../types.js";
@@ -179,12 +179,14 @@ export function StickyHeader({
   kindLabel,
   canGoBack,
   onBack,
+  onFocus,
   onClose,
 }: {
   title: string;
   kindLabel: string;
   canGoBack?: boolean;
   onBack?: () => void;
+  onFocus?: () => void;
   onClose: () => void;
 }) {
   return (
@@ -207,14 +209,29 @@ export function StickyHeader({
           {title}
         </span>
       </div>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close inspector"
-        className="rounded p-1 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 active:scale-[0.98]"
-      >
-        <X className="h-3.5 w-3.5" />
-      </button>
+      <div className="flex shrink-0 items-center gap-1">
+        {onFocus && (
+          <button
+            type="button"
+            onClick={onFocus}
+            data-testid="inspector-focus-button"
+            aria-label="Focus node"
+            title="Focus node"
+            className="inline-flex h-6 items-center gap-1 rounded border border-white/[0.08] bg-white/[0.02] px-1.5 font-mono text-[0.6875rem] text-zinc-300 transition-colors hover:border-sky-400/50 hover:bg-sky-500/10 hover:text-sky-200 active:scale-[0.98]"
+          >
+            <Crosshair className="h-3 w-3" />
+            <span>Focus</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close inspector"
+          className="rounded p-1 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 active:scale-[0.98]"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
     </div>
   );
 }

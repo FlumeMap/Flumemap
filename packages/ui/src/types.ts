@@ -1,3 +1,4 @@
+import type { FocusStore, FocusTone } from "@flumemap/core";
 import type {
   Edge,
   EntryPointNode,
@@ -65,6 +66,11 @@ export interface VariantProps {
   onDepthCapChange: (depth: number) => void;
   onCanvasSettingsChange: (patch: Partial<CanvasSettings>) => void;
   onDatasetPresetChange: (preset: DatasetPreset) => void;
+  focusStore?: FocusStore;
+  onFocusNode?: (nodeId: string, tone?: FocusTone) => void;
+  onClearFocus?: () => void;
+  onRestoreFocus?: (entryId: string) => void;
+  onSetFocusMaxHistory?: (maxHistory: number) => void;
 }
 
 export type IssueItem =

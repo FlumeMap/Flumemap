@@ -1,3 +1,4 @@
+import type { FocusTone } from "@flumemap/core";
 import { memo, type ComponentProps } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
@@ -9,6 +10,7 @@ import {
   GitFork,
 } from "lucide-react";
 import type { EntryPointNode, FileNode, FunctionNode } from "@flumemap/core/schema";
+import { FOCUS_TONE_STYLES } from "./focus-transport.js";
 import { roleBadgeClass } from "./rail-taxonomy.js";
 import { StaleSummaryBadge } from "./SummaryCoverageFilter.js";
 import { extractFirstSentence, type ResolvedSummary } from "./summary-resolution.js";
@@ -27,19 +29,27 @@ export function HiddenHandle({ className = "", ...props }: ComponentProps<typeof
 }
 
 export const EntryPointNodeCard = memo(function EntryPointNodeCard({ data }: NodeProps) {
-  const { entryPoint, isSelected } = data as {
+  const { entryPoint, isSelected, isDimmed, focusTone = null } = data as {
     entryPoint: EntryPointNode;
     isSelected: boolean;
+    isDimmed?: boolean;
+    focusTone?: FocusTone | null;
   };
   const label = entryPoint.label ?? entryPoint.id;
   const [method, ...rest] = label.split(" ");
+  const toneStyle = focusTone ? FOCUS_TONE_STYLES[focusTone] : null;
 
   return (
     <div
-      className={`flex h-full w-full flex-col justify-center rounded-md border bg-[#0b0d11] px-3.5 py-2.5 transition-colors ${
-        isSelected
-          ? "border-emerald-400/50 bg-[#0d1213]"
-          : "border-white/[0.08] hover:border-white/[0.16]"
+      data-focus-tone={focusTone ?? undefined}
+      className={`flex h-full w-full flex-col justify-center rounded-md border bg-[#0b0d11] px-3.5 py-2.5 transition-[opacity,border-color,background-color] ${
+        isDimmed ? "opacity-25" : ""
+      } ${
+        toneStyle
+          ? toneStyle.border
+          : isSelected
+            ? "border-emerald-400/50 bg-[#0d1213]"
+            : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
       <div className="flex items-center gap-2">
@@ -77,6 +87,8 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     isCollapsed,
     isSelected,
     isDimmed,
+    focusTone = null,
+    focusFunctionTones,
     selectedNodeId,
     highlightedNodeId,
     onToggleCollapse,
@@ -90,6 +102,8 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     isCollapsed: boolean;
     isSelected: boolean;
     isDimmed?: boolean;
+    focusTone?: FocusTone | null;
+    focusFunctionTones?: Record<string, FocusTone>;
     selectedNodeId?: string | null;
     highlightedNodeId?: string | null;
     onToggleCollapse?: (fileId: string) => void;
@@ -98,15 +112,19 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
   };
 
   const relPath = file.id.replace("file:", "");
+  const fileToneStyle = focusTone ? FOCUS_TONE_STYLES[focusTone] : null;
 
   return (
     <div
+      data-focus-tone={focusTone ?? undefined}
       className={`h-full w-full overflow-hidden rounded-md border bg-[#0b0d11] transition-opacity duration-150 ${
         isDimmed && !isSelected ? "opacity-25" : ""
       } ${
-        isSelected
-          ? "border-emerald-400/50 bg-[#0d1213]"
-          : "border-white/[0.08] hover:border-white/[0.16]"
+        fileToneStyle
+          ? fileToneStyle.border
+          : isSelected
+            ? "border-emerald-400/50 bg-[#0d1213]"
+            : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
       {isCollapsed && (
@@ -156,12 +174,15 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
               fn.startLine && fn.endLine ? fn.endLine - fn.startLine + 1 : 12;
             const fnSelected = selectedNodeId === fn.id;
             const fnHighlighted = highlightedNodeId === fn.id;
+            const fnFocusTone = focusFunctionTones?.[fn.id] ?? null;
+            const fnToneStyle = fnFocusTone ? FOCUS_TONE_STYLES[fnFocusTone] : null;
 
             return (
               <div
                 key={fn.id}
                 role="button"
                 tabIndex={0}
+                data-focus-tone={fnFocusTone ?? undefined}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectFunction?.(fn.id);
@@ -176,13 +197,15 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                   }
                 }}
                 className={`relative flex h-[3.75rem] cursor-pointer flex-col justify-between rounded border px-2.5 py-1.5 transition-colors ${
-                  fnHighlighted
-                    ? "border-rose-400/70 bg-[#1c1116]"
-                    : fnSelected
-                      ? "border-emerald-400/60 bg-emerald-500/10"
-                      : inCycle
-                        ? "border-amber-500/35 bg-amber-500/5 hover:border-amber-400/60"
-                        : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]"
+                  fnToneStyle
+                    ? fnToneStyle.border
+                    : fnHighlighted
+                      ? "border-rose-400/70 bg-[#1c1116]"
+                      : fnSelected
+                        ? "border-emerald-400/60 bg-emerald-500/10"
+                        : inCycle
+                          ? "border-amber-500/35 bg-amber-500/5 hover:border-amber-400/60"
+                          : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]"
                 }`}
               >
                 <HiddenHandle
@@ -267,6 +290,8 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
     inCycle,
     isSelected,
     isHighlighted,
+    isDimmed,
+    focusTone = null,
   } = data as {
     fn: FunctionNode;
     file: FileNode;
@@ -279,22 +304,30 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
     inCycle: boolean;
     isSelected: boolean;
     isHighlighted: boolean;
+    isDimmed?: boolean;
+    focusTone?: FocusTone | null;
   };
 
   const fnName = meta?.name ?? fn.id.split("#")[1] ?? fn.id;
   const loc =
     fn.startLine && fn.endLine ? fn.endLine - fn.startLine + 1 : 12;
+  const fnToneStyle = focusTone ? FOCUS_TONE_STYLES[focusTone] : null;
 
   return (
     <div
-      className={`flex h-full w-full flex-col justify-between overflow-hidden rounded-md border bg-[#0b0d11] transition-colors ${
-        isHighlighted
-          ? "border-rose-400/70 bg-[#1c1116]"
-          : isSelected
-            ? "border-emerald-400/50 bg-[#0d1213]"
-            : inCycle
-              ? "border-amber-500/40 bg-amber-500/5 hover:border-amber-400/60"
-              : "border-white/[0.08] hover:border-white/[0.16]"
+      data-focus-tone={focusTone ?? undefined}
+      className={`flex h-full w-full flex-col justify-between overflow-hidden rounded-md border bg-[#0b0d11] transition-[opacity,border-color,background-color] ${
+        isDimmed ? "opacity-25" : ""
+      } ${
+        fnToneStyle
+          ? fnToneStyle.border
+          : isHighlighted
+            ? "border-rose-400/70 bg-[#1c1116]"
+            : isSelected
+              ? "border-emerald-400/50 bg-[#0d1213]"
+              : inCycle
+                ? "border-amber-500/40 bg-amber-500/5 hover:border-amber-400/60"
+                : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
       <HiddenHandle type="target" position={Position.Left} />

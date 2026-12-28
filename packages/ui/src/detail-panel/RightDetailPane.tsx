@@ -1,3 +1,4 @@
+import type { FocusTone } from "@flumemap/core";
 import {
   useCallback,
   useEffect,
@@ -23,6 +24,7 @@ export interface RightDetailPaneProps {
   viewMode: ViewMode;
   canGoBack?: boolean;
   onBack?: () => void;
+  onFocusNode?: (nodeId: string, tone?: FocusTone) => void;
   onClose: () => void;
   onSelectNode: (nodeId: string) => void;
   onSelectFile: (fileId: string) => void;
@@ -44,6 +46,7 @@ export function RightDetailPane({
   viewMode,
   canGoBack,
   onBack,
+  onFocusNode,
   onClose,
   onSelectNode,
   onSelectFile,
@@ -141,6 +144,7 @@ export function RightDetailPane({
         onChangeReviewStatus={handleChangeReviewStatus}
         onChangeFileRole={handleChangeFileRole}
         onBack={onBack}
+        onFocusNode={onFocusNode}
         onClose={onClose}
         onSelectNode={handleSelectNode}
         onSelectFile={onSelectFile}

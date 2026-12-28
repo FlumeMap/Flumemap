@@ -1,0 +1,203 @@
+import type { FocusEntry, FocusItem, FocusStore, FocusTone, FocusView } from "@flumemap/core";
+
+export const DEFAULT_UI_FOCUS_TONE: FocusTone = "info";
+export const DEFAULT_UI_FOCUS_MAX_HISTORY = 20;
+export const FOCUS_TONE_LIST: readonly FocusTone[] = ["info", "warn", "danger", "success"];
+
+export interface FocusToneStyle {
+  label: string;
+  dot: string;
+  border: string;
+  bar: string;
+  row: string;
+  text: string;
+  badge: string;
+}
+
+/** Fixed semantic palette shared across Focus borders, rows, badges, and menu swatches. */
+export const FOCUS_TONE_STYLES: Record<FocusTone, FocusToneStyle> = {
+  info: {
+    label: "Info",
+    dot: "bg-sky-400",
+    border: "border-sky-400/75 bg-[#0d1420] ring-1 ring-inset ring-sky-400/40",
+    bar: "bg-sky-400",
+    row: "bg-sky-500/20 text-sky-100 ring-1 ring-inset ring-sky-400/50",
+    text: "text-sky-200",
+    badge: "border-sky-400/40 bg-sky-500/15 text-sky-200",
+  },
+  warn: {
+    label: "Warn",
+    dot: "bg-amber-400",
+    border: "border-amber-400/75 bg-[#1b150c] ring-1 ring-inset ring-amber-400/40",
+    bar: "bg-amber-400",
+    row: "bg-amber-500/20 text-amber-100 ring-1 ring-inset ring-amber-400/50",
+    text: "text-amber-200",
+    badge: "border-amber-400/40 bg-amber-500/15 text-amber-200",
+  },
+  danger: {
+    label: "Danger",
+    dot: "bg-rose-400",
+    border: "border-rose-400/75 bg-[#1c1116] ring-1 ring-inset ring-rose-400/40",
+    bar: "bg-rose-400",
+    row: "bg-rose-500/20 text-rose-100 ring-1 ring-inset ring-rose-400/50",
+    text: "text-rose-200",
+    badge: "border-rose-400/40 bg-rose-500/15 text-rose-200",
+  },
+  success: {
+    label: "Success",
+    dot: "bg-emerald-400",
+    border: "border-emerald-400/75 bg-[#0d1614] ring-1 ring-inset ring-emerald-400/40",
+    bar: "bg-emerald-400",
+    row: "bg-emerald-500/20 text-emerald-100 ring-1 ring-inset ring-emerald-400/50",
+    text: "text-emerald-200",
+    badge: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200",
+  },
+};
+
+export function createEmptyUiFocusStore(
+  maxHistory: number = DEFAULT_UI_FOCUS_MAX_HISTORY,
+): FocusStore {
+  return {
+    version: 1,
+    active: null,
+    history: [],
+    maxHistory,
+  };
+}
+
+export function formatFocusEntrySummary(entry: FocusEntry): string {
+  if (entry.label?.trim()) return entry.label.trim();
+  const first = entry.items[0]?.id ?? "";
+  const short = first.includes("#")
+    ? first.split("#")[1]!
+    : first.replace(/^(module|file|entry):/, "");
+  if (entry.items.length <= 1) return short || "Focus";
+  return `${short} +${entry.items.length - 1}`;
+}
+
+/** Formats a single-line pointer for clipboard copy or Spec 2's Tauri PTY write. */
+export function formatFocusPointer(entry: FocusEntry): string {
+  const count = entry.items.length;
+  const countLabel = `${count} ${count === 1 ? "target" : "targets"}`;
+  const summary = formatFocusEntrySummary(entry);
+  return `Read .flumemap/focus.json — ${summary} (${countLabel})`;
+}
+
+export function buildFocusEntry(params: {
+  items: ReadonlyArray<{ id: string; tone?: FocusTone }>;
+  label?: string;
+  note?: string;
+  entryPointId?: string;
+  view?: FocusView;
+}): FocusEntry {
+  const id =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? `focus-${crypto.randomUUID()}`
+      : `focus-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+  const items: FocusItem[] = params.items.map((item) => ({
+    id: item.id,
+    tone: item.tone ?? DEFAULT_UI_FOCUS_TONE,
+  }));
+
+  return {
+    id,
+    items,
+    ...(params.label !== undefined ? { label: params.label } : {}),
+    ...(params.note !== undefined ? { note: params.note } : {}),
+    ...(params.entryPointId !== undefined ? { entryPointId: params.entryPointId } : {}),
+    ...(params.view !== undefined ? { view: params.view } : {}),
+    source: "ui",
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export type FocusNotifyHook = (pointer: string, entry: FocusEntry) => void | Promise<void>;
+
+export interface FocusTransport {
+  fetchFocus: () => Promise<FocusStore>;
+  push: (entry: FocusEntry) => Promise<FocusStore>;
+  clear: () => Promise<FocusStore>;
+  restore: (entryId: string) => Promise<FocusStore>;
+  setMaxHistory: (maxHistory: number) => Promise<FocusStore>;
+}
+
+export interface CreateFocusTransportOptions {
+  fetchImpl?: typeof fetch;
+  writeClipboard?: (text: string) => Promise<void>;
+  /** Replacement hook for notifying an external consumer (e.g., Spec 2's Tauri PTY write). */
+  onNotify?: FocusNotifyHook;
+}
+
+async function defaultWriteClipboard(text: string): Promise<void> {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Ignore clipboard permission errors in headless/sandboxed browsers.
+    }
+  }
+}
+
+async function postFocusAction(
+  fetchImpl: typeof fetch,
+  payload: Record<string, unknown>,
+): Promise<FocusStore> {
+  const res = await fetchImpl("/api/focus", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to update /api/focus (${res.status})`);
+  }
+  return (await res.json()) as FocusStore;
+}
+
+/**
+ * Shared Focus transport seam: always persists through `/api/focus`, then
+ * invokes `onNotify` (or copies a 1-line pointer to the clipboard in browser mode).
+ */
+export function createFocusTransport(
+  options: CreateFocusTransportOptions = {},
+): FocusTransport {
+  const fetchImpl = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const writeClipboard = options.writeClipboard ?? defaultWriteClipboard;
+
+  return {
+    async fetchFocus(): Promise<FocusStore> {
+      try {
+        const res = await fetchImpl("/api/focus");
+        if (!res.ok) {
+          return createEmptyUiFocusStore();
+        }
+        return (await res.json()) as FocusStore;
+      } catch {
+        return createEmptyUiFocusStore();
+      }
+    },
+
+    async push(entry: FocusEntry): Promise<FocusStore> {
+      const store = await postFocusAction(fetchImpl, { action: "push", entry });
+      const pointer = formatFocusPointer(entry);
+      if (options.onNotify) {
+        await options.onNotify(pointer, entry);
+      } else {
+        await writeClipboard(pointer);
+      }
+      return store;
+    },
+
+    async clear(): Promise<FocusStore> {
+      return postFocusAction(fetchImpl, { action: "clear" });
+    },
+
+    async restore(entryId: string): Promise<FocusStore> {
+      return postFocusAction(fetchImpl, { action: "restore", entryId });
+    },
+
+    async setMaxHistory(maxHistory: number): Promise<FocusStore> {
+      return postFocusAction(fetchImpl, { action: "setMaxHistory", maxHistory });
+    },
+  };
+}

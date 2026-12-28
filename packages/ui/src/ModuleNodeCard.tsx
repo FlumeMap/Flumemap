@@ -1,3 +1,4 @@
+import type { FocusTone } from "@flumemap/core";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type WheelEvent } from "react";
 import { Position, useUpdateNodeInternals, type NodeProps } from "@xyflow/react";
 import {
@@ -10,6 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { HiddenHandle } from "./CustomNodes.js";
+import { FOCUS_TONE_STYLES } from "./focus-transport.js";
 import type { ExpandedScrollWindow } from "./graph-highlight.js";
 import { matchesRailFilter, roleDotClass } from "./rail-taxonomy.js";
 import type { ModuleSummary } from "./types.js";
@@ -26,6 +28,8 @@ interface ModuleNodeData {
   isHovered?: boolean;
   isExpanded: boolean;
   isDimmed?: boolean;
+  focusTone?: FocusTone | null;
+  focusFileTones?: Record<string, FocusTone>;
   selectedNodeId?: string | null;
   hoveredFileId?: string | null;
   edgeHighlightFileIds?: string[];
@@ -46,6 +50,8 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
     isHovered,
     isExpanded,
     isDimmed,
+    focusTone = null,
+    focusFileTones,
     selectedNodeId,
     hoveredFileId,
     edgeHighlightFileIds = [],
@@ -159,22 +165,29 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
   const hasMatchingRole = !activeRoleFilter || matchingRoleCount > 0;
   const hasHiddenFiles = module.files.length > 6;
 
+  const moduleToneStyle = focusTone ? FOCUS_TONE_STYLES[focusTone] : null;
+
   return (
     <div
+      data-focus-tone={focusTone ?? undefined}
       className={`relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-md border bg-[#0b0d11] transition-[opacity,border-color,background-color] duration-150 ease-out ${
         !hasMatchingRole || isDimmed ? "opacity-25" : ""
       } ${
-        isSelected || isExpanded
-          ? "border-emerald-400/50 bg-[#0d1213]"
-          : isHovered
-            ? "border-white/[0.18]"
-            : "border-white/[0.08] hover:border-white/[0.16]"
+        moduleToneStyle
+          ? moduleToneStyle.border
+          : isSelected || isExpanded
+            ? "border-emerald-400/50 bg-[#0d1213]"
+            : isHovered
+              ? "border-white/[0.18]"
+              : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
-      {(isSelected || isExpanded) && (
+      {(moduleToneStyle || isSelected || isExpanded) && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-emerald-400"
+          className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${
+            moduleToneStyle ? moduleToneStyle.bar : "bg-emerald-400"
+          }`}
         />
       )}
       <HiddenHandle id={`${module.node.id}:target:left`} type="target" position={Position.Left} />
@@ -300,14 +313,17 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           const fileIo = fileInOut[file.id] ?? { inCount: 0, outCount: 0 };
           const dimmed = activeRoleFilter !== null && !matchesRailFilter(file, activeRoleFilter);
           const fileSelected = selectedNodeId === file.id;
+          const fileFocusTone = focusFileTones?.[file.id] ?? null;
+          const fileToneStyle = fileFocusTone ? FOCUS_TONE_STYLES[fileFocusTone] : null;
           const edgeLit = edgeHighlightFileIds.includes(file.id);
           const fileHovered = hoveredFileId === file.id || edgeLit;
-          const showIo = fileSelected || fileHovered;
+          const showIo = fileSelected || fileHovered || fileFocusTone !== null;
 
           return (
             <button
               key={file.id}
               type="button"
+              data-focus-tone={fileFocusTone ?? undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectFile?.(file.id);
@@ -317,18 +333,32 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
               className={`group relative flex w-full items-center justify-between gap-2 border-b border-white/[0.06] px-3 text-left font-mono text-xs transition-colors duration-150 last:border-b-0 ${
                 isExpanded ? "h-7 shrink-0" : "h-[1.625rem]"
               } ${
-                fileSelected
-                  ? "bg-emerald-500/15 text-emerald-200"
-                  : fileHovered
-                    ? "bg-emerald-500/10 text-emerald-200"
-                    : "hover:bg-white/[0.04]"
+                fileToneStyle
+                  ? fileToneStyle.row
+                  : fileSelected
+                    ? "bg-emerald-500/15 text-emerald-200"
+                    : fileHovered
+                      ? "bg-emerald-500/10 text-emerald-200"
+                      : "hover:bg-white/[0.04]"
               } ${dimmed ? "opacity-25" : ""}`}
             >
               <HiddenHandle id={`${file.id}:target:left`} type="target" position={Position.Left} />
               <HiddenHandle id={`${file.id}:source:left`} type="source" position={Position.Left} />
               <span className="tf-lod-detail flex min-w-0 items-center gap-2">
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
-                <span className={`truncate ${fileSelected || fileHovered ? "text-emerald-200" : "text-zinc-200"}`}>
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    fileToneStyle ? fileToneStyle.dot : dot
+                  }`}
+                />
+                <span
+                  className={`truncate ${
+                    fileToneStyle
+                      ? fileToneStyle.text
+                      : fileSelected || fileHovered
+                        ? "text-emerald-200"
+                        : "text-zinc-200"
+                  }`}
+                >
                   {fileName}
                 </span>
               </span>
