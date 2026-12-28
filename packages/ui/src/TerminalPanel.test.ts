@@ -99,7 +99,7 @@ vi.mock("@xterm/addon-webgl", () => ({
   },
 }));
 
-import { TerminalPanel, type TerminalPanelHandle } from "./TerminalPanel.js";
+import { TerminalPanel, shouldUseWebglAddon, type TerminalPanelHandle } from "./TerminalPanel.js";
 
 function createFakePtyClient(isAvailable = true) {
   let dataHandler: ((chunk: string) => void) | null = null;
@@ -137,10 +137,30 @@ describe("TerminalPanel", () => {
   let dom: JSDOM;
   let root: Root;
   let resizeCallbacks: Array<() => void>;
+  let mockRenderer: string | null;
+
+  function installWebglCanvasMock() {
+    const proto = dom.window.HTMLCanvasElement.prototype;
+    vi.spyOn(proto, "getContext").mockImplementation(((contextId: string) => {
+      if ((contextId !== "webgl2" && contextId !== "webgl") || mockRenderer === null) {
+        return null;
+      }
+      return {
+        RENDERER: 0x1f01,
+        getExtension: (name: string) =>
+          name === "WEBGL_debug_renderer_info"
+            ? { UNMASKED_RENDERER_WEBGL: 0x9246 }
+            : null,
+        getParameter: () => mockRenderer,
+      };
+    }) as typeof proto.getContext);
+  }
 
   beforeEach(() => {
     vi.useFakeTimers();
     dom = installJsdomGlobals();
+    mockRenderer = "ANGLE (NVIDIA GeForce RTX 4080)";
+    installWebglCanvasMock();
     mockTerminalState.instances = [];
     mockTerminalState.fitCalls = 0;
     mockTerminalState.webglShouldThrow = false;
@@ -295,6 +315,33 @@ describe("TerminalPanel", () => {
       webgl.triggerContextLoss();
     });
     expect(webgl.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips WebGL addon when software rendering or no WebGL context is detected", async () => {
+    mockRenderer = "llvmpipe (LLVM 15.0.7, 256 bits)";
+    expect(shouldUseWebglAddon()).toBe(false);
+
+    mockRenderer = "Google SwiftShader";
+    expect(shouldUseWebglAddon()).toBe(false);
+
+    mockRenderer = null;
+    expect(shouldUseWebglAddon()).toBe(false);
+
+    mockRenderer = "ANGLE (NVIDIA GeForce RTX 4080)";
+    expect(shouldUseWebglAddon()).toBe(true);
+
+    mockRenderer = "llvmpipe (LLVM 15.0.7, 256 bits)";
+    const fake = createFakePtyClient(true);
+    const container = dom.window.document.getElementById("root")!;
+    root = createRoot(container);
+
+    await act(async () => {
+      root.render(createElement(TerminalPanel, { ptyClient: fake.client }));
+    });
+
+    expect(mockTerminalState.instances).toHaveLength(1);
+    expect(mockTerminalState.webglInstances).toHaveLength(0);
+    expect(fake.client.spawn).toHaveBeenCalledTimes(1);
   });
 
   it("renders a graceful placeholder without spawning a PTY outside Tauri", async () => {

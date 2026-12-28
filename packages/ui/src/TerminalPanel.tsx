@@ -17,6 +17,29 @@ import {
 } from "./tauri-pty.js";
 
 const DEFAULT_RESIZE_DEBOUNCE_MS = 100;
+const SOFTWARE_RENDERER_PATTERN = /swiftshader|llvmpipe|software|basic render/i;
+
+/**
+ * Probes whether hardware-accelerated WebGL is available and not backed by a
+ * software rasterizer (e.g., llvmpipe or SwiftShader on Linux/WebKitGTK).
+ */
+export function shouldUseWebglAddon(): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    if (!gl) return false;
+    const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String(
+      debugInfo
+        ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER),
+    );
+    return !SOFTWARE_RENDERER_PATTERN.test(renderer);
+  } catch {
+    return false;
+  }
+}
 
 export interface TerminalPanelHandle {
   /** Writes text directly into the active PTY session (e.g., from the Focus bridge). */
@@ -94,24 +117,26 @@ export const TerminalPanel = forwardRef<TerminalPanelHandle, TerminalPanelProps>
       terminal.loadAddon(fitAddon);
       terminal.open(container);
 
-      // WebGL can throw or lose context under software rendering (Linux/NVIDIA/WebKitGTK);
-      // fall back silently to xterm's standard DOM renderer when that happens.
+      // WebGL can throw, lose context, or fall back to slow software rasterizers
+      // (Linux/NVIDIA/WebKitGTK); use xterm's standard DOM renderer in those cases.
       let webglAddon: WebglAddon | null = null;
       let candidate: WebglAddon | null = null;
-      try {
-        candidate = new WebglAddon();
-        const activeCandidate = candidate;
-        activeCandidate.onContextLoss(() => {
-          activeCandidate.dispose();
-          if (webglAddon === activeCandidate) {
-            webglAddon = null;
-          }
-        });
-        terminal.loadAddon(activeCandidate);
-        webglAddon = activeCandidate;
-      } catch {
-        candidate?.dispose();
-        webglAddon = null;
+      if (shouldUseWebglAddon()) {
+        try {
+          candidate = new WebglAddon();
+          const activeCandidate = candidate;
+          activeCandidate.onContextLoss(() => {
+            activeCandidate.dispose();
+            if (webglAddon === activeCandidate) {
+              webglAddon = null;
+            }
+          });
+          terminal.loadAddon(activeCandidate);
+          webglAddon = activeCandidate;
+        } catch {
+          candidate?.dispose();
+          webglAddon = null;
+        }
       }
 
       try {
