@@ -3,5 +3,11 @@
   "identifier": "default",
   "description": "Default capabilities for the FlumeMap desktop window",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:default"]
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "allow-get-initial-state",
+    "allow-pick-folder",
+    "allow-open-repo"
+  ]
 }
