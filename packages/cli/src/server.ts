@@ -53,6 +53,11 @@ const MIME_TYPES: Record<string, string> = {
 
 function defaultUiDistDir(): string {
   const here = fileURLToPath(new URL(".", import.meta.url));
+  // Prefer bundled UI inside the published package; fall back to the monorepo sibling in dev/tests.
+  const packagedUi = resolve(here, "ui");
+  if (existsSync(join(packagedUi, "index.html"))) {
+    return packagedUi;
+  }
   return resolve(here, "..", "..", "ui", "dist");
 }
 
