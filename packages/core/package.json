@@ -19,12 +19,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://gitlab.com/FlumeMap/flumemap.git",
+    "url": "git+https://github.com/FlumeMap/Flumemap.git",
     "directory": "packages/core"
   },
-  "homepage": "https://gitlab.com/FlumeMap/flumemap#readme",
+  "homepage": "https://github.com/FlumeMap/Flumemap#readme",
   "bugs": {
-    "url": "https://gitlab.com/FlumeMap/flumemap/-/issues"
+    "url": "https://github.com/FlumeMap/Flumemap/issues"
   },
   "publishConfig": {
     "access": "public"

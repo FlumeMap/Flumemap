@@ -1,5 +1,5 @@
 <p align="center">
-  <img alt="FlumeMap" src="https://gitlab.com/FlumeMap/flumemap/-/raw/main/packages/ui/public/final-symbol-light.svg" width="80">
+  <img alt="FlumeMap" src="https://raw.githubusercontent.com/FlumeMap/Flumemap/main/packages/ui/public/final-symbol-light.svg" width="80">
 </p>
 
 <h1 align="center">@flumemap/core</h1>
@@ -38,8 +38,8 @@ For the zero-setup CLI and visual flow explorer UI, use [`flumemap`](https://www
 
 ## Links
 
-- Source & Docs: https://gitlab.com/FlumeMap/flumemap
-- Issues: https://gitlab.com/FlumeMap/flumemap/-/issues
+- Source & Docs: https://github.com/FlumeMap/Flumemap
+- Issues: https://github.com/FlumeMap/Flumemap/issues
 - CLI package: https://www.npmjs.com/package/flumemap
 
 ## License

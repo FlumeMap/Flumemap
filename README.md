@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/flumemap"><img alt="npm version" src="https://img.shields.io/npm/v/flumemap"></a>
-  <a href="https://gitlab.com/FlumeMap/flumemap/-/pipelines"><img alt="CI" src="https://gitlab.com/FlumeMap/flumemap/badges/main/pipeline.svg"></a>
+  <a href="https://github.com/FlumeMap/Flumemap/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/FlumeMap/Flumemap/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Node >=24" src="https://img.shields.io/badge/node-%3E%3D24-339933">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 </p>
@@ -126,7 +126,7 @@ pnpm desktop:test  # Optional: run Rust tests for desktop app
 ```
 
 - [Glossary](GLOSSARY.md)
-- [Issues & Roadmap](https://gitlab.com/FlumeMap/flumemap/-/issues)
+- [Issues & Roadmap](https://github.com/FlumeMap/Flumemap/issues)
 
 ## License
 

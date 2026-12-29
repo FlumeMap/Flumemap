@@ -1,5 +1,5 @@
 <p align="center">
-  <img alt="FlumeMap" src="https://gitlab.com/FlumeMap/flumemap/-/raw/main/packages/ui/public/final-symbol-light.svg" width="88">
+  <img alt="FlumeMap" src="https://raw.githubusercontent.com/FlumeMap/Flumemap/main/packages/ui/public/final-symbol-light.svg" width="88">
 </p>
 
 <h1 align="center">FlumeMap</h1>
@@ -40,8 +40,8 @@ npx flumemap summarize --missing
 
 ## Links
 
-- Source & Docs: https://gitlab.com/FlumeMap/flumemap
-- Issues: https://gitlab.com/FlumeMap/flumemap/-/issues
+- Source & Docs: https://github.com/FlumeMap/Flumemap
+- Issues: https://github.com/FlumeMap/Flumemap/issues
 - Core library: https://www.npmjs.com/package/@flumemap/core
 
 ## License

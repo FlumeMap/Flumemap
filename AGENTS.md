@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-GitLab issues via `glab` (`FlumeMap/flumemap`). See `docs/agents/issue-tracker.md`.
+GitHub issues via `gh` (`FlumeMap/Flumemap`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
