@@ -64,7 +64,7 @@ function collectSubtreeModules(node: RawFolderNode, out: ModuleSummary[]): void 
  * Builds nested compound folder frames from leaf `ModuleSummary` cards.
  * - Never wraps the repo root (`.`) in a frame.
  * - Collapses single-child intermediate folder chains (e.g., `packages/core/src`).
- * - Groups mixed-folder direct files into one Option A leaf card with empty title.
+ * - Groups mixed-folder direct files into one merged-header leaf card carrying the folder's own name.
  * - Caps frame depth to `nestingDepth` (`"flat"`, `1..5`, or `"all"`).
  */
 export function buildFolderHierarchy(
@@ -124,14 +124,12 @@ export function buildFolderHierarchy(
     parentDirPath: string | null,
     isDirectFilesGroup = false,
   ): void {
-    const nextLabel = isDirectFilesGroup
-      ? ""
-      : relativeLabel(getDirPath(mod.node.id), parentDirPath);
+    const nextLabel = relativeLabel(getDirPath(mod.node.id), parentDirPath);
     const updated: ModuleSummary =
       mod.label === nextLabel && Boolean(mod.isDirectFilesGroup) === isDirectFilesGroup
         ? mod
         : isDirectFilesGroup
-          ? { ...mod, label: "", isDirectFilesGroup: true }
+          ? { ...mod, label: nextLabel, isDirectFilesGroup: true }
           : { ...mod, label: nextLabel };
     emittedModules.push(updated);
     moduleParentFrameId[updated.node.id] = parentFrameId;
@@ -181,9 +179,9 @@ export function buildFolderHierarchy(
       groupCount: current.children.size,
     });
 
-    // Option A: mixed-folder direct files become one leaf card with empty title.
+    // Merged header: mixed-folder direct files carry the folder's own name (e.g., `app/`).
     if (current.directModule) {
-      emitModule(current.directModule, frameId, current.dirPath, true);
+      emitModule(current.directModule, frameId, parentDirPath, true);
     }
 
     const childKeys = Array.from(current.children.keys()).sort(compareAscii);

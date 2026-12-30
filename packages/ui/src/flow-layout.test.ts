@@ -257,7 +257,7 @@ describe("layoutArchitectureMap compound folder frames", () => {
     expect(res.nodes).toHaveLength(5);
   });
 
-  it("emits compound folderFrameNodes before children with parentId and Option A direct files card", async () => {
+  it("emits compound folderFrameNodes before children with parentId and merged-header direct files card", async () => {
     const res = await layoutArchitectureMap({
       dataset: buildArchDataset(),
       expandedModuleId: null,
@@ -277,7 +277,7 @@ describe("layoutArchitectureMap compound folder frames", () => {
     const directCard = res.nodes.find((n) => n.id === "module:server");
     expect(directCard?.parentId).toBe("frame:server");
     const directMod = (directCard?.data as { module: ModuleSummary }).module;
-    expect(directMod.label).toBe("");
+    expect(directMod.label).toBe("server");
     expect(directMod.isDirectFilesGroup).toBe(true);
     expect(directMod.files).toHaveLength(2);
   });

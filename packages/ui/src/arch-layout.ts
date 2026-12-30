@@ -55,14 +55,16 @@ export async function layoutArchitectureMap(
 
   for (const frame of hierarchy.frames) {
     const isOuter = frame.parentFrameId === null;
+    // Mixed folders put the folder label on the merged direct-files card, so omit the extra header gap.
+    const topPadding = frame.directFileCount > 0 ? (isOuter ? 14 : 12) : isOuter ? 34 : 30;
     const elkFrame: ElkNode = {
       id: frame.id,
       layoutOptions: {
         "elk.algorithm": "layered",
         "elk.direction": "RIGHT",
         "elk.padding": isOuter
-          ? "[top=30,left=14,bottom=14,right=14]"
-          : "[top=26,left=12,bottom=12,right=12]",
+          ? `[top=${topPadding},left=14,bottom=14,right=14]`
+          : `[top=${topPadding},left=12,bottom=12,right=12]`,
         "elk.spacing.nodeNode": "22",
         "elk.layered.spacing.nodeNodeBetweenLayers": "64",
       },

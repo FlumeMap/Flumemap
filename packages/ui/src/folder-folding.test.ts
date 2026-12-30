@@ -285,7 +285,7 @@ describe("folder-folding", () => {
       expect(web?.label).toBe("apps/web/src");
     });
 
-    it("groups mixed-folder direct files into one Option A leaf card with empty label", () => {
+    it("groups mixed-folder direct files into one merged-header leaf card with the folder name", () => {
       const modules: ModuleSummary[] = [
         makeModule("server", ["index.ts", "env.ts"]),
         makeModule("server/api", ["auth.ts", "guard.ts"]),
@@ -309,7 +309,7 @@ describe("folder-folding", () => {
       ]);
 
       const directCard = hierarchy.modules.find((m) => m.node.id === "module:server");
-      expect(directCard?.label).toBe("");
+      expect(directCard?.label).toBe("server");
       expect(directCard?.isDirectFilesGroup).toBe(true);
       expect(directCard?.files).toHaveLength(2);
       expect(hierarchy.moduleParentFrameId["module:server"]).toBe("frame:server");
@@ -318,6 +318,20 @@ describe("folder-folding", () => {
       expect(hierarchy.modules.find((m) => m.node.id === "module:server/api")?.label).toBe("api");
       expect(hierarchy.moduleParentFrameId["module:server/db"]).toBe("frame:server");
       expect(hierarchy.modules.find((m) => m.node.id === "module:server/db")?.label).toBe("db");
+    });
+
+    it("keeps nested mixed-folder direct cards labeled with their relative folder name", () => {
+      const modules: ModuleSummary[] = [
+        makeModule("src/app", ["layout.tsx", "route.ts"]),
+        makeModule("src/app/api", ["health.ts", "users.ts"]),
+        makeModule("src/app/dashboard", ["page.tsx", "nav.tsx"]),
+      ];
+
+      const hierarchy = buildFolderHierarchy(modules, 3);
+      const directCard = hierarchy.modules.find((m) => m.node.id === "module:src/app");
+      expect(directCard?.label).toBe("src/app");
+      expect(directCard?.isDirectFilesGroup).toBe(true);
+      expect(hierarchy.moduleParentFrameId["module:src/app"]).toBe("frame:src/app");
     });
 
     it("caps frame nesting depth for Flat, 1, 3, and All", () => {

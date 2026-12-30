@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronUp,
+  Folder,
   FolderGit2,
   RefreshCw,
 } from "lucide-react";
@@ -178,6 +179,28 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
       : 0;
   const hasMatchingRole = !activeRoleFilter || matchingRoleCount > 0;
   const hasHiddenFiles = module.files.length > 6;
+  const fileCountLabel = `${module.files.length} ${module.files.length === 1 ? "file" : "files"}`;
+  const ioCounts = (
+    <>
+      <span className="inline-flex items-center gap-0.5 text-cyan-400" title="Inbound imports">
+        <ArrowDownLeft className="h-3 w-3" />
+        {inCount}
+      </span>
+      <span className="inline-flex items-center gap-0.5 text-amber-400" title="Outbound imports">
+        <ArrowUpRight className="h-3 w-3" />
+        {outCount}
+      </span>
+    </>
+  );
+  const matchedBadge =
+    activeRoleFilter !== null && matchingRoleCount > 0 ? (
+      <span
+        title={`${matchingRoleCount} ${matchingRoleCount === 1 ? "file" : "files"} matching ${activeRoleFilter}`}
+        className="inline-flex items-center rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-cyan-300"
+      >
+        {matchingRoleCount} matched
+      </span>
+    ) : null;
 
   const moduleToneStyle = focusTone ? FOCUS_TONE_STYLES[focusTone] : null;
   const hasFocusFileTones = focusFileTones !== undefined && Object.keys(focusFileTones).length > 0;
@@ -260,7 +283,14 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            {!isDirectGroup && (
+            {isDirectGroup ? (
+              <>
+                <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                <span className="truncate font-mono text-[12.5px] font-semibold text-zinc-100">
+                  {module.label}/
+                </span>
+              </>
+            ) : (
               <>
                 <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                 <span className="truncate font-mono text-xs font-medium text-zinc-100">
@@ -271,8 +301,9 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {isDirectGroup && (
-              <span className="font-mono text-[0.6875rem] tabular-nums text-zinc-400">
-                {module.files.length} {module.files.length === 1 ? "file" : "files"}
+              <span className="tf-lod-detail inline-flex items-center gap-2 font-mono text-[11.5px] tabular-nums text-zinc-400">
+                <span>{fileCountLabel}</span>
+                {ioCounts}
               </span>
             )}
             {module.cycleCount > 0 && (
@@ -315,31 +346,17 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           ))}
         </div>
 
-        <div className="tf-lod-detail mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
-          {isDirectGroup ? (
-            <span />
-          ) : (
+        {!isDirectGroup ? (
+          <div className="tf-lod-detail mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
             <span>{module.files.length} files</span>
-          )}
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-0.5 text-cyan-400" title="Inbound imports">
-              <ArrowDownLeft className="h-3 w-3" />
-              {inCount}
-            </span>
-            <span className="inline-flex items-center gap-0.5 text-amber-400" title="Outbound imports">
-              <ArrowUpRight className="h-3 w-3" />
-              {outCount}
-            </span>
-            {activeRoleFilter !== null && matchingRoleCount > 0 && (
-              <span
-                title={`${matchingRoleCount} ${matchingRoleCount === 1 ? "file" : "files"} matching ${activeRoleFilter}`}
-                className="inline-flex items-center rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-cyan-300"
-              >
-                {matchingRoleCount} matched
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {ioCounts}
+              {matchedBadge}
+            </div>
           </div>
-        </div>
+        ) : (
+          matchedBadge && <div className="tf-lod-detail mt-1 flex justify-end">{matchedBadge}</div>
+        )}
       </div>
 
       {/* Ledger file rows */}
