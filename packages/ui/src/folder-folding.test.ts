@@ -153,15 +153,18 @@ describe("folder-folding", () => {
     }
   });
 
-  it("encodes inbound fan-in in folded card height and bounds expanded height", () => {
+  it("encodes inbound fan-in subtly in folded card height and reserves space for +N more", () => {
     const lowFanIn = computeFoldedModuleHeight(4, 0, false);
-    const mediumFanIn = computeFoldedModuleHeight(4, 3, false);
+    const mediumFanIn = computeFoldedModuleHeight(4, 4, false);
     const highFanIn = computeFoldedModuleHeight(4, 20, false);
 
     expect(mediumFanIn).toBeGreaterThan(lowFanIn);
     expect(highFanIn).toBeGreaterThan(mediumFanIn);
-    // Fan-in bonus is capped at 48.
+    // Fan-in bonus is capped at 16px to avoid large empty bottom bands.
     expect(computeFoldedModuleHeight(4, 100, false)).toBe(highFanIn);
+    expect(highFanIn - lowFanIn).toBe(16);
+    // Cards with >6 files reserve height for the "+N more files" row so it is never clipped.
+    expect(computeFoldedModuleHeight(8, 0, false)).toBeGreaterThan(computeFoldedModuleHeight(6, 0, false));
 
     // Expanded panel height is bounded in [220, 420].
     expect(computeFoldedModuleHeight(1, 5, true)).toBe(220);

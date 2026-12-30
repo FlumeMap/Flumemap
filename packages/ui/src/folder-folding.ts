@@ -380,7 +380,7 @@ export function applyFolderFolding(
 
 /**
  * Computes module card height:
- * - Folded cards encode inbound fan-in via a bounded bonus (`Math.min(inboundCount * 6, 48)`).
+ * - Folded cards include exact space for `+N more files` and a subtle inbound fan-in bonus (capped at 16px).
  * - Expanded panels fit up to 10 discrete 28px rows + header + top/bottom indicator bars (`220..420`).
  */
 export function computeFoldedModuleHeight(
@@ -393,9 +393,10 @@ export function computeFoldedModuleHeight(
     const indicatorSpace = fileCount > 10 ? 52 : 0;
     return Math.min(Math.max(visibleRows * 28 + 88 + indicatorSpace, 220), 420);
   }
-  const listHeight = Math.min(Math.max(0, fileCount), 6) * 24;
-  const fanInBonus = Math.min(Math.max(0, inboundCount) * 6, 48);
-  return 82 + listHeight + fanInBonus;
+  const visibleRows = Math.min(Math.max(0, fileCount), 6);
+  const moreRow = fileCount > 6 ? 26 : 0;
+  const fanInBonus = Math.min(Math.max(0, inboundCount) * 2, 16);
+  return 76 + visibleRows * 26 + moreRow + fanInBonus;
 }
 
 /**
