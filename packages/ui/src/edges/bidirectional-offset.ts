@@ -1,3 +1,4 @@
+import { compareAscii } from "@flumemap/core/schema";
 import { getBezierPath, Position } from "@xyflow/react";
 
 /**
@@ -40,12 +41,6 @@ interface GroupedPair {
   canonicalSource: string;
   forward: BidirectionalEdgeInput[];
   backward: BidirectionalEdgeInput[];
-}
-
-function compareAscii(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
 }
 
 /**

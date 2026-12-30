@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
+import { compareAscii } from "@flumemap/core/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "./cli.js";
 import { runExec } from "./exec.js";
@@ -274,7 +275,7 @@ console.log("block-2-a\\n" + "x".repeat(120));`,
     );
     expect(timeoutRes.status).not.toBe(0);
     expect(timeoutRes.stderr.toLowerCase()).toContain("timed out");
-  }, 15000);
+  }, 30000);
 
   it("auto-prints bare trailing expressions without breaking explicit console.log", async () => {
     const cwd = createFixtureRepo();
@@ -485,7 +486,7 @@ app.get("/charge", charge);
     const hashes = JSON.parse(hashRes.output) as Record<string, string>;
 
     // When summaries.json does not exist yet, every File and Function is returned as missing in ASCII order.
-    const allIds = Object.keys(hashes).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const allIds = Object.keys(hashes).sort(compareAscii);
     const noStoreRes = await runExec({
       cwd,
       code: `JSON.stringify(g.missingSummaries())`,

@@ -87,7 +87,7 @@ function hasJsdocText(jsdoc: string | undefined): boolean {
  */
 export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
   const files = dataset.graph.nodes.filter((n): n is FileNode => n.kind === "file");
-  const fileIds = files.map((f) => f.id).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const fileIds = files.map((f) => f.id).sort(compareAscii);
 
   const inboundImporters = new Map<string, Set<string>>();
   const fileAdj = new Map<string, Set<string>>();
@@ -291,7 +291,7 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
         if (b.count !== a.count) return b.count - a.count;
         const aLabel = shortPath(a.fileId);
         const bLabel = shortPath(b.fileId);
-        return aLabel < bLabel ? -1 : aLabel > bLabel ? 1 : 0;
+        return compareAscii(aLabel, bLabel);
       })
       .map(({ fileId, nodeId, count }) => ({
         id: `insight:${reason}:${fileId}`,
