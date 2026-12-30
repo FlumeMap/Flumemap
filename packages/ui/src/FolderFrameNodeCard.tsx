@@ -18,7 +18,7 @@ export const FolderFrameNodeCard = memo(function FolderFrameNodeCard({ data }: N
   const metaParts: string[] = [];
   if (frame.directFileCount > 0) metaParts.push(`${frame.directFileCount} direct`);
   if (frame.collapsedChain) metaParts.push("collapsed chain");
-  else if (frame.groupCount > 0) metaParts.push(`${frame.groupCount} groups`);
+  else if (frame.groupCount > 0) metaParts.push(`${frame.groupCount} ${frame.groupCount === 1 ? "group" : "groups"}`);
 
   return (
     <div

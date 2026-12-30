@@ -37,6 +37,9 @@ export type OffsetBezierPathResult = [path: string, labelX: number, labelY: numb
 /** Default control-point lane separation in pixels (yields ±18 px -> ~27 px mid-curve separation). */
 export const DEFAULT_EDGE_SEPARATION = 36;
 
+/** Maximum absolute control-point Y offset so large parallel edge bundles never form wild loops. */
+export const MAX_EDGE_OFFSET = 54;
+
 interface GroupedPair {
   canonicalSource: string;
   forward: BidirectionalEdgeInput[];
@@ -110,11 +113,17 @@ export function computeBidirectionalOffsets(
       ];
 
       const halfSpan = (total - 1) / 2;
+      // Cap total spread to ±MAX_EDGE_OFFSET so high-degree hubs never bow hundreds of pixels outward.
+      const rawHalfSpanPx = halfSpan * separation;
+      const step =
+        rawHalfSpanPx > MAX_EDGE_OFFSET
+          ? (2 * MAX_EDGE_OFFSET) / (total - 1)
+          : separation;
       for (let i = 0; i < ordered.length; i += 1) {
         const entry = ordered[i];
         if (!entry) continue;
         // World-space lane offset so all parallel and bidirectional edges bow into distinct lanes.
-        const laneOffset = (i - halfSpan) * separation;
+        const laneOffset = (i - halfSpan) * step;
         offsets.set(entry.edge.id, laneOffset === 0 ? 0 : laneOffset);
       }
     }

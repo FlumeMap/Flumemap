@@ -1,6 +1,7 @@
 import { Position } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 import {
+  MAX_EDGE_OFFSET,
   computeBidirectionalOffsets,
   getOffsetBezierPath,
 } from "./bidirectional-offset.js";
@@ -102,6 +103,20 @@ describe("computeBidirectionalOffsets", () => {
     expect(ys[0]).toBeCloseTo(-27, 5);
     expect(ys[1]).toBeCloseTo(0, 5);
     expect(ys[2]).toBeCloseTo(27, 5);
+  });
+
+  it("caps parallel edge offsets within ±MAX_EDGE_OFFSET so high-degree hubs never form wild loops", () => {
+    const edges = Array.from({ length: 20 }, (_, i) => ({
+      id: `e-${String(i).padStart(2, "0")}`,
+      source: "src/app",
+      target: "src/components",
+    }));
+    const offsets = computeBidirectionalOffsets(edges);
+    const values = edges.map((e) => offsets.get(e.id)!);
+
+    expect(Math.min(...values)).toBeCloseTo(-MAX_EDGE_OFFSET, 5);
+    expect(Math.max(...values)).toBeCloseTo(MAX_EDGE_OFFSET, 5);
+    expect(new Set(values.map((v) => v.toFixed(4))).size).toBe(20);
   });
 });
 

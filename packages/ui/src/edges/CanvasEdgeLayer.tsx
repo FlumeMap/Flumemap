@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 import {
-  useNodesStore,
-  useOnViewportChange,
   useReactFlowStoreApi,
   type Edge as RFEdge,
-  type Viewport,
+  type InternalNode,
 } from "@xyflow/react";
 import {
   computeArrowHeadPoints,
@@ -151,7 +149,8 @@ export function CanvasEdgeLayer({
 }: CanvasEdgeLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const storeApi = useReactFlowStoreApi();
-  const nodeLookup = useNodesStore((s) => s.nodeLookup);
+  const edgesRef = useRef(edges);
+  edgesRef.current = edges;
   const sizeRef = useRef<CanvasSize>({
     cssWidth: 0,
     cssHeight: 0,
@@ -224,22 +223,21 @@ export function CanvasEdgeLayer({
     paint();
   }, [containerRef, paint]);
 
-  // Seed viewport transform from React Flow store before first paint.
+  // Seed and subscribe directly to viewportStore so pan/zoom stay synced even when
+  // another component (e.g. ZoomLodController) registers useOnViewportChange, which
+  // occupies a single callback slot in @xyflow/react v13 optionsStore.
   useEffect(() => {
-    const [x, y, zoom] = storeApi.viewportStore.getState().transform;
-    viewportRef.current = { x, y, zoom };
-    paint();
-  }, [storeApi, paint]);
-
-  // Keep canvas synced imperatively with pan/zoom without React re-renders.
-  const handleViewportChange = useCallback(
-    (vp: Viewport) => {
-      viewportRef.current = { x: vp.x, y: vp.y, zoom: vp.zoom };
+    const syncViewport = (transform: readonly [number, number, number]) => {
+      viewportRef.current = { x: transform[0], y: transform[1], zoom: transform[2] };
       paint();
-    },
-    [paint],
-  );
-  useOnViewportChange({ onChange: handleViewportChange });
+    };
+    syncViewport(storeApi.viewportStore.getState().transform);
+    return storeApi.viewportStore.subscribe((state, prevState) => {
+      if (state.transform !== prevState.transform) {
+        syncViewport(state.transform);
+      }
+    });
+  }, [storeApi, paint]);
 
   // Track container resize and HiDPI monitor switches (DPR changes).
   useEffect(() => {
@@ -273,11 +271,31 @@ export function CanvasEdgeLayer({
     };
   }, [containerRef, syncCanvasSize]);
 
-  // Recompute edge geometries when edges or measured node bounds change.
+  // Recompute edge geometries imperatively when nodes drag, resize, or re-measure.
   useEffect(() => {
-    edgeGeometriesRef.current = resolveEdgeGeometries(edges, nodeLookup);
+    const recompute = (lookup: ReadonlyMap<string, InternalNode>) => {
+      edgeGeometriesRef.current = resolveEdgeGeometries(edgesRef.current, lookup);
+      paint();
+    };
+    recompute(storeApi.nodesStore.getState().nodeLookup);
+    return storeApi.nodesStore.subscribe((state, prevState) => {
+      if (
+        state.nodes !== prevState.nodes ||
+        state.nodeLookup !== prevState.nodeLookup
+      ) {
+        recompute(state.nodeLookup);
+      }
+    });
+  }, [storeApi, edgeGeometriesRef, paint]);
+
+  // Recompute edge geometries when the edges prop itself updates.
+  useEffect(() => {
+    edgeGeometriesRef.current = resolveEdgeGeometries(
+      edges,
+      storeApi.nodesStore.getState().nodeLookup,
+    );
     paint();
-  }, [edges, nodeLookup, edgeGeometriesRef, paint]);
+  }, [edges, storeApi, edgeGeometriesRef, paint]);
 
   // Single shared RAF loop for animated dashes; pauses while panning/dragging.
   useEffect(() => {

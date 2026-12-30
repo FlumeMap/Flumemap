@@ -406,6 +406,12 @@ export function resolveHandlePoint(
   handleId: string | null | undefined,
   kind: "source" | "target",
 ): ResolvedHandlePoint {
+  const requestedPosition = handleId?.endsWith(":right")
+    ? Position.Right
+    : handleId?.endsWith(":left")
+      ? Position.Left
+      : null;
+
   const handles = node.internals.handleBounds?.[kind];
   if (handles && handles.length > 0) {
     const matched = handleId
@@ -414,15 +420,21 @@ export function resolveHandlePoint(
     if (matched) {
       return handleCenterPoint(node, matched);
     }
-    if (handles[0]) {
-      return handleCenterPoint(node, handles[0]);
+    // Prefer a fallback handle on the requested side so missing file handles never cross the card.
+    const sameSideFallback = requestedPosition
+      ? handles.find((h) => h.position === requestedPosition)
+      : handles[0];
+    if (sameSideFallback) {
+      return handleCenterPoint(node, sameSideFallback);
     }
   }
 
   const abs = node.internals.positionAbsolute;
   const width = node.measured.width ?? 0;
   const height = node.measured.height ?? 0;
-  if (kind === "source") {
+  const fallbackPosition =
+    requestedPosition ?? (kind === "source" ? Position.Right : Position.Left);
+  if (fallbackPosition === Position.Right) {
     return { x: abs.x + width, y: abs.y + height * 0.5, position: Position.Right };
   }
   return { x: abs.x, y: abs.y + height * 0.5, position: Position.Left };

@@ -317,4 +317,97 @@ describe("resolveHandlePoint and resolveEdgeGeometries", () => {
     expect(resolved[0]!.bezier.p3).toEqual({ x: 400, y: 100 });
     expect(resolved[0]!.bezier.p1.y).toBe(88);
   });
+
+  it("uses internals.positionAbsolute for nested parentId nodes instead of relative position", () => {
+    const nestedNode: InternalNode = {
+      id: "module:src/app",
+      parentId: "frame:src/app",
+      position: { x: 12, y: 26 },
+      data: {},
+      measured: { width: 288, height: 120 },
+      internals: {
+        positionAbsolute: { x: 312, y: 186 },
+        z: 10,
+        userNode: { id: "module:src/app", parentId: "frame:src/app", position: { x: 12, y: 26 }, data: {} },
+        handleBounds: {
+          source: [
+            {
+              id: "module:src/app:source:right",
+              nodeId: "module:src/app",
+              x: 284,
+              y: 56,
+              width: 8,
+              height: 8,
+              position: Position.Right,
+              type: "source",
+            },
+          ],
+          target: null,
+        },
+        isParent: false,
+      },
+    };
+
+    expect(resolveHandlePoint(nestedNode, "module:src/app:source:right", "source")).toEqual({
+      x: 600,
+      y: 246,
+      position: Position.Right,
+    });
+  });
+
+  it("prefers same-side fallback handle or geometric side center when requested handleId is missing", () => {
+    const nodeWithLeftFirst = makeInternalNode("m", 100, 50, 200, 100, {
+      source: [
+        {
+          id: "file:a:source:left",
+          nodeId: "m",
+          x: -4,
+          y: 26,
+          width: 8,
+          height: 8,
+          position: Position.Left,
+          type: "source",
+        },
+        {
+          id: "file:b:source:right",
+          nodeId: "m",
+          x: 196,
+          y: 76,
+          width: 8,
+          height: 8,
+          position: Position.Right,
+          type: "source",
+        },
+      ],
+      target: null,
+    });
+
+    expect(resolveHandlePoint(nodeWithLeftFirst, "file:missing:source:right", "source")).toEqual({
+      x: 300,
+      y: 130,
+      position: Position.Right,
+    });
+
+    const nodeLeftOnly = makeInternalNode("m2", 100, 50, 200, 100, {
+      source: [
+        {
+          id: "file:a:source:left",
+          nodeId: "m2",
+          x: -4,
+          y: 26,
+          width: 8,
+          height: 8,
+          position: Position.Left,
+          type: "source",
+        },
+      ],
+      target: null,
+    });
+
+    expect(resolveHandlePoint(nodeLeftOnly, "file:missing:source:right", "source")).toEqual({
+      x: 300,
+      y: 100,
+      position: Position.Right,
+    });
+  });
 });
