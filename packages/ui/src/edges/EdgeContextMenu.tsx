@@ -32,13 +32,13 @@ function getEdgeIndicator(edge: Edge, isSelected: boolean): IndicatorStyle {
     return { dotClass: "bg-amber-400", label: "Cycle" };
   }
   if (visual?.isInbound) {
-    return { dotClass: "bg-emerald-400", label: "Inbound" };
+    return { dotClass: "bg-cyan-400", label: "Inbound" };
   }
   if (visual?.isOutbound) {
     return { dotClass: "bg-amber-400", label: "Outbound" };
   }
   if (visual?.isActive || visual?.isSelected || isSelected) {
-    const dotClass = (data?.offset ?? 0) < 0 ? "bg-amber-400" : "bg-emerald-400";
+    const dotClass = (data?.offset ?? 0) < 0 ? "bg-amber-400" : "bg-cyan-400";
     return { dotClass, label: "Active" };
   }
   return { dotClass: "bg-zinc-600", label: "Edge" };
@@ -183,7 +183,7 @@ export function EdgeContextMenu({
                 className={`h-1.5 w-1.5 shrink-0 rounded-full ${indicator.dotClass}`}
               />
               <span className="min-w-0 flex-1 truncate">
-                <span className="text-emerald-400">{sourceText}</span>
+                <span className="text-cyan-400">{sourceText}</span>
                 <span className="mx-1 text-zinc-500">→</span>
                 <span className="text-amber-300">{targetText}</span>
               </span>

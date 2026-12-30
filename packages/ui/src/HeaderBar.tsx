@@ -173,7 +173,7 @@ export function HeaderBar({
       {/* Left zone: repo identity */}
       <div className="flex h-full shrink-0 items-center gap-2 pr-3">
         <div className="flex items-center gap-2">
-          <img src="/final-symbol-dark.svg" alt="FlumeMap" className="h-8 w-8 shrink-0" />
+          <img src="/final-symbol-dark.svg" alt="FlumeMap" className="h-6 w-6 shrink-0" />
           <span className="font-sans text-[0.8125rem] font-medium text-zinc-100">{dataset.repoName}</span>
           <span className="inline-flex shrink-0 rounded border border-white/[0.08] bg-white/[0.02] px-1.5 py-0.5 font-mono text-[0.6875rem] text-zinc-400">
             {frameworkLabel}

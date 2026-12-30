@@ -265,7 +265,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
         <div className="tf-lod-detail mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
           <span>{module.files.length} files</span>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-0.5 text-emerald-400" title="Inbound imports">
+            <span className="inline-flex items-center gap-0.5 text-cyan-400" title="Inbound imports">
               <ArrowDownLeft className="h-3 w-3" />
               {inCount}
             </span>
@@ -390,7 +390,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                   showIo ? "opacity-100" : "opacity-0 group-hover:opacity-100"
                 }`}
               >
-                <span className="text-emerald-400/90">{fileIo.inCount}</span>
+                <span className="text-cyan-400/90">{fileIo.inCount}</span>
                 <span className="text-zinc-600">/</span>
                 <span className="text-amber-400/90">{fileIo.outCount}</span>
               </span>
