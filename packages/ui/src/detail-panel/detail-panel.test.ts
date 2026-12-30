@@ -426,6 +426,20 @@ describe("RightDetailPane seam", () => {
       // Simulate switching entry points from the left sidebar to a different function containing line 16.
       await renderPane("fn:src/lib/db.ts#queryUsers", "code", "entry:http:GET /db");
       expect(container.querySelector('[data-highlighted="true"]')).toBeNull();
+
+      // Switching to another function/file without changing entry point must also clear the highlight
+      // so returning to the original function does not resurrect the stale line.
+      await renderPane("file:src/routes/users.ts", "plain", "entry:http:GET /db");
+      const refRowAgain = container.querySelector('[data-testid="unresolved-ref-row"]') as HTMLElement | null;
+      expect(refRowAgain).not.toBeNull();
+      await act(async () => refRowAgain!.click());
+      await renderPane(currentSelectedId, currentViewMode, "entry:http:GET /db");
+      expect(container.querySelector('[data-line="16"][data-highlighted="true"]')).not.toBeNull();
+
+      await renderPane("fn:src/lib/db.ts#queryUsers", "code", "entry:http:GET /db");
+      expect(container.querySelector('[data-highlighted="true"]')).toBeNull();
+      await renderPane("fn:src/routes/users.ts#getUsers", "code", "entry:http:GET /db");
+      expect(container.querySelector('[data-highlighted="true"]')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

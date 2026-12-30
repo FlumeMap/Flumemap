@@ -98,6 +98,10 @@ export function DetailLedger({
     setIsExplaining(false);
     setModuleFileLimit(MODULE_FILES_PAGE_SIZE);
     setHoverPopover(null);
+    // Clear any jump highlight once the user leaves its target node without racing handleJumpToRef.
+    setHighlightedTarget((prev) =>
+      prev && prev.nodeId !== selectedNodeId ? null : prev,
+    );
   }, [selectedNodeId]);
 
   useEffect(() => {
