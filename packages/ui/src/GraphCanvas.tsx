@@ -24,6 +24,7 @@ import {
 import {
   EntryPointNodeCard,
   FileContainerNodeCard,
+  FolderFrameNodeCard,
   FunctionNodeCard,
   ModuleNodeCard,
 } from "./CustomNodes.js";
@@ -36,6 +37,7 @@ import {
   useEdgeInteraction,
 } from "./edges/index.js";
 import {
+  buildAbsoluteRectMap,
   computeExpandedModuleFitOptions,
   getNodeRect,
   updateDynamicEdgeHandles,
@@ -61,6 +63,7 @@ function setsEqual(a: Set<string>, b: Set<string>): boolean {
 }
 
 const NODE_TYPES: NodeTypes = {
+  folderFrameNode: FolderFrameNodeCard,
   moduleNode: ModuleNodeCard,
   entryPointNode: EntryPointNodeCard,
   fileContainerNode: FileContainerNodeCard,
@@ -108,7 +111,7 @@ function GraphCanvasInner({
   externalHoveredNodeId = null, externalHoveredFileId = null, externalBlastPath = null,
   focusTones, onFocusNode, onAddFocusNode, onHoverChange,
 }: GraphCanvasProps) {
-  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges } = canvasSettings;
+  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, folderNestingDepth } = canvasSettings;
   const { fitView, getViewport, getNodesBounds } = useReactFlow();
   const containerRef = useRef<HTMLDivElement>(null);
   const isMovingRef = useRef(false);
@@ -225,10 +228,9 @@ function GraphCanvasInner({
       let expandedNodeRect: NodeRect | null = null;
       let rawEdges: RFEdge[] = [];
       if (!activeEntryPointId) {
-        const res = await layoutArchitectureMap({ dataset, expandedModuleId });
+        const res = await layoutArchitectureMap({ dataset, expandedModuleId, folderNestingDepth });
         if (cancelled) return;
-        const rectById = new Map<string, NodeRect>();
-        for (const n of res.nodes) rectById.set(n.id, getNodeRect(n));
+        const rectById = buildAbsoluteRectMap(res.nodes);
         if (expandedModuleId !== null) expandedNodeRect = rectById.get(expandedModuleId) ?? null;
         setNodes(
           res.nodes.map((n) =>
@@ -316,7 +318,7 @@ function GraphCanvasInner({
       cancelled = true;
     };
   }, [
-    dataset, activeEntryPointId, expandedModuleId, viewMode, depthCap,
+    dataset, activeEntryPointId, expandedModuleId, folderNestingDepth, viewMode, depthCap,
     fileCollapseOverrides, handleToggleCollapse, handleScrollWindowChange,
     handleSelectNodeStable, handleCollapseStable,
     resetEdgeInteraction, fitView, getViewport, getNodesBounds,
@@ -389,21 +391,11 @@ function GraphCanvasInner({
         .filter((c) => c.position !== undefined);
       if (posChanges.length === 0) return;
 
-      const rectById = new Map<string, NodeRect>();
-      for (const n of nodesRef.current) {
-        rectById.set(n.id, getNodeRect(n));
-      }
-      for (const c of posChanges) {
-        if (c.position) {
-          const prevRect = rectById.get(c.id);
-          rectById.set(c.id, {
-            x: c.position.x,
-            y: c.position.y,
-            width: prevRect?.width ?? 288,
-            height: prevRect?.height ?? 160,
-          });
-        }
-      }
+      const nextNodes = nodesRef.current.map((n) => {
+        const pos = posChanges.find((c) => c.id === n.id)?.position;
+        return pos ? { ...n, position: pos } : n;
+      });
+      const rectById = buildAbsoluteRectMap(nextNodes);
       setEdges((prev) => {
         const updated = updateDynamicEdgeHandles(prev, rectById);
         const scrollWindow = expandedScrollWindowRef.current;
@@ -461,6 +453,13 @@ function GraphCanvasInner({
     >
       <AmbientBackground enabled={ambientEnabled} preset={ambientPreset} latticeConfig={latticeConfig} pausedRef={isMovingRef} />
       <FlumeMapEdgeMarkerDefs />
+
+      {/* Top-Left Repo Breadcrumb on Architecture Map */}
+      {!activeEntryPointId && (
+        <div className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded border border-white/[0.06] bg-[#0b0d11]/80 px-2 py-1 font-mono text-[0.6875rem] text-zinc-400">
+          <span>{dataset.repoName}/</span>
+        </div>
+      )}
 
       {/* Top-Left Node Count on Entry Point Flow */}
       {activeEntryPointId && flowMeta && (

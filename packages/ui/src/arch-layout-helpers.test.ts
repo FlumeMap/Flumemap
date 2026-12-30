@@ -86,9 +86,12 @@ describe("Phase 3 in-place expansion and scroll-windowed edge re-anchoring", () 
 
     expect(result.nodes.some((n) => n.type === "expandedFileNode")).toBe(false);
     const expandedNode = result.nodes.find((n) => n.id === expandedId);
-    const otherNode = result.nodes.find((n) => n.id !== expandedId);
+    const otherNode = result.nodes.find((n) => n.type === "moduleNode" && n.id !== expandedId);
     expect(expandedNode?.zIndex).toBe(20);
     expect(otherNode?.zIndex).toBe(10);
+    for (const frame of result.nodes.filter((n) => n.type === "folderFrameNode")) {
+      expect(frame.zIndex ?? 0).toBeLessThan(10);
+    }
     for (const edge of result.edges) {
       expect(edge.zIndex).toBe(0);
     }

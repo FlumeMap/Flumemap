@@ -25,6 +25,36 @@ export function getNodeRect(n: RFNode): NodeRect {
   };
 }
 
+/**
+ * Builds a map of node IDs to absolute canvas rectangles by summing `parentId`
+ * offsets so edge handles orient properly across nested compound folder frames.
+ */
+export function buildAbsoluteRectMap(nodes: RFNode[]): Map<string, NodeRect> {
+  const byId = new Map<string, RFNode>();
+  for (const n of nodes) byId.set(n.id, n);
+
+  const cache = new Map<string, NodeRect>();
+  const resolve = (node: RFNode): NodeRect => {
+    const cached = cache.get(node.id);
+    if (cached) return cached;
+    const local = getNodeRect(node);
+    const parent = node.parentId ? byId.get(node.parentId) : undefined;
+    const abs: NodeRect = parent
+      ? {
+          x: local.x + resolve(parent).x,
+          y: local.y + resolve(parent).y,
+          width: local.width,
+          height: local.height,
+        }
+      : local;
+    cache.set(node.id, abs);
+    return abs;
+  };
+
+  for (const n of nodes) resolve(n);
+  return cache;
+}
+
 export function isRectInViewport(
   rect: NodeRect,
   vp: { x: number; y: number; zoom: number },

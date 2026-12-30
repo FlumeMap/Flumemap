@@ -18,8 +18,8 @@ import { applyFolderFolding } from "./folder-folding.js";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import { createTauriPtyClient } from "./tauri-pty.js";
 import type { TerminalPanelHandle } from "./TerminalPanel.js";
+import { loadCanvasSettings, persistCanvasSettingsPatch } from "./canvas-settings.js";
 import {
-  DEFAULT_CANVAS_SETTINGS,
   type CanvasSettings,
   type IssueItem,
   type VariantProps,
@@ -140,10 +140,9 @@ export function App() {
     [ptyFocusNotifier],
   );
   const handleTerminalUserInput = useCallback(() => ptyFocusNotifier?.markUserInput(), [ptyFocusNotifier]);
-  const [canvasSettings, setCanvasSettings] = useState<CanvasSettings>(
-    DEFAULT_CANVAS_SETTINGS,
-  );
+  const [canvasSettings, setCanvasSettings] = useState<CanvasSettings>(loadCanvasSettings);
   const handleCanvasSettingsChange = useCallback((patch: Partial<CanvasSettings>) => {
+    persistCanvasSettingsPatch(patch);
     setCanvasSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 

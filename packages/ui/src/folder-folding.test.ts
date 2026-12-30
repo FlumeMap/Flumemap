@@ -5,6 +5,7 @@ import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 import {
   applyFolderFolding,
   assignShortestUniqueLabels,
+  buildFolderHierarchy,
   computeFoldedModuleHeight,
   foldModules,
   type ModuleEdgeSummary,
@@ -240,5 +241,124 @@ describe("folder-folding", () => {
       ["module:src/server/utils", "server/utils"],
       ["module:x/b/c", "x/b/c"],
     ]);
+  });
+
+  describe("buildFolderHierarchy", () => {
+    it("collapses single-child folder chains into one frame and omits repo root wrapper", () => {
+      const modules: ModuleSummary[] = [
+        makeModule("packages/core/src/security", ["crypto.ts", "jwt.ts"]),
+        makeModule("packages/core/src/utils", ["path.ts", "format.ts"]),
+        makeModule("apps/web/src", ["app.ts", "main.ts"]),
+      ];
+
+      const hierarchy = buildFolderHierarchy(modules, 3);
+
+      // Root (.) is never emitted as a wrapper frame.
+      expect(hierarchy.frames.some((f) => f.dirPath === ".")).toBe(false);
+
+      // Single-child chain packages -> core -> src collapses into one frame.
+      expect(hierarchy.frames).toEqual([
+        {
+          id: "frame:packages/core/src",
+          dirPath: "packages/core/src",
+          label: "packages/core/src",
+          parentFrameId: null,
+          depth: 1,
+          collapsedChain: true,
+          fileCount: 4,
+          directFileCount: 0,
+          groupCount: 2,
+        },
+      ]);
+
+      // Leaf modules under the collapsed frame point to it with short relative labels.
+      const security = hierarchy.modules.find((m) => m.node.id === "module:packages/core/src/security");
+      const utils = hierarchy.modules.find((m) => m.node.id === "module:packages/core/src/utils");
+      expect(hierarchy.moduleParentFrameId[security!.node.id]).toBe("frame:packages/core/src");
+      expect(security?.label).toBe("security");
+      expect(hierarchy.moduleParentFrameId[utils!.node.id]).toBe("frame:packages/core/src");
+      expect(utils?.label).toBe("utils");
+
+      // A single leaf module chain (apps/web/src) is not wrapped in a redundant frame.
+      const web = hierarchy.modules.find((m) => m.node.id === "module:apps/web/src");
+      expect(hierarchy.moduleParentFrameId[web!.node.id]).toBeNull();
+      expect(web?.label).toBe("apps/web/src");
+    });
+
+    it("groups mixed-folder direct files into one Option A leaf card with empty label", () => {
+      const modules: ModuleSummary[] = [
+        makeModule("server", ["index.ts", "env.ts"]),
+        makeModule("server/api", ["auth.ts", "guard.ts"]),
+        makeModule("server/db", ["users.ts", "audit.ts", "session.ts"]),
+      ];
+
+      const hierarchy = buildFolderHierarchy(modules, 3);
+
+      expect(hierarchy.frames).toEqual([
+        {
+          id: "frame:server",
+          dirPath: "server",
+          label: "server",
+          parentFrameId: null,
+          depth: 1,
+          collapsedChain: false,
+          fileCount: 7,
+          directFileCount: 2,
+          groupCount: 2,
+        },
+      ]);
+
+      const directCard = hierarchy.modules.find((m) => m.node.id === "module:server");
+      expect(directCard?.label).toBe("");
+      expect(directCard?.isDirectFilesGroup).toBe(true);
+      expect(directCard?.files).toHaveLength(2);
+      expect(hierarchy.moduleParentFrameId["module:server"]).toBe("frame:server");
+
+      expect(hierarchy.moduleParentFrameId["module:server/api"]).toBe("frame:server");
+      expect(hierarchy.modules.find((m) => m.node.id === "module:server/api")?.label).toBe("api");
+      expect(hierarchy.moduleParentFrameId["module:server/db"]).toBe("frame:server");
+      expect(hierarchy.modules.find((m) => m.node.id === "module:server/db")?.label).toBe("db");
+    });
+
+    it("caps frame nesting depth for Flat, 1, 3, and All", () => {
+      const modules: ModuleSummary[] = [
+        makeModule("a/b/c/d1", ["f1.ts", "f2.ts"]),
+        makeModule("a/b/c/d2", ["f3.ts", "f4.ts"]),
+        makeModule("a/b/x1", ["f5.ts", "f6.ts"]),
+        makeModule("a/y1", ["f7.ts", "f8.ts"]),
+        makeModule("z", ["f9.ts", "f10.ts"]),
+      ];
+
+      // Flat: zero frames, all modules at root.
+      const flat = buildFolderHierarchy(modules, "flat");
+      expect(flat.frames).toEqual([]);
+      expect(flat.modules.every((m) => flat.moduleParentFrameId[m.node.id] === null)).toBe(true);
+
+      // Depth 1: only top-level frame `a`.
+      const d1 = buildFolderHierarchy(modules, 1);
+      expect(d1.frames.map((f) => [f.dirPath, f.depth, f.parentFrameId])).toEqual([
+        ["a", 1, null],
+      ]);
+      expect(d1.moduleParentFrameId["module:a/b/c/d1"]).toBe("frame:a");
+      expect(d1.modules.find((m) => m.node.id === "module:a/b/c/d1")?.label).toBe("b/c/d1");
+      expect(d1.moduleParentFrameId["module:z"]).toBeNull();
+
+      // Depth 3: frames `a` (1), `a/b` (2), `a/b/c` (3).
+      const d3 = buildFolderHierarchy(modules, 3);
+      expect(d3.frames.map((f) => [f.dirPath, f.depth, f.parentFrameId])).toEqual([
+        ["a", 1, null],
+        ["a/b", 2, "frame:a"],
+        ["a/b/c", 3, "frame:a/b"],
+      ]);
+      expect(d3.moduleParentFrameId["module:a/b/c/d1"]).toBe("frame:a/b/c");
+      expect(d3.modules.find((m) => m.node.id === "module:a/b/c/d1")?.label).toBe("d1");
+      expect(d3.moduleParentFrameId["module:a/b/x1"]).toBe("frame:a/b");
+      expect(d3.moduleParentFrameId["module:a/y1"]).toBe("frame:a");
+      expect(d3.moduleParentFrameId["module:z"]).toBeNull();
+
+      // All: matches full nesting depth for this 3-level tree.
+      const all = buildFolderHierarchy(modules, "all");
+      expect(all.frames).toEqual(d3.frames);
+    });
   });
 });

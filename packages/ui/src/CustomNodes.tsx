@@ -17,6 +17,7 @@ import { StaleSummaryBadge } from "./SummaryCoverageFilter.js";
 import { extractFirstSentence, type ResolvedSummary } from "./summary-resolution.js";
 import type { FunctionMeta, ViewMode } from "./types.js";
 
+export { FolderFrameNodeCard } from "./FolderFrameNodeCard.js";
 export { ModuleNodeCard } from "./ModuleNodeCard.js";
 
 export function HiddenHandle({ className = "", ...props }: ComponentProps<typeof Handle>) {

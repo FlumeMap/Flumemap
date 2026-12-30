@@ -216,12 +216,21 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-            <span className="truncate font-mono text-xs font-medium text-zinc-100">
-              {module.label}
-            </span>
+            {!module.isDirectFilesGroup && module.label !== "" && (
+              <>
+                <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                <span className="truncate font-mono text-xs font-medium text-zinc-100">
+                  {module.label}
+                </span>
+              </>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {(module.isDirectFilesGroup || module.label === "") && (
+              <span className="font-mono text-[0.6875rem] tabular-nums text-zinc-400">
+                {module.files.length} {module.files.length === 1 ? "file" : "files"}
+              </span>
+            )}
             {module.cycleCount > 0 && (
               <span
                 title="Contains cycle"
@@ -263,7 +272,11 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
         </div>
 
         <div className="tf-lod-detail mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
-          <span>{module.files.length} files</span>
+          {module.isDirectFilesGroup || module.label === "" ? (
+            <span />
+          ) : (
+            <span>{module.files.length} files</span>
+          )}
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-0.5 text-cyan-400" title="Inbound imports">
               <ArrowDownLeft className="h-3 w-3" />

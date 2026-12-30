@@ -1,6 +1,12 @@
 import type { Edge, EntryPointNode, FileNode } from "@flumemap/core/schema";
 import type { ModuleSummary, PrototypeDataset } from "./types.js";
 
+export {
+  buildFolderHierarchy,
+  type FolderFrame,
+  type FolderHierarchyResult,
+} from "./folder-hierarchy.js";
+
 export interface ModuleEdgeSummary {
   fromModule: string;
   toModule: string;
