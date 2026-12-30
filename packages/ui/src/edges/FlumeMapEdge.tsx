@@ -168,7 +168,7 @@ export function FlumeMapEdge({
                   ? "border-amber-400/50 bg-[#14110b] text-amber-300"
                   : visual?.isInbound
                     ? "border-emerald-400/50 bg-[#0d1213] text-emerald-300"
-                    : "border-cyan-400/50 bg-[#0b1114] text-cyan-300"
+                    : "border-cyan-400/50 bg-accent-surface text-cyan-300"
                 : "border-white/[0.1] bg-[#0b0d11] text-zinc-400"
             }`}
           >

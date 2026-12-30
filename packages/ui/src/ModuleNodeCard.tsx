@@ -184,7 +184,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
         moduleToneStyle
           ? moduleToneStyle.border
           : isSelected || isExpanded
-            ? "border-cyan-400/50 bg-[#0b1114]"
+            ? "border-cyan-400/50 bg-accent-surface"
             : isHovered
               ? "border-white/[0.18]"
               : "border-white/[0.08] hover:border-white/[0.16]"
