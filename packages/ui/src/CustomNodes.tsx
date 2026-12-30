@@ -88,6 +88,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     isCollapsed,
     isSelected,
     isDimmed,
+    dimmedByCoverage = false,
     hasActiveFocus = false,
     focusTone = null,
     focusFunctionTones,
@@ -106,6 +107,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     isCollapsed: boolean;
     isSelected: boolean;
     isDimmed?: boolean;
+    dimmedByCoverage?: boolean;
     hasActiveFocus?: boolean;
     focusTone?: FocusTone | null;
     focusFunctionTones?: Record<string, FocusTone>;
@@ -129,7 +131,11 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
     <div
       data-focus-tone={focusTone ?? undefined}
       className={`h-full w-full overflow-hidden rounded-md border bg-[#0b0d11] transition-opacity duration-150 ${
-        isDimmed && !isSelected ? "opacity-55 hover:opacity-100" : ""
+        dimmedByCoverage
+          ? "opacity-25 hover:opacity-100"
+          : isDimmed && !isSelected
+            ? "opacity-55 hover:opacity-100"
+            : ""
       } ${
         fileToneStyle
           ? fileToneStyle.border

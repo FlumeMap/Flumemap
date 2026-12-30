@@ -4,6 +4,7 @@ import {
   type SummaryEntry,
   type SummaryFreshness,
 } from "@flumemap/core/summary";
+import { matchesRailFilter } from "./rail-taxonomy.js";
 
 export type ResolvedSummarySource = "fresh" | "stale" | "jsdoc" | "fallback";
 
@@ -16,11 +17,17 @@ export interface ResolvedSummary {
 
 export type SummaryCoverageFilter = "all" | SummaryFreshness;
 
+export interface SummaryCoverageKindCounts {
+  fn: number;
+  file: number;
+}
+
 export interface SummaryCoverageCounts {
   fresh: number;
   stale: number;
   missing: number;
   total: number;
+  byKind: Record<SummaryFreshness, SummaryCoverageKindCounts>;
 }
 
 // Require whitespace after punctuation so paths like `src/auth.ts` stay intact.
@@ -100,9 +107,11 @@ export function computeSummaryCoverageCounts(
   entries: Record<string, SummaryEntry>,
   freshnessOverrides?: Record<string, SummaryFreshness>,
 ): SummaryCoverageCounts {
-  let fresh = 0;
-  let stale = 0;
-  let missing = 0;
+  const byKind: Record<SummaryFreshness, SummaryCoverageKindCounts> = {
+    fresh: { fn: 0, file: 0 },
+    stale: { fn: 0, file: 0 },
+    missing: { fn: 0, file: 0 },
+  };
 
   for (const node of nodes) {
     if (node.kind !== "file" && node.kind !== "function") continue;
@@ -110,12 +119,27 @@ export function computeSummaryCoverageCounts(
       freshnessOverrides?.[node.id] ??
       getSummaryFreshness(node, entries) ??
       "missing";
-    if (status === "fresh") fresh += 1;
-    else if (status === "stale") stale += 1;
-    else missing += 1;
+    if (node.kind === "file") byKind[status].file += 1;
+    else byKind[status].fn += 1;
   }
 
-  return { fresh, stale, missing, total: fresh + stale + missing };
+  const fresh = byKind.fresh.fn + byKind.fresh.file;
+  const stale = byKind.stale.fn + byKind.stale.file;
+  const missing = byKind.missing.fn + byKind.missing.file;
+
+  return { fresh, stale, missing, total: fresh + stale + missing, byKind };
+}
+
+/** Format compact split Function/File coverage count label (e.g. `33 fn / 17 fl`). */
+export function formatCoverageCountLabel(counts: SummaryCoverageKindCounts): string {
+  return `${counts.fn} fn / ${counts.file} fl`;
+}
+
+/** Format pluralized hover title for split Function/File coverage counts (e.g. `33 functions / 17 files`). */
+export function formatCoverageCountTitle(counts: SummaryCoverageKindCounts): string {
+  const fnLabel = counts.fn === 1 ? "function" : "functions";
+  const fileLabel = counts.file === 1 ? "file" : "files";
+  return `${counts.fn} ${fnLabel} / ${counts.file} ${fileLabel}`;
 }
 
 /** Return true when a node's Summary freshness satisfies the active coverage filter. */
@@ -124,4 +148,50 @@ export function matchesSummaryCoverageFilter(
   filter: SummaryCoverageFilter,
 ): boolean {
   return filter === "all" || status === filter;
+}
+
+export interface CoverageMatchTargets {
+  matchedFileIds: Set<string>;
+  matchedModuleIds: Set<string>;
+}
+
+/**
+ * Compute File and parent Module IDs matching both `summaryCoverageFilter` and
+ * `activeRoleFilter` using AND logic. Returns empty sets when filter is `"all"`.
+ */
+export function computeCoverageMatchTargets(params: {
+  nodes: readonly Node[];
+  entries: Record<string, SummaryEntry>;
+  freshnessOverrides?: Record<string, SummaryFreshness>;
+  summaryCoverageFilter: SummaryCoverageFilter;
+  activeRoleFilter: string | null;
+}): CoverageMatchTargets {
+  const {
+    nodes,
+    entries,
+    freshnessOverrides,
+    summaryCoverageFilter,
+    activeRoleFilter,
+  } = params;
+  const matchedFileIds = new Set<string>();
+  const matchedModuleIds = new Set<string>();
+  if (summaryCoverageFilter === "all") {
+    return { matchedFileIds, matchedModuleIds };
+  }
+
+  for (const node of nodes) {
+    if (node.kind !== "file") continue;
+    if (activeRoleFilter && !matchesRailFilter(node, activeRoleFilter)) continue;
+    const status =
+      freshnessOverrides?.[node.id] ??
+      getSummaryFreshness(node, entries) ??
+      "missing";
+    if (!matchesSummaryCoverageFilter(status, summaryCoverageFilter)) continue;
+    matchedFileIds.add(node.id);
+    if (node.parentId) {
+      matchedModuleIds.add(node.parentId);
+    }
+  }
+
+  return { matchedFileIds, matchedModuleIds };
 }

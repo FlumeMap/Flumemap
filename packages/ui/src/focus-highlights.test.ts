@@ -430,4 +430,157 @@ describe("focus-highlights", () => {
       }),
     ).toBe(true);
   });
+
+  it("updateNodesForFocus dims non-matching Modules under coverage filter and spotlights hoveredFileId", () => {
+    const dataset: PrototypeDataset = {
+      allNodesById: {
+        "module:src/auth": { id: "module:src/auth", kind: "module" },
+        "module:src/billing": { id: "module:src/billing", kind: "module" },
+        "file:src/auth/login.ts": {
+          id: "file:src/auth/login.ts",
+          kind: "file",
+          role: "service",
+          parentId: "module:src/auth",
+          hash: "h-login",
+        },
+        "file:src/auth/token.ts": {
+          id: "file:src/auth/token.ts",
+          kind: "file",
+          role: "utility",
+          parentId: "module:src/auth",
+          hash: "h-token",
+        },
+        "file:src/billing/charge.ts": {
+          id: "file:src/billing/charge.ts",
+          kind: "file",
+          role: "service",
+          parentId: "module:src/billing",
+          hash: "h-charge",
+        },
+      },
+      modules: [],
+      moduleEdges: [],
+      summaries: {
+        entries: {
+          "file:src/auth/login.ts": { hash: "h-login", text: "Fresh login", source: "llm" },
+        },
+      },
+      graph: {
+        nodes: [
+          { id: "module:src/auth", kind: "module" },
+          { id: "module:src/billing", kind: "module" },
+          {
+            id: "file:src/auth/login.ts",
+            kind: "file",
+            role: "service",
+            parentId: "module:src/auth",
+            hash: "h-login",
+          },
+          {
+            id: "file:src/auth/token.ts",
+            kind: "file",
+            role: "utility",
+            parentId: "module:src/auth",
+            hash: "h-token",
+          },
+          {
+            id: "file:src/billing/charge.ts",
+            kind: "file",
+            role: "service",
+            parentId: "module:src/billing",
+            hash: "h-charge",
+          },
+        ],
+        edges: [],
+      },
+    } as unknown as PrototypeDataset;
+
+    const nodes: RFNode[] = [
+      { id: "module:src/auth", type: "moduleNode", position: { x: 0, y: 0 }, data: {} },
+      { id: "module:src/billing", type: "moduleNode", position: { x: 100, y: 0 }, data: {} },
+    ];
+
+    // 1. Fresh filter lights only src/auth.
+    const freshFiltered = updateNodesForFocus({
+      nodes,
+      dataset,
+      activeModuleId: null,
+      expandedModuleId: null,
+      selectedNodeId: null,
+      highlightedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+      summaryCoverageFilter: "fresh",
+      archFocus: emptyArchFocus,
+      edgeEndpoints: null,
+      edgeHighlightFileIds: [],
+      callbacks: noopCallbacks,
+    });
+    expect(freshFiltered.find((n) => n.id === "module:src/auth")!.data.dimmedByCoverage).toBe(false);
+    expect(freshFiltered.find((n) => n.id === "module:src/billing")!.data.dimmedByCoverage).toBe(true);
+    expect(
+      (freshFiltered.find((n) => n.id === "module:src/auth")!.data.coverageMatchedFileIds as ReadonlySet<string>)
+        .has("file:src/auth/login.ts"),
+    ).toBe(true);
+
+    // 2. Missing + role:service AND composition dims src/auth (its missing file is utility, not service).
+    const andFiltered = updateNodesForFocus({
+      nodes,
+      dataset,
+      activeModuleId: null,
+      expandedModuleId: null,
+      selectedNodeId: null,
+      highlightedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: "service",
+      summaryCoverageFilter: "missing",
+      archFocus: emptyArchFocus,
+      edgeEndpoints: null,
+      edgeHighlightFileIds: [],
+      callbacks: noopCallbacks,
+    });
+    expect(andFiltered.find((n) => n.id === "module:src/auth")!.data.dimmedByCoverage).toBe(true);
+    expect(andFiltered.find((n) => n.id === "module:src/billing")!.data.dimmedByCoverage).toBe(false);
+
+    // 3. Hovering a single file spotlights ONLY its parent Module, then unhover restores full filtered set.
+    const spotlighted = updateNodesForFocus({
+      nodes,
+      dataset,
+      activeModuleId: null,
+      expandedModuleId: null,
+      selectedNodeId: null,
+      highlightedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: "file:src/billing/charge.ts",
+      activeRoleFilter: null,
+      summaryCoverageFilter: "missing",
+      archFocus: emptyArchFocus,
+      edgeEndpoints: null,
+      edgeHighlightFileIds: [],
+      callbacks: noopCallbacks,
+    });
+    expect(spotlighted.find((n) => n.id === "module:src/billing")!.data.dimmedByCoverage).toBe(false);
+    expect(spotlighted.find((n) => n.id === "module:src/auth")!.data.dimmedByCoverage).toBe(true);
+
+    const restored = updateNodesForFocus({
+      nodes: spotlighted,
+      dataset,
+      activeModuleId: null,
+      expandedModuleId: null,
+      selectedNodeId: null,
+      highlightedNodeId: null,
+      hoveredNodeId: null,
+      hoveredFileId: null,
+      activeRoleFilter: null,
+      summaryCoverageFilter: "missing",
+      archFocus: emptyArchFocus,
+      edgeEndpoints: null,
+      edgeHighlightFileIds: [],
+      callbacks: noopCallbacks,
+    });
+    expect(restored.find((n) => n.id === "module:src/billing")!.data.dimmedByCoverage).toBe(false);
+    expect(restored.find((n) => n.id === "module:src/auth")!.data.dimmedByCoverage).toBe(false);
+  });
 });
