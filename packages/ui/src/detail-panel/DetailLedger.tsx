@@ -76,11 +76,19 @@ export function DetailLedger({
   const [askInput, setAskInput] = useState("");
   const [messages, setMessages] = useState<AskMessage[]>([]);
   const [moduleFileLimit, setModuleFileLimit] = useState(MODULE_FILES_PAGE_SIZE);
-  const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
+  // Scope jump highlights to the target node so switching nodes externally cannot leak a stale line.
+  const [highlightedTarget, setHighlightedTarget] = useState<{
+    nodeId: string;
+    line: number;
+  } | null>(null);
   const [hoverPopover, setHoverPopover] = useState<HoverPopoverState | null>(null);
   const [, setCacheTick] = useState(0);
 
   const selectedNode = selectedNodeId ? dataset.allNodesById[selectedNodeId] : undefined;
+  const activeHighlightedLine =
+    selectedNode && highlightedTarget?.nodeId === selectedNode.id
+      ? highlightedTarget.line
+      : null;
   const moduleSummary =
     selectedNode?.kind === "module"
       ? dataset.modules.find((m) => m.node.id === selectedNode.id)
@@ -91,6 +99,10 @@ export function DetailLedger({
     setModuleFileLimit(MODULE_FILES_PAGE_SIZE);
     setHoverPopover(null);
   }, [selectedNodeId]);
+
+  useEffect(() => {
+    setHighlightedTarget(null);
+  }, [activeEntryPointId]);
 
   const repoMetrics = useMemo(
     () => computeRepoOverviewMetrics(dataset, reviewStatuses),
@@ -108,14 +120,14 @@ export function DetailLedger({
   }, [selectedNode]);
 
   const handleSelectFileOverview = (fileId: string) => {
-    setHighlightedLine(null);
+    setHighlightedTarget(null);
     setHoverPopover(null);
     onSelectFile(fileId);
     setTopTab("overview");
   };
 
   const handleSelectNodeClean = (nodeId: string) => {
-    setHighlightedLine(null);
+    setHighlightedTarget(null);
     setHoverPopover(null);
     onSelectNode(nodeId);
   };
@@ -123,7 +135,7 @@ export function DetailLedger({
   const handleJumpToRef = (ref: UnresolvedReference) => {
     setHoverPopover(null);
     setTopTab("overview");
-    setHighlightedLine(ref.line ?? null);
+    setHighlightedTarget(ref.line ? { nodeId: ref.from, line: ref.line } : null);
     if (ref.from.startsWith("file:")) {
       setSubTab("code");
       onSelectFile(ref.from);
@@ -248,7 +260,7 @@ export function DetailLedger({
           onSubTabChange={setSubTab}
           walkDirection={walkDirection}
           onWalkDirectionChange={setWalkDirection}
-          highlightedLine={highlightedLine}
+          highlightedLine={activeHighlightedLine}
           canGoBack={canGoBack}
           onBack={onBack}
           onFocusNode={onFocusNode}
@@ -277,7 +289,7 @@ export function DetailLedger({
           activeEntryPointId={activeEntryPointId}
           viewMode={viewMode}
           reviewStatuses={reviewStatuses}
-          highlightedLine={highlightedLine}
+          highlightedLine={activeHighlightedLine}
           copiedFocus={copiedFocus}
           onCopyFocus={handleCopyFocus}
           canGoBack={canGoBack}

@@ -333,6 +333,103 @@ describe("RightDetailPane seam", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("clears highlighted code line when selectedNodeId switches externally", async () => {
+    const dataset = buildDataset();
+    dataset.repoRoot = "/repo/demo";
+    dataset.graph.nodes.push({
+      id: "fn:src/routes/users.ts#getUsers",
+      kind: "function",
+      parentId: "file:src/routes/users.ts",
+      startLine: 10,
+      endLine: 20,
+    });
+    // Ensure target function covers the same line 16 so a leaked highlight would light it up.
+    const queryUsersNode = dataset.graph.nodes.find(
+      (n) => n.id === "fn:src/lib/db.ts#queryUsers",
+    );
+    if (queryUsersNode && queryUsersNode.kind === "function") {
+      queryUsersNode.startLine = 10;
+      queryUsersNode.endLine = 20;
+    }
+    dataset.graph.unresolved = [
+      {
+        kind: "call",
+        from: "fn:src/routes/users.ts#getUsers",
+        reason: "external",
+        codeSnippet: "fetchUsers()",
+        line: 16,
+      },
+    ];
+    dataset.allNodesById = Object.fromEntries(dataset.graph.nodes.map((n) => [n.id, n]));
+
+    const lines10To20 = Array.from({ length: 11 }, (_, i) => `const line${10 + i} = ${10 + i};`).join("\n");
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      const urlStr = String(url);
+      const file = urlStr.includes("db.ts") ? "src/lib/db.ts" : "src/routes/users.ts";
+      return {
+        ok: true,
+        json: async () => ({
+          file,
+          startLine: 10,
+          endLine: 20,
+          content: lines10To20,
+          lineCount: 25,
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const container = dom.window.document.createElement("div");
+    dom.window.document.body.appendChild(container);
+    root = createRoot(container);
+
+    let currentSelectedId = "file:src/routes/users.ts";
+    let currentViewMode: "plain" | "code" = "plain";
+    const renderPane = (selectedNodeId: string, viewMode: "plain" | "code", activeEntryPointId?: string) =>
+      act(async () => {
+        root!.render(
+          createElement(RightDetailPane, {
+            dataset,
+            selectedNodeId,
+            activeEntryPointId,
+            viewMode,
+            onClose: () => {},
+            onSelectNode: (id) => {
+              currentSelectedId = id;
+            },
+            onSelectFile: (id) => {
+              currentSelectedId = id;
+            },
+            onSelectEntryPoint: () => {},
+            onViewModeChange: (mode) => {
+              currentViewMode = mode;
+            },
+          }),
+        );
+      });
+
+    try {
+      await renderPane(currentSelectedId, currentViewMode, "entry:http:GET /users");
+
+      // Click the unresolved ref row to jump to getUsers at line 16.
+      const refRow = container.querySelector('[data-testid="unresolved-ref-row"]') as HTMLElement | null;
+      expect(refRow).not.toBeNull();
+      await act(async () => refRow!.click());
+      await renderPane(currentSelectedId, currentViewMode, "entry:http:GET /users");
+
+      expect(currentSelectedId).toBe("fn:src/routes/users.ts#getUsers");
+      expect(currentViewMode).toBe("code");
+      const highlightedOnOrigin = container.querySelector('[data-line="16"][data-highlighted="true"]');
+      expect(highlightedOnOrigin).not.toBeNull();
+
+      // Simulate switching entry points from the left sidebar to a different function containing line 16.
+      await renderPane("fn:src/lib/db.ts#queryUsers", "code", "entry:http:GET /db");
+      expect(container.querySelector('[data-highlighted="true"]')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("detail-panel navigation stack and jump helpers", () => {
