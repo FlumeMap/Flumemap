@@ -11,9 +11,9 @@ import {
 import type { PrototypeDataset } from "./types.js";
 
 const COVERAGE_ITEMS = [
-  { key: "fresh", label: "Fresh" },
-  { key: "stale", label: "Stale" },
-  { key: "missing", label: "Missing" },
+  { key: "fresh", label: "Fresh", meaning: "Summary matches current source code" },
+  { key: "stale", label: "Stale", meaning: "Source changed since summary was written" },
+  { key: "missing", label: "Missing", meaning: "No summary written yet" },
 ] as const;
 
 const COVERAGE_CHIP_STYLES: Record<
@@ -165,7 +165,7 @@ export function SummaryCoverageFilterBar({
           </span>
         </div>
         <div className="grid grid-cols-3 gap-1.5">
-          {COVERAGE_ITEMS.map(({ key, label }) => {
+          {COVERAGE_ITEMS.map(({ key, label, meaning }) => {
             const active = activeFilter === key;
             const kindCounts = counts.byKind[key];
             const isEmpty = kindCounts.fn === 0 && kindCounts.file === 0;
@@ -177,7 +177,7 @@ export function SummaryCoverageFilterBar({
                 data-coverage={key}
                 aria-pressed={active}
                 disabled={isEmpty && !active}
-                title={formatCoverageCountTitle(kindCounts)}
+                title={`${meaning}\n${formatCoverageCountTitle(kindCounts)}`}
                 onClick={() => onChange?.(active ? "all" : key)}
                 className={`flex flex-col rounded border px-2 py-1.5 text-left transition-colors active:scale-[0.98] ${
                   active

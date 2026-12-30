@@ -549,9 +549,9 @@ describe("App live /api/* integration", () => {
     const freshBtn = coverageSection!.querySelector('button[data-coverage="fresh"]') as HTMLButtonElement;
     const staleBtn = coverageSection!.querySelector('button[data-coverage="stale"]') as HTMLButtonElement;
     const missingBtn = coverageSection!.querySelector('button[data-coverage="missing"]') as HTMLButtonElement;
-    expect(freshBtn.getAttribute("title")).toBe("0 functions / 1 file");
-    expect(staleBtn.getAttribute("title")).toBe("0 functions / 1 file");
-    expect(missingBtn.getAttribute("title")).toBe("0 functions / 1 file");
+    expect(freshBtn.getAttribute("title")).toBe("Summary matches current source code\n0 functions / 1 file");
+    expect(staleBtn.getAttribute("title")).toBe("Source changed since summary was written\n0 functions / 1 file");
+    expect(missingBtn.getAttribute("title")).toBe("No summary written yet\n0 functions / 1 file");
     expect(freshBtn).toBeTruthy();
     expect(staleBtn).toBeTruthy();
     expect(missingBtn.className).toContain("border-dashed");

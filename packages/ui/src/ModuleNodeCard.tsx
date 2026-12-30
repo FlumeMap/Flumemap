@@ -232,72 +232,59 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
     module.files,
   ]);
 
+  const borderClass = moduleToneStyle
+    ? moduleToneStyle.border
+    : isSelected || isExpanded
+      ? "border-cyan-400/50 bg-accent-surface"
+      : moduleMatchedByCoverage && coverageStyle
+        ? coverageStyle.border
+        : isHovered
+          ? "border-white/[0.18]"
+          : isDirectGroup
+            ? "border-white/[0.08]"
+            : "border-white/[0.08] hover:border-white/[0.16]";
+  const dimClass = dimmedByCoverage
+    ? "opacity-25 hover:opacity-100"
+    : !hasMatchingRole || isDimmed
+      ? "opacity-55 hover:opacity-100"
+      : "";
+  const shapeClass = isDirectGroup ? "rounded-t-[10px] rounded-b-none border-0 border-b" : "rounded-md border";
+  const headerClass = isDirectGroup ? "bg-white/[0.025]" : "border-b border-white/[0.08] bg-white/[0.02] px-3 py-2";
+  const headerRowClass = isDirectGroup ? "gap-3 px-3.5 pt-2.5 pb-2" : "gap-2";
+  const barClass = isDirectGroup ? "" : "mt-1.5 rounded-full";
+  const topBarClass = moduleToneStyle
+    ? moduleToneStyle.bar
+    : isSelected || isExpanded
+      ? "bg-cyan-400"
+      : coverageStyle?.bar;
+
   return (
     <div
       data-focus-tone={focusTone ?? undefined}
-      className={`relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-md border bg-[#0b0d11] transition-[opacity,border-color,background-color] duration-150 ease-out ${
-        dimmedByCoverage
-          ? "opacity-25 hover:opacity-100"
-          : !hasMatchingRole || isDimmed
-            ? "opacity-55 hover:opacity-100"
-            : ""
-      } ${
-        moduleToneStyle
-          ? moduleToneStyle.border
-          : isSelected || isExpanded
-            ? "border-cyan-400/50 bg-accent-surface"
-            : moduleMatchedByCoverage && coverageStyle
-              ? coverageStyle.border
-              : isHovered
-                ? "border-white/[0.18]"
-                : "border-white/[0.08] hover:border-white/[0.16]"
-      }`}
+      className={`relative flex h-full w-full cursor-pointer flex-col overflow-hidden bg-[#0b0d11] transition-[opacity,border-color,background-color] duration-150 ease-out ${shapeClass} ${dimClass} ${borderClass}`}
     >
-      {(moduleToneStyle || isSelected || isExpanded || (moduleMatchedByCoverage && coverageStyle)) && (
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${
-            moduleToneStyle
-              ? moduleToneStyle.bar
-              : isSelected || isExpanded
-                ? "bg-cyan-400"
-                : coverageStyle!.bar
-          }`}
-        />
+      {topBarClass && (moduleToneStyle || isSelected || isExpanded || moduleMatchedByCoverage) && (
+        <span aria-hidden="true" className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${topBarClass}`} />
       )}
       <HiddenHandle id={`${module.node.id}:target:left`} type="target" position={Position.Left} />
       <HiddenHandle id={`${module.node.id}:source:left`} type="source" position={Position.Left} />
 
       {/* Ledger header strip */}
       <div
-        onClick={
-          isExpanded
-            ? (e) => {
-                e.stopPropagation();
-                onCollapse?.();
-              }
-            : undefined
-        }
+        onClick={isExpanded ? (e) => { e.stopPropagation(); onCollapse?.(); } : undefined}
         title={isExpanded ? "Click to collapse folder" : undefined}
-        className="shrink-0 border-b border-white/[0.08] bg-white/[0.02] px-3 py-2"
+        className={`shrink-0 ${headerClass}`}
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className={`flex items-center justify-between ${headerRowClass}`}>
           <div className="flex min-w-0 items-center gap-1.5">
             {isDirectGroup ? (
-              <>
-                <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                <span className="truncate font-mono text-[12.5px] font-semibold text-zinc-100">
-                  {module.label}/
-                </span>
-              </>
+              <Folder className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
             ) : (
-              <>
-                <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                <span className="truncate font-mono text-xs font-medium text-zinc-100">
-                  {module.label}
-                </span>
-              </>
+              <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
             )}
+            <span className={`truncate font-mono text-zinc-100 ${isDirectGroup ? "text-[12.5px] font-semibold" : "text-xs font-medium"}`}>
+              {isDirectGroup ? `${module.label}/` : module.label}
+            </span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {isDirectGroup && (
@@ -327,10 +314,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             {isExpanded && (
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCollapse?.();
-                }}
+                onClick={(e) => { e.stopPropagation(); onCollapse?.(); }}
                 className="rounded p-0.5 text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-zinc-100 active:scale-[0.98]"
                 title="Collapse folder"
               >
@@ -340,7 +324,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           </div>
         </div>
 
-        <div className="tf-lod-detail mt-1.5 flex h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]">
+        <div className={`tf-lod-detail flex h-[2px] w-full overflow-hidden bg-white/[0.06] ${barClass}`}>
           {roleSegments.map((seg) => (
             <span key={seg.role} style={{ width: `${seg.pct}%` }} className={`h-full ${seg.color}`} />
           ))}
@@ -355,7 +339,9 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             </div>
           </div>
         ) : (
-          matchedBadge && <div className="tf-lod-detail mt-1 flex justify-end">{matchedBadge}</div>
+          matchedBadge && (
+            <div className="tf-lod-detail flex justify-end border-b border-white/[0.06] px-3.5 py-1">{matchedBadge}</div>
+          )
         )}
       </div>
 

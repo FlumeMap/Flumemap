@@ -275,10 +275,99 @@ describe("layoutArchitectureMap compound folder frames", () => {
     }
 
     const directCard = res.nodes.find((n) => n.id === "module:server");
+    const serverFrame = res.nodes.find((n) => n.id === "frame:server");
     expect(directCard?.parentId).toBe("frame:server");
+    expect(directCard?.position).toEqual({ x: 0, y: 0 });
+    expect(directCard?.draggable).toBe(false);
+    expect(directCard?.style?.width).toBe(serverFrame?.style?.width);
+    expect(Number(serverFrame?.style?.width)).toBeGreaterThanOrEqual(288);
+
+    const directHeight = Number(directCard?.style?.height);
+    const siblings = res.nodes.filter(
+      (n) => n.parentId === "frame:server" && n.id !== "module:server",
+    );
+    expect(siblings.length).toBeGreaterThan(0);
+    for (const sib of siblings) {
+      expect(sib.position.y).toBeGreaterThanOrEqual(directHeight);
+      expect(sib.position.y + Number(sib.style?.height)).toBeLessThanOrEqual(
+        Number(serverFrame?.style?.height),
+      );
+    }
+
     const directMod = (directCard?.data as { module: ModuleSummary }).module;
     expect(directMod.label).toBe("server");
     expect(directMod.isDirectFilesGroup).toBe(true);
     expect(directMod.files).toHaveLength(2);
+  });
+
+  it("expands ancestor frames bottom-up when a nested mixed folder grows by directHeight", async () => {
+    const modules = [
+      makeModule("src/app", ["layout.tsx", "route.ts", "sitemap.ts"]),
+      makeModule("src/app/locale", ["page.tsx", "loading.tsx"]),
+      makeModule("src/components", ["header.tsx", "footer.tsx"]),
+    ];
+    const allNodesById: PrototypeDataset["allNodesById"] = {};
+    const nodes: Graph["nodes"] = [];
+    for (const mod of modules) {
+      nodes.push(mod.node);
+      allNodesById[mod.node.id] = mod.node;
+      for (const file of mod.files) {
+        nodes.push(file);
+        allNodesById[file.id] = file;
+      }
+    }
+    const dataset: PrototypeDataset = {
+      repoName: "next-boilerplate",
+      graph: {
+        metadata: {
+          schemaVersion: SCHEMA_VERSION,
+          generatedAt: "2026-12-30T00:00:00.000Z",
+          frameworks: ["nextjs"],
+          resolutionStats: { totalImports: 1, resolvedImports: 1 },
+        },
+        nodes,
+        edges: [
+          { kind: "imports", from: "file:src/app/layout.tsx", to: "file:src/components/header.tsx" },
+        ],
+      },
+      modules,
+      moduleEdges: [
+        {
+          fromModule: "module:src/app",
+          toModule: "module:src/components",
+          edgeCount: 1,
+          kinds: ["imports"],
+        },
+      ],
+      functionMeta: {},
+      issues: [],
+      entryPoints: [],
+      allNodesById,
+    };
+
+    const res = await layoutArchitectureMap({
+      dataset,
+      expandedModuleId: null,
+      folderNestingDepth: 3,
+    });
+
+    const srcFrame = res.nodes.find((n) => n.id === "frame:src")!;
+    const appFrame = res.nodes.find((n) => n.id === "frame:src/app")!;
+    const directCard = res.nodes.find((n) => n.id === "module:src/app")!;
+    const localeCard = res.nodes.find((n) => n.id === "module:src/app/locale")!;
+
+    expect(directCard.position).toEqual({ x: 0, y: 0 });
+    expect(directCard.draggable).toBe(false);
+    expect(directCard.style?.width).toBe(appFrame.style?.width);
+    expect(localeCard.position.y).toBeGreaterThanOrEqual(Number(directCard.style?.height));
+    expect(localeCard.position.y + Number(localeCard.style?.height)).toBeLessThanOrEqual(
+      Number(appFrame.style?.height),
+    );
+    expect(appFrame.position.y + Number(appFrame.style?.height)).toBeLessThanOrEqual(
+      Number(srcFrame.style?.height),
+    );
+    expect(appFrame.position.x + Number(appFrame.style?.width)).toBeLessThanOrEqual(
+      Number(srcFrame.style?.width),
+    );
   });
 });
