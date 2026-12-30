@@ -80,7 +80,9 @@ describe("startServer", () => {
       };
       modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
       files: Array<{ id: string; kind: string; role: string; parentId?: string }>;
+      functions: Array<{ id: string; kind: string; parentId?: string; jsdoc?: string }>;
       importEdges: Array<{ kind: string; from: string; to: string; order?: number }>;
+      handlesEdges: Array<{ kind: string; from: string; to: string; order?: number }>;
       moduleEdges: Array<{ from: string; to: string; kind: string; count: number }>;
       fileRoles: Record<string, number>;
       hubs: { imports: unknown[]; calls: unknown[] };
@@ -93,11 +95,23 @@ describe("startServer", () => {
     expect(overview.metadata.resolutionStats.totalImports).toBeGreaterThanOrEqual(1);
     expect(overview.modules.length).toBeGreaterThanOrEqual(1);
     expect(overview.files.length).toBe(2);
+    expect(overview.functions.map((f) => f.id)).toEqual([
+      "fn:src/lib/greet.ts#buildGreeting",
+      "fn:src/routes/health.ts#handleHealth",
+    ]);
     expect(overview.importEdges).toEqual([
       {
         kind: "imports",
         from: "file:src/routes/health.ts",
         to: "file:src/lib/greet.ts",
+      },
+    ]);
+    expect(overview.handlesEdges).toEqual([
+      {
+        kind: "handles",
+        from: "entry:http:GET /health",
+        to: "fn:src/routes/health.ts#handleHealth",
+        order: 0,
       },
     ]);
     expect(overview.moduleEdges.length).toBeGreaterThanOrEqual(1);

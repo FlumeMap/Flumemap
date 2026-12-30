@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, type Graph } from "@flumemap/core/schema";
+import { buildDatasetFromApi } from "./api-dataset.js";
 import { buildPrototypeDataset } from "./__fixtures__/mock-data.js";
 import { computeGraphInsights } from "./rail-insights.js";
 import {
@@ -521,5 +522,80 @@ describe("rail-insights", () => {
         insights.unresolvableRefs.length +
         insights.dynamicRefs.length,
     );
+  });
+
+  it("populates missingJsdoc from overview functions and handlesEdges before any flow is fetched", () => {
+    const dataset = buildDatasetFromApi(
+      {
+        repoName: "api-repo",
+        metadata: {
+          schemaVersion: SCHEMA_VERSION,
+          generatedAt: "2026-12-15T00:00:00.000Z",
+          frameworks: ["express"],
+          resolutionStats: { totalImports: 0, resolvedImports: 0 },
+        },
+        modules: [{ id: "module:src", fileCount: 1, entryPointCount: 1 }],
+        files: [{ id: "file:src/handler.ts", kind: "file", role: "api_endpoint", parentId: "module:src" }],
+        functions: [
+          {
+            id: "fn:src/handler.ts#getUser",
+            kind: "function",
+            parentId: "file:src/handler.ts",
+            startLine: 1,
+            endLine: 5,
+          },
+          {
+            id: "fn:src/handler.ts#helper",
+            kind: "function",
+            parentId: "file:src/handler.ts",
+            startLine: 7,
+            endLine: 12,
+            exported: true,
+          },
+          {
+            id: "fn:src/handler.ts#documented",
+            kind: "function",
+            parentId: "file:src/handler.ts",
+            startLine: 14,
+            endLine: 20,
+            exported: true,
+            jsdoc: "Has JSDoc.",
+          },
+        ],
+        importEdges: [],
+        handlesEdges: [
+          {
+            kind: "handles",
+            from: "entry:http:GET /user",
+            to: "fn:src/handler.ts#getUser",
+            order: 0,
+          },
+        ],
+        moduleEdges: [],
+        fileRoles: { api_endpoint: 1 },
+        hubs: { imports: [], calls: [] },
+        cycles: { imports: [], calls: [] },
+        unresolved: { total: 0, byKind: {}, byReason: {}, items: [] },
+      },
+      {
+        entries: [
+          {
+            id: "entry:http:GET /user",
+            label: "GET /user",
+            tag: "http",
+            fileId: "file:src/handler.ts",
+            moduleId: "module:src",
+          },
+        ],
+        grouped: {},
+      },
+      {},
+    );
+
+    const insights = computeGraphInsights(dataset);
+    expect(insights.missingJsdoc.map((item) => [item.nodeId, item.fileId, item.metric])).toEqual([
+      ["fn:src/handler.ts#getUser", "file:src/handler.ts", "entry"],
+      ["fn:src/handler.ts#helper", "file:src/handler.ts", "export"],
+    ]);
   });
 });

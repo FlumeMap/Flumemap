@@ -153,12 +153,20 @@ export function buildDatasetFromApi(
 
   const entryById = new Map(entryPoints.map((ep) => [ep.id, ep]));
 
-  // Merge function nodes, edges, and unresolved items from all fetched flows.
+  // Merge function nodes, edges, and unresolved items from overview and all fetched flows.
   const fnNodesById = new Map<string, FunctionNode>();
   const edgeMap = new Map<string, Edge>();
   const unresolvedMap = new Map<string, UnresolvedReference>();
 
+  for (const fn of overview.functions ?? []) {
+    fnNodesById.set(fn.id, fn);
+  }
+
   for (const edge of overview.importEdges ?? []) {
+    edgeMap.set(`${edge.kind}:${edge.from}->${edge.to}:${edge.order ?? ""}`, edge);
+  }
+
+  for (const edge of overview.handlesEdges ?? []) {
     edgeMap.set(`${edge.kind}:${edge.from}->${edge.to}:${edge.order ?? ""}`, edge);
   }
 

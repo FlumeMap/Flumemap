@@ -15,6 +15,7 @@ import { FOCUS_TONE_STYLES } from "./focus-transport.js";
 import type { ExpandedScrollWindow } from "./graph-highlight.js";
 import { isRowDimmedByFocus } from "./node-focus.js";
 import { matchesRailFilter, roleDotClass } from "./rail-taxonomy.js";
+import { COVERAGE_CARD_STYLES } from "./SummaryCoverageFilter.js";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import type { ModuleSummary } from "./types.js";
 
@@ -183,19 +184,30 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
   const hasHoveredFileInModule =
     hoveredFileId !== null && hoveredFileId !== undefined && module.files.some((f) => f.id === hoveredFileId);
   const isCoverageFiltered = summaryCoverageFilter !== "all";
-  const isFreshCoverage = summaryCoverageFilter === "fresh";
+  const coverageStyle =
+    summaryCoverageFilter !== "all" ? COVERAGE_CARD_STYLES[summaryCoverageFilter] : null;
   const isHoveredCoverageSpotlight =
     isCoverageFiltered && hoveredFileId !== null && hoveredFileId !== undefined;
-  const coverageBorderClass = isFreshCoverage
-    ? "border-emerald-400/50"
-    : "border-amber-400/50";
-  const coverageBarClass = isFreshCoverage ? "bg-emerald-400" : "bg-amber-400";
-  const coverageRowClass = isFreshCoverage
-    ? "bg-emerald-500/10 text-emerald-200"
-    : "bg-amber-500/10 text-amber-200";
-  const coverageDotClass = isFreshCoverage ? "bg-emerald-400" : "bg-amber-400";
-  const coverageTextClass = isFreshCoverage ? "text-emerald-200" : "text-amber-200";
   const moduleMatchedByCoverage = isCoverageFiltered && !dimmedByCoverage;
+  const hiddenCoverageMatchCount = useMemo(() => {
+    if (isExpanded || !hasHiddenFiles || !isCoverageFiltered) return 0;
+    let count = 0;
+    for (let i = 6; i < module.files.length; i++) {
+      const fileId = module.files[i]!.id;
+      if (isHoveredCoverageSpotlight ? fileId === hoveredFileId : coverageMatchedFileIds?.has(fileId)) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [
+    isExpanded,
+    hasHiddenFiles,
+    isCoverageFiltered,
+    isHoveredCoverageSpotlight,
+    hoveredFileId,
+    coverageMatchedFileIds,
+    module.files,
+  ]);
 
   return (
     <div
@@ -211,14 +223,14 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           ? moduleToneStyle.border
           : isSelected || isExpanded
             ? "border-cyan-400/50 bg-accent-surface"
-            : moduleMatchedByCoverage
-              ? coverageBorderClass
+            : moduleMatchedByCoverage && coverageStyle
+              ? coverageStyle.border
               : isHovered
                 ? "border-white/[0.18]"
                 : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
-      {(moduleToneStyle || isSelected || isExpanded || moduleMatchedByCoverage) && (
+      {(moduleToneStyle || isSelected || isExpanded || (moduleMatchedByCoverage && coverageStyle)) && (
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${
@@ -226,7 +238,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
               ? moduleToneStyle.bar
               : isSelected || isExpanded
                 ? "bg-cyan-400"
-                : coverageBarClass
+                : coverageStyle!.bar
           }`}
         />
       )}
@@ -417,8 +429,8 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                   ? fileToneStyle.row
                   : fileSelected
                     ? "bg-cyan-500/15 text-cyan-200"
-                    : fileHighlightedByCoverage
-                      ? coverageRowClass
+                    : fileHighlightedByCoverage && coverageStyle
+                      ? coverageStyle.row
                       : fileHovered
                         ? "bg-cyan-500/10 text-cyan-200"
                         : "hover:bg-white/[0.04]"
@@ -437,8 +449,8 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                     fileToneStyle
                       ? fileToneStyle.dot
-                      : fileHighlightedByCoverage
-                        ? coverageDotClass
+                      : fileHighlightedByCoverage && coverageStyle
+                        ? coverageStyle.dot
                         : dot
                   }`}
                 />
@@ -448,8 +460,8 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                       ? fileToneStyle.text
                       : fileSelected || fileHovered
                         ? "text-cyan-200"
-                        : fileHighlightedByCoverage
-                          ? coverageTextClass
+                        : fileHighlightedByCoverage && coverageStyle
+                          ? coverageStyle.text
                           : "text-zinc-200"
                   }`}
                 >
@@ -473,7 +485,14 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
 
         {!isExpanded && hasHiddenFiles && (
           <div className="tf-lod-detail flex h-6 items-center justify-between bg-white/[0.015] px-3 font-mono text-[0.6875rem] tabular-nums text-zinc-500">
-            <span>+{module.files.length - 6} more files</span>
+            <span>
+              +{module.files.length - 6} more{hiddenCoverageMatchCount > 0 ? "" : " files"}
+              {hiddenCoverageMatchCount > 0 && coverageStyle && (
+                <span className={`ml-1.5 ${coverageStyle.hint}`}>
+                  · {hiddenCoverageMatchCount} {hiddenCoverageMatchCount === 1 ? "match" : "matches"}
+                </span>
+              )}
+            </span>
             <span className="text-zinc-600">expand</span>
           </div>
         )}

@@ -286,6 +286,7 @@ export function WorkspaceShell(props: VariantProps) {
     onRoleFilterChange,
     onSummaryCoverageFilterChange,
     onHoverFile: handlePaneHoverFile,
+    onSelectFile: handleNavigateToFile,
     onSelectInsight: handleSelectInsight,
   };
 

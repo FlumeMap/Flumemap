@@ -541,11 +541,11 @@ describe("App live /api/* integration", () => {
     expect(coverageSection!.textContent).toContain("Fresh");
     expect(coverageSection!.textContent).toContain("Stale");
     expect(coverageSection!.textContent).toContain("Missing");
-    expect(coverageSection!.querySelector('[data-testid="coverage-count-fresh"]')?.textContent).toBe("0 fn / 1 fl");
-    expect(coverageSection!.querySelector('[data-testid="coverage-count-stale"]')?.textContent).toBe("0 fn / 1 fl");
-    expect(coverageSection!.querySelector('[data-testid="coverage-count-missing"]')?.textContent).toBe("0 fn / 1 fl");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-fresh"]')?.textContent).toBe("0fn1fl");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-stale"]')?.textContent).toBe("0fn1fl");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-missing"]')?.textContent).toBe("0fn1fl");
 
-    // 2. Toggle Fresh / Stale coverage filters on and off and verify filtered file list.
+    // 2. Toggle Fresh / Stale / Missing coverage filters on and off and verify filtered file list.
     const freshBtn = coverageSection!.querySelector('button[data-coverage="fresh"]') as HTMLButtonElement;
     const staleBtn = coverageSection!.querySelector('button[data-coverage="stale"]') as HTMLButtonElement;
     const missingBtn = coverageSection!.querySelector('button[data-coverage="missing"]') as HTMLButtonElement;
@@ -554,32 +554,52 @@ describe("App live /api/* integration", () => {
     expect(missingBtn.getAttribute("title")).toBe("0 functions / 1 file");
     expect(freshBtn).toBeTruthy();
     expect(staleBtn).toBeTruthy();
+    expect(missingBtn.className).toContain("border-dashed");
     expect(sidebar.querySelector('[data-testid="coverage-filtered-files"]')).toBeNull();
     await act(async () => {
       freshBtn.click();
     });
     await flushUi();
     expect(freshBtn.getAttribute("aria-pressed")).toBe("true");
-    const freshItems = Array.from(
-      sidebar.querySelectorAll('[data-testid="coverage-filtered-file-item"]'),
-    ).map((el) => el.textContent?.trim());
-    expect(freshItems).toEqual(["src/routes/auth.ts"]);
+    const freshItemButtons = Array.from(
+      sidebar.querySelectorAll('button[data-testid="coverage-filtered-file-item"]'),
+    ) as HTMLButtonElement[];
+    expect(freshItemButtons.map((el) => el.textContent?.trim())).toEqual(["src/routes/auth.ts"]);
+
+    // Clicking a filtered file row selects the file and shows its Summary in the inspector.
+    await act(async () => {
+      freshItemButtons[0]!.click();
+    });
+    await flushUi();
+    expect(container.textContent).toContain("Fresh cached summary for auth routes.");
 
     await act(async () => {
       staleBtn.click();
     });
     await flushUi();
     expect(staleBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(staleBtn.className).toContain("amber");
     const staleItems = Array.from(
-      sidebar.querySelectorAll('[data-testid="coverage-filtered-file-item"]'),
+      sidebar.querySelectorAll('button[data-testid="coverage-filtered-file-item"]'),
     ).map((el) => el.textContent?.trim());
     expect(staleItems).toEqual(["src/services/login.ts"]);
 
     await act(async () => {
-      staleBtn.click();
+      missingBtn.click();
     });
     await flushUi();
-    expect(staleBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(missingBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(missingBtn.className).toContain("rose");
+    const missingItems = Array.from(
+      sidebar.querySelectorAll('button[data-testid="coverage-filtered-file-item"]'),
+    ).map((el) => el.textContent?.trim());
+    expect(missingItems).toEqual(["src/services/token.ts"]);
+
+    await act(async () => {
+      missingBtn.click();
+    });
+    await flushUi();
+    expect(missingBtn.getAttribute("aria-pressed")).toBe("false");
     expect(sidebar.querySelector('[data-testid="coverage-filtered-files"]')).toBeNull();
 
     // 3. Load flow first so fn:src/services/login.ts#authenticateUser is available.
@@ -590,6 +610,15 @@ describe("App live /api/* integration", () => {
       entriesTab!.click();
     });
     await flushUi();
+    const clearModBtn = sidebar.querySelector(
+      'button[aria-label="Clear module filter"]',
+    ) as HTMLButtonElement | null;
+    if (clearModBtn) {
+      await act(async () => {
+        clearModBtn.click();
+      });
+      await flushUi();
+    }
     const loginEntryBtn = Array.from(sidebar.querySelectorAll("button")).find((btn) =>
       btn.textContent?.includes("/api/login"),
     );

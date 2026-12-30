@@ -15,6 +15,7 @@ import {
   type EdgeKind,
   type EntriesResponse,
   type FileNode,
+  type FunctionNode,
   type Graph,
   type NodeId,
   type OverviewResponse,
@@ -78,6 +79,7 @@ function buildOverview(graph: Graph, cwd: string, summaries: SummariesStore): Ov
   const moduleStats = new Map<string, { fileCount: number; entryPointCount: number }>();
   const fileRoles: Record<string, number> = {};
   const files: FileNode[] = [];
+  const functions: FunctionNode[] = [];
 
   for (const node of graph.nodes) {
     if (node.kind === "module") {
@@ -95,15 +97,19 @@ function buildOverview(graph: Graph, cwd: string, summaries: SummariesStore): Ov
   files.sort((a, b) => compareAscii(a.id, b.id));
 
   for (const node of graph.nodes) {
-    if (node.kind === "function" && node.parentId) {
-      const modId = fileToModule.get(node.parentId);
-      if (modId) fnToModule.set(node.id, modId);
+    if (node.kind === "function") {
+      functions.push(node);
+      if (node.parentId) {
+        const modId = fileToModule.get(node.parentId);
+        if (modId) fnToModule.set(node.id, modId);
+      }
     } else if (node.kind === "entry_point" && node.parentId) {
       const modId = fileToModule.get(node.parentId);
       const stats = modId ? moduleStats.get(modId) : undefined;
       if (stats) stats.entryPointCount++;
     }
   }
+  functions.sort((a, b) => compareAscii(a.id, b.id));
 
   const edgeCounts = new Map<string, { from: string; to: string; kind: EdgeKind; count: number }>();
   for (const edge of graph.edges) {
@@ -130,6 +136,15 @@ function buildOverview(graph: Graph, cwd: string, summaries: SummariesStore): Ov
         (a.order ?? -1) - (b.order ?? -1),
     );
 
+  const handlesEdges: Edge[] = graph.edges
+    .filter((edge) => edge.kind === "handles")
+    .sort(
+      (a, b) =>
+        compareAscii(a.from, b.from) ||
+        compareAscii(a.to, b.to) ||
+        (a.order ?? -1) - (b.order ?? -1),
+    );
+
   const unresolvedItems = graph.unresolved ?? [];
   const byKind: Record<string, number> = {};
   const byReason: Record<string, number> = {};
@@ -145,7 +160,9 @@ function buildOverview(graph: Graph, cwd: string, summaries: SummariesStore): Ov
       .sort(([a], [b]) => compareAscii(a, b))
       .map(([id, stats]) => ({ id, ...stats })),
     files,
+    functions,
     importEdges,
+    handlesEdges,
     moduleEdges: [...edgeCounts.values()].sort(
       (a, b) =>
         compareAscii(a.kind, b.kind) ||

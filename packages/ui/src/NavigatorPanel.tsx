@@ -50,6 +50,7 @@ interface NavigatorPanelProps {
   onRoleFilterChange: (role: string | null) => void;
   onSummaryCoverageFilterChange?: (filter: SummaryCoverageFilter) => void;
   onHoverFile?: (fileId: string | null) => void;
+  onSelectFile?: (fileId: string) => void;
   onSelectInsight: (item: InsightItem) => void;
   className?: string;
 }
@@ -188,6 +189,7 @@ export function NavigatorSidebar({
   onRoleFilterChange,
   onSummaryCoverageFilterChange,
   onHoverFile,
+  onSelectFile,
   onSelectInsight,
   className,
 }: NavigatorPanelProps) {
@@ -527,6 +529,7 @@ export function NavigatorSidebar({
               activeRoleFilter={activeRoleFilter}
               onChange={onSummaryCoverageFilterChange}
               onHoverFile={onHoverFile}
+              onSelectFile={onSelectFile}
             />
           </div>
         </div>
