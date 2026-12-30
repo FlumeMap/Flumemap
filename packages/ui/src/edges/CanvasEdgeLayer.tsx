@@ -161,8 +161,6 @@ export function CanvasEdgeLayer({
   });
   const viewportRef = useRef<EdgeViewport>({ x: 0, y: 0, zoom: 1 });
   const dashPhaseRef = useRef(0);
-  const edgesRef = useRef<ReadonlyArray<RFEdge>>(edges);
-  edgesRef.current = edges;
 
   const paint = useCallback(() => {
     const canvas = canvasRef.current;

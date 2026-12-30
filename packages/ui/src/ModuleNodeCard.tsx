@@ -170,6 +170,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
     [isExpanded, module.files.length, maxOffset],
   );
 
+  const isDirectGroup = Boolean(module.isDirectFilesGroup);
   const matchingRoleCount =
     activeRoleFilter !== null
       ? module.files.filter((f) => matchesRailFilter(f, activeRoleFilter)).length
@@ -247,7 +248,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1.5">
-            {!module.isDirectFilesGroup && module.label !== "" && (
+            {!isDirectGroup && (
               <>
                 <FolderGit2 className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
                 <span className="truncate font-mono text-xs font-medium text-zinc-100">
@@ -257,7 +258,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {(module.isDirectFilesGroup || module.label === "") && (
+            {isDirectGroup && (
               <span className="font-mono text-[0.6875rem] tabular-nums text-zinc-400">
                 {module.files.length} {module.files.length === 1 ? "file" : "files"}
               </span>
@@ -303,7 +304,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
         </div>
 
         <div className="tf-lod-detail mt-1 flex items-center justify-between gap-2 font-mono text-[0.6875rem] tabular-nums text-zinc-400">
-          {module.isDirectFilesGroup || module.label === "" ? (
+          {isDirectGroup ? (
             <span />
           ) : (
             <span>{module.files.length} files</span>

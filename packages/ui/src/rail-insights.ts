@@ -1,4 +1,4 @@
-import type { FileNode, FunctionNode } from "@flumemap/core/schema";
+import { compareAscii, type FileNode, type FunctionNode } from "@flumemap/core/schema";
 import { findFileCycles, getFileIdForNode, projectFileEdges } from "./graph-queries.js";
 import type { PrototypeDataset } from "./types.js";
 
@@ -107,7 +107,6 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
 
   const fileEdges: typeof dataset.graph.edges = [];
   const entryPointFnIds = new Set<string>();
-  const crossFileCalleeFnIds = new Set<string>();
   for (const edge of dataset.graph.edges) {
     const fromNode = dataset.allNodesById[edge.from];
     const toNode = dataset.allNodesById[edge.to];
@@ -117,13 +116,6 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
       if (toFile) entryLinkedFiles.add(toFile);
     } else {
       fileEdges.push(edge);
-      if (edge.kind === "calls" && toNode?.kind === "function") {
-        const fromFile = resolveFileId(dataset, edge.from);
-        const toFile = resolveFileId(dataset, edge.to);
-        if (fromFile && toFile && fromFile !== toFile) {
-          crossFileCalleeFnIds.add(toNode.id);
-        }
-      }
     }
   }
 
@@ -179,7 +171,7 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
       label: shortPath(file.id),
       metric: "0 imports",
     }))
-    .sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+    .sort((a, b) => compareAscii(a.label, b.label));
 
   // 3. Heavily depended-on files (>= 3 distinct inbound importers)
   const heavilyDependedOn: InsightItem[] = files
@@ -327,10 +319,7 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
         ? node.endLine - node.startLine + 1
         : 0;
     const isEntryPoint = entryPointFnIds.has(node.id);
-    // Fall back to cross-file callers only for older/fixture graphs that omit `exported`.
-    const isExported =
-      node.exported === true ||
-      (node.exported === undefined && crossFileCalleeFnIds.has(node.id));
+    const isExported = node.exported === true;
     if (!isExported && !isEntryPoint && lineCount < LONG_FUNCTION_LINE_THRESHOLD) {
       continue;
     }
@@ -345,7 +334,7 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
       metric,
     });
   }
-  missingJsdoc.sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  missingJsdoc.sort((a, b) => compareAscii(a.label, b.label));
 
   return {
     cycles,

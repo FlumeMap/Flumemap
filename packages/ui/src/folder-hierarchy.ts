@@ -1,3 +1,4 @@
+import { compareAscii } from "@flumemap/core/schema";
 import type { FolderNestingDepth, ModuleSummary } from "./types.js";
 
 /** A quiet compound container frame representing a collapsed folder path. */
@@ -26,10 +27,6 @@ interface RawFolderNode {
   dirPath: string;
   directModule: ModuleSummary | null;
   children: Map<string, RawFolderNode>;
-}
-
-function compareAscii(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function getDirPath(moduleId: string): string {
