@@ -42,11 +42,14 @@ export function useEdgeInteraction({
   const handleCanvasContextMenu = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const target = event.target;
-      if (
-        target instanceof Element &&
-        target.closest(".react-flow__node, .react-flow__controls")
-      ) {
-        return;
+      if (target instanceof Element) {
+        const closestNode = target.closest(".react-flow__node");
+        if (
+          target.closest(".react-flow__controls") ||
+          (closestNode && !closestNode.classList.contains("react-flow__node-folderFrameNode"))
+        ) {
+          return;
+        }
       }
       event.preventDefault();
       const rect = containerRef.current?.getBoundingClientRect();
