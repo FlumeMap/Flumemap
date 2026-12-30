@@ -1,17 +1,24 @@
-import { useCallback, useState, type MouseEvent } from "react";
-import type { Edge as RFEdge } from "@xyflow/react";
+import { useCallback, useState, type MouseEvent, type RefObject } from "react";
+import type { Viewport } from "@xyflow/react";
+import type { ResolvedEdgeGeometry } from "./edge-geometry.js";
 import { findEdgesNearPoint } from "./edge-hit-test.js";
 import type { EdgeContextMenuState } from "./edge-focus-helpers.js";
 
 interface UseEdgeInteractionParams {
-  edgesRef: React.RefObject<RFEdge[]>;
+  edgeGeometriesRef: RefObject<ResolvedEdgeGeometry[]>;
+  containerRef: RefObject<HTMLDivElement | null>;
+  getViewport: () => Viewport;
 }
 
 /**
- * Encapsulates right-click edge hit-testing (48px radius), selection state,
- * and overlapping-edge context menu state for `GraphCanvas`.
+ * Encapsulates right-click edge hit-testing (48px radius, pure coordinate math),
+ * selection state, and overlapping-edge context menu state for `GraphCanvas`.
  */
-export function useEdgeInteraction({ edgesRef }: UseEdgeInteractionParams) {
+export function useEdgeInteraction({
+  edgeGeometriesRef,
+  containerRef,
+  getViewport,
+}: UseEdgeInteractionParams) {
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<EdgeContextMenuState | null>(null);
@@ -42,10 +49,15 @@ export function useEdgeInteraction({ edgesRef }: UseEdgeInteractionParams) {
         return;
       }
       event.preventDefault();
+      const rect = containerRef.current?.getBoundingClientRect();
+      const origin = rect ? { x: rect.left, y: rect.top } : { x: 0, y: 0 };
       const { edges, isAmbiguous } = findEdgesNearPoint(
         event.clientX,
         event.clientY,
-        edgesRef.current,
+        edgeGeometriesRef.current,
+        undefined,
+        getViewport(),
+        origin,
       );
       if (edges.length === 0) {
         setContextMenu(null);
@@ -63,7 +75,7 @@ export function useEdgeInteraction({ edgesRef }: UseEdgeInteractionParams) {
         });
       }
     },
-    [edgesRef],
+    [edgeGeometriesRef, containerRef, getViewport],
   );
 
   return {
