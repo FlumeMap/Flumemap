@@ -1,4 +1,5 @@
-import { ArrowLeft, Crosshair, Loader2, Sparkles, X } from "lucide-react";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { ArrowLeft, Crosshair, Loader2, Maximize2, Minimize2, Sparkles, X } from "lucide-react";
 import { roleDotClass } from "../rail-taxonomy.js";
 import { RichProse } from "../RichProse.js";
 import type { PrototypeDataset } from "../types.js";
@@ -124,7 +125,7 @@ export function LedgerFileRow({
   isHovered?: boolean;
   isSelected?: boolean;
   onClick: () => void;
-  onMouseEnter?: () => void;
+  onMouseEnter?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   onMouseLeave?: () => void;
 }) {
   const rowHighlight = isSelected
@@ -180,6 +181,8 @@ export function StickyHeader({
   canGoBack,
   onBack,
   onFocus,
+  isExpanded,
+  onToggleExpand,
   onClose,
 }: {
   title: string;
@@ -187,6 +190,8 @@ export function StickyHeader({
   canGoBack?: boolean;
   onBack?: () => void;
   onFocus?: () => void;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
   onClose: () => void;
 }) {
   return (
@@ -221,6 +226,18 @@ export function StickyHeader({
           >
             <Crosshair className="h-3 w-3" />
             <span>Focus</span>
+          </button>
+        )}
+        {onToggleExpand && (
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            data-testid="inspector-expand-button"
+            aria-label={isExpanded ? "Restore panel width" : "Expand panel width"}
+            title={isExpanded ? "Restore width" : "Expand"}
+            className="rounded p-1 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 active:scale-[0.98]"
+          >
+            {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
         )}
         <button

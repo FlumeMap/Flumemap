@@ -7,9 +7,15 @@ import { installJsdomGlobals } from "../test-setup.js";
 import type { PrototypeDataset } from "../types.js";
 import {
   applyRoleOverrides,
+  buildOutgoingCallTargets,
+  buildVscodeUri,
   computeRepoOverviewMetrics,
+  countIssuesByFunction,
+  findEntryPointForNode,
   formatFrameworkLabel,
   formatNodeDisplayName,
+  popInspectorHistory,
+  pushInspectorHistory,
 } from "./helpers.js";
 import { RightDetailPane } from "./index.js";
 
@@ -203,5 +209,192 @@ describe("RightDetailPane seam", () => {
     await act(async () => neighborBtn!.click());
     expect(onSelectFile).toHaveBeenCalledWith("file:src/routes/users.ts");
     expect(onSelectNode).not.toHaveBeenCalled();
+  });
+
+  it("loads Code tab with scope header, call-token data-target-id hover/click, vscode URI, and expand toggle", async () => {
+    const dataset = buildDataset();
+    dataset.repoRoot = "/repo/demo";
+    dataset.graph.nodes.push({
+      id: "fn:src/routes/users.ts#getUsers",
+      kind: "function",
+      parentId: "file:src/routes/users.ts",
+      startLine: 5,
+      endLine: 8,
+    });
+    dataset.graph.edges.push({
+      from: "fn:src/routes/users.ts#getUsers",
+      to: "fn:src/lib/db.ts#queryUsers",
+      kind: "calls",
+    });
+    dataset.allNodesById = Object.fromEntries(dataset.graph.nodes.map((n) => [n.id, n]));
+
+    const fetchMock = vi.fn(async (_url: string | URL | Request) => ({
+      ok: true,
+      json: async () => ({
+        file: "src/routes/users.ts",
+        startLine: 5,
+        endLine: 8,
+        content: "export async function getUsers() {\n  return queryUsers();\n}",
+        lineCount: 12,
+        scopeBindings: {
+          imports: [{ name: "queryUsers", specifier: "../lib/db.js" }],
+          moduleVars: ["cache"],
+          globals: ["process"],
+        },
+      }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const onSelectNode = vi.fn();
+    const onHoverNode = vi.fn();
+    const onHoverBlastTarget = vi.fn();
+    const container = dom.window.document.createElement("div");
+    dom.window.document.body.appendChild(container);
+    root = createRoot(container);
+
+    try {
+      await act(async () => {
+        root!.render(
+          createElement(RightDetailPane, {
+            dataset,
+            selectedNodeId: "fn:src/routes/users.ts#getUsers",
+            viewMode: "code",
+            onClose: () => {},
+            onSelectNode,
+            onSelectFile: () => {},
+            onHoverNode,
+            onHoverBlastTarget,
+            onSelectEntryPoint: () => {},
+            onViewModeChange: () => {},
+          }),
+        );
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(String(fetchMock.mock.calls[0]![0])).toContain(
+        "/api/source?file=src%2Froutes%2Fusers.ts&start=5&end=8",
+      );
+
+      // Scope header is collapsed by default and expands on click.
+      const scopeToggle = container.querySelector('[data-testid="scope-bindings-toggle"]');
+      expect(scopeToggle?.getAttribute("aria-expanded")).toBe("false");
+      await act(async () => (scopeToggle as HTMLButtonElement).click());
+      expect(scopeToggle?.getAttribute("aria-expanded")).toBe("true");
+      expect(container.textContent).toContain("../lib/db.js");
+      expect(container.textContent).toContain("cache");
+      expect(container.textContent).toContain("process");
+
+      // VS Code jump link includes absolute path and line.
+      const vscodeLink = container.querySelector('[data-testid="vscode-jump-link"]');
+      expect(vscodeLink?.getAttribute("href")).toBe(
+        "vscode://file//repo/demo/src/routes/users.ts:5",
+      );
+
+      // Call token matching outgoing calls edge carries data-target-id and highlights/jumps.
+      const callToken = container.querySelector(
+        '[data-target-id="fn:src/lib/db.ts#queryUsers"]',
+      ) as HTMLElement | null;
+      expect(callToken).not.toBeNull();
+      await act(async () => {
+        callToken!.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));
+      });
+      expect(onHoverNode).toHaveBeenCalledWith("fn:src/lib/db.ts#queryUsers");
+      expect(onHoverBlastTarget).toHaveBeenCalledWith({
+        fromId: "fn:src/routes/users.ts#getUsers",
+        toId: "fn:src/lib/db.ts#queryUsers",
+        direction: "downstream",
+      });
+      await act(async () => callToken!.click());
+      expect(onSelectNode).toHaveBeenCalledWith("fn:src/lib/db.ts#queryUsers");
+
+      // Expand button toggles width to 55vw.
+      const paneWrapper = container.firstElementChild as HTMLElement;
+      expect(paneWrapper.style.width).toBe("400px");
+      const expandBtn = container.querySelector('[data-testid="inspector-expand-button"]') as HTMLButtonElement;
+      await act(async () => expandBtn.click());
+      expect(paneWrapper.style.width).toBe("55vw");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("detail-panel navigation stack and jump helpers", () => {
+  it("pushes without consecutive duplicates and pops LIFO", () => {
+    const h1 = pushInspectorHistory([], "file:a.ts", "file:b.ts");
+    expect(h1).toEqual(["file:a.ts"]);
+
+    const h2 = pushInspectorHistory(h1, "file:a.ts", "file:c.ts");
+    expect(h2).toEqual(["file:a.ts"]);
+
+    const h3 = pushInspectorHistory(h2, "file:b.ts", "fn:c.ts#run");
+    expect(h3).toEqual(["file:a.ts", "file:b.ts"]);
+
+    const popped = popInspectorHistory(h3);
+    expect(popped).toEqual({ previousId: "file:b.ts", history: ["file:a.ts"] });
+
+    expect(popInspectorHistory([])).toEqual({ previousId: null, history: [] });
+  });
+
+  it("builds vscode URIs, outgoing call maps, per-function issue counts, and entry links", () => {
+    const dataset = buildDataset();
+    dataset.repoRoot = "/work/app/";
+    dataset.graph.nodes.push({
+      id: "fn:src/routes/users.ts#listUsers",
+      kind: "function",
+      parentId: "file:src/routes/users.ts",
+      startLine: 1,
+      endLine: 5,
+    });
+    dataset.graph.edges.push({
+      from: "fn:src/routes/users.ts#listUsers",
+      to: "fn:src/lib/db.ts#queryUsers",
+      kind: "calls",
+    });
+    dataset.entryPoints.push({
+      id: "entry:http:GET /users",
+      kind: "entry_point",
+      parentId: "file:src/routes/users.ts",
+      label: "GET /users",
+      moduleId: "module:src/routes",
+      method: "GET",
+      path: "/users",
+    });
+    dataset.issues.push({
+      id: "u-1",
+      kind: "unresolved",
+      severity: "warning",
+      moduleId: "module:src/routes",
+      fileId: "file:src/routes/users.ts",
+      nodeId: "fn:src/routes/users.ts#listUsers",
+      title: "dynamic call",
+      detail: "fn()",
+      ref: {
+        kind: "call",
+        from: "fn:src/routes/users.ts#listUsers",
+        reason: "dynamic",
+        codeSnippet: "fn()",
+        line: 3,
+      },
+    });
+    dataset.allNodesById = Object.fromEntries(dataset.graph.nodes.map((n) => [n.id, n]));
+
+    expect(buildVscodeUri(dataset.repoRoot, "src/routes/users.ts", 3)).toBe(
+      "vscode://file//work/app/src/routes/users.ts:3",
+    );
+    expect(buildVscodeUri(undefined, "src/routes/users.ts", 3)).toBeNull();
+
+    const targets = buildOutgoingCallTargets(dataset, "fn:src/routes/users.ts#listUsers");
+    expect(targets.get("queryUsers")).toBe("fn:src/lib/db.ts#queryUsers");
+
+    const fileTargets = buildOutgoingCallTargets(dataset, "file:src/routes/users.ts");
+    expect(fileTargets.get("queryUsers")).toBe("fn:src/lib/db.ts#queryUsers");
+
+    const counts = countIssuesByFunction(dataset, "file:src/routes/users.ts");
+    expect(counts.get("fn:src/routes/users.ts#listUsers")).toBe(1);
+
+    expect(findEntryPointForNode(dataset, "fn:src/routes/users.ts#listUsers")).toBe(
+      "entry:http:GET /users",
+    );
   });
 });

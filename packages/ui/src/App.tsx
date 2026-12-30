@@ -19,6 +19,7 @@ import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import { createTauriPtyClient } from "./tauri-pty.js";
 import type { TerminalPanelHandle } from "./TerminalPanel.js";
 import { loadCanvasSettings, persistCanvasSettingsPatch } from "./canvas-settings.js";
+import { popInspectorHistory, pushInspectorHistory } from "./detail-panel/helpers.js";
 import {
   type CanvasSettings,
   type IssueItem,
@@ -368,9 +369,7 @@ export function App() {
     }
     setSelectedNodeId((prev) => {
       if (prev && prev !== nodeId) {
-        setInspectorHistory((hist) =>
-          hist[hist.length - 1] === prev ? hist : [...hist, prev],
-        );
+        setInspectorHistory((hist) => pushInspectorHistory(hist, prev, nodeId));
       }
       return nodeId;
     });
@@ -378,11 +377,11 @@ export function App() {
 
   const handleInspectorBack = useCallback(() => {
     setInspectorHistory((prev) => {
-      if (prev.length === 0) return prev;
-      const next = [...prev];
-      const previousId = next.pop()!;
-      setSelectedNodeId(previousId);
-      return next;
+      const popped = popInspectorHistory(prev);
+      if (popped.previousId !== null) {
+        setSelectedNodeId(popped.previousId);
+      }
+      return popped.history;
     });
   }, []);
 

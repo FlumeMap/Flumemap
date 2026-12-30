@@ -1,4 +1,9 @@
-import { BUILT_IN_FILE_ROLES, compareAscii, type FileNode } from "@flumemap/core/schema";
+import {
+  BUILT_IN_FILE_ROLES,
+  compareAscii,
+  extractSymbolFromNodeId,
+  type FileNode,
+} from "@flumemap/core/schema";
 import { getFileIdForNode } from "../graph-queries.js";
 import type { ModuleSummary, PrototypeDataset } from "../types.js";
 
@@ -197,4 +202,102 @@ export function formatNodeDisplayName(
     return dataset.functionMeta[node.id]?.name ?? node.id.split("#")[1] ?? node.id;
   }
   return node.id.replace(/^(module|file|entry):/, "");
+}
+
+/** Push the previously selected node onto the inspector Back stack without consecutive duplicates. */
+export function pushInspectorHistory(
+  history: readonly string[],
+  previousNodeId: string | null,
+  nextNodeId: string,
+): string[] {
+  if (!previousNodeId || previousNodeId === nextNodeId) return [...history];
+  if (history[history.length - 1] === previousNodeId) return [...history];
+  return [...history, previousNodeId];
+}
+
+/** Pop the most recent node ID from the inspector Back stack. */
+export function popInspectorHistory(history: readonly string[]): {
+  previousId: string | null;
+  history: string[];
+} {
+  if (history.length === 0) return { previousId: null, history: [] };
+  const next = [...history];
+  const previousId = next.pop() ?? null;
+  return { previousId, history: next };
+}
+
+/** Build a `vscode://file/<absPath>:<line>` URI when `repoRoot` is known. */
+export function buildVscodeUri(
+  repoRoot: string | undefined,
+  relPath: string,
+  line?: number,
+): string | null {
+  if (!repoRoot) return null;
+  const root = repoRoot.replace(/\\/g, "/").replace(/\/+$/, "");
+  const rel = relPath.replace(/\\/g, "/").replace(/^\/+/, "");
+  const suffix = line && line > 0 ? `:${line}` : "";
+  return `vscode://file/${root}/${rel}${suffix}`;
+}
+
+/** Build a v1 callee-name → target `fn:...` ID map for outgoing `calls` edges (ASCII-sorted for determinism). */
+export function buildOutgoingCallTargets(
+  dataset: PrototypeDataset,
+  sourceNodeId: string,
+): Map<string, string> {
+  const candidates: Array<{ sym: string; targetId: string }> = [];
+  const sourceNode = dataset.allNodesById[sourceNodeId];
+  const isFileSource = sourceNode?.kind === "file";
+
+  for (const edge of dataset.graph.edges) {
+    if (edge.kind !== "calls") continue;
+    const fromMatches =
+      edge.from === sourceNodeId ||
+      (isFileSource && dataset.allNodesById[edge.from]?.parentId === sourceNodeId);
+    if (!fromMatches || !edge.to.startsWith("fn:")) continue;
+    const sym = dataset.functionMeta[edge.to]?.name ?? extractSymbolFromNodeId(edge.to);
+    if (sym) candidates.push({ sym, targetId: edge.to });
+  }
+
+  candidates.sort((a, b) => compareAscii(a.sym, b.sym) || compareAscii(a.targetId, b.targetId));
+  const targets = new Map<string, string>();
+  for (const { sym, targetId } of candidates) {
+    if (!targets.has(sym)) targets.set(sym, targetId);
+  }
+  return targets;
+}
+
+/** Count unresolved references and cycle issues attributed to each function in a file. */
+export function countIssuesByFunction(
+  dataset: PrototypeDataset,
+  fileId: string,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const issue of dataset.issues) {
+    if (issue.fileId !== fileId) continue;
+    if (issue.nodeId.startsWith("fn:")) {
+      counts.set(issue.nodeId, (counts.get(issue.nodeId) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+/** Find an entry point associated with a node (direct handler or owning file), deterministic via ASCII order. */
+export function findEntryPointForNode(
+  dataset: PrototypeDataset,
+  nodeId: string,
+): string | null {
+  const node = dataset.allNodesById[nodeId];
+  if (node?.kind === "entry_point") return node.id;
+  const directEntries = dataset.graph.edges
+    .filter((e) => e.kind === "handles" && e.to === nodeId && e.from.startsWith("entry:"))
+    .map((e) => e.from)
+    .sort(compareAscii);
+  if (directEntries.length > 0) return directEntries[0]!;
+  const fileId = getFileIdForNode(dataset.allNodesById, nodeId);
+  if (!fileId) return null;
+  const fileEntries = dataset.entryPoints
+    .filter((ep) => ep.parentId === fileId)
+    .map((ep) => ep.id)
+    .sort(compareAscii);
+  return fileEntries[0] ?? null;
 }

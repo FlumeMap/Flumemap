@@ -403,6 +403,7 @@ export function buildDatasetFromApi(
 
   return {
     repoName: overview.repoName ?? "flumemap",
+    repoRoot: overview.repoRoot,
     graph,
     modules,
     moduleEdges,

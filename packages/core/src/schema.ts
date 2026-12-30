@@ -422,6 +422,7 @@ export interface ApiHubSummary {
 
 export interface OverviewResponse {
   repoName?: string;
+  repoRoot?: string;
   metadata: GraphMetadata;
   modules: Array<{ id: string; fileCount: number; entryPointCount: number }>;
   files?: FileNode[];

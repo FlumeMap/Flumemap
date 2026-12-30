@@ -29,6 +29,7 @@ export interface RightDetailPaneProps {
   onSelectNode: (nodeId: string) => void;
   onSelectFile: (fileId: string) => void;
   onHoverFile?: (fileId: string | null) => void;
+  onHoverNode?: (nodeId: string | null) => void;
   onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
   onSelectEntryPoint: (entryPointId: string) => void;
   onViewModeChange: (mode: ViewMode) => void;
@@ -36,7 +37,8 @@ export interface RightDetailPaneProps {
 
 /**
  * Right detail pane backed by DetailLedger with local review-status and
- * file-role override state plus a drag-resizable left edge (320px–560px).
+ * file-role override state plus a drag-resizable left edge (320px–560px)
+ * and an Expand toggle (~55vw).
  */
 export function RightDetailPane({
   dataset,
@@ -51,6 +53,7 @@ export function RightDetailPane({
   onSelectNode,
   onSelectFile,
   onHoverFile,
+  onHoverNode,
   onHoverBlastTarget,
   onSelectEntryPoint,
   onViewModeChange,
@@ -58,6 +61,7 @@ export function RightDetailPane({
   const [reviewStatuses, setReviewStatuses] = useState<Record<string, ReviewStatus>>({});
   const [roleOverrides, setRoleOverrides] = useState<Record<string, string>>({});
   const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const cleanupRef = useRef<(() => void) | null>(null);
 
@@ -119,8 +123,13 @@ export function RightDetailPane({
     [width],
   );
 
+  const paneWidthStyle = isExpanded ? "55vw" : width;
+
   return (
-    <div style={{ width }} className={`relative flex h-full shrink-0 ${isResizing ? "select-none" : ""}`}>
+    <div
+      style={{ width: paneWidthStyle }}
+      className={`relative flex h-full shrink-0 ${isResizing ? "select-none" : ""}`}
+    >
       <div
         role="separator"
         aria-orientation="vertical"
@@ -128,7 +137,10 @@ export function RightDetailPane({
         aria-valuenow={width}
         aria-valuemin={MIN_WIDTH}
         aria-valuemax={MAX_WIDTH}
-        onPointerDown={handleResizePointerDown}
+        onPointerDown={(e) => {
+          setIsExpanded(false);
+          handleResizePointerDown(e);
+        }}
         className={`absolute inset-y-0 -left-0.5 z-20 w-1 cursor-col-resize transition-colors ${
           isResizing ? "bg-cyan-400/70" : "bg-transparent hover:bg-cyan-400/40"
         }`}
@@ -140,6 +152,8 @@ export function RightDetailPane({
         hoveredFileId={hoveredFileId}
         viewMode={viewMode}
         canGoBack={canGoBack}
+        isExpanded={isExpanded}
+        onToggleExpand={() => setIsExpanded((prev) => !prev)}
         reviewStatuses={reviewStatuses}
         onChangeReviewStatus={handleChangeReviewStatus}
         onChangeFileRole={handleChangeFileRole}
@@ -149,6 +163,7 @@ export function RightDetailPane({
         onSelectNode={handleSelectNode}
         onSelectFile={onSelectFile}
         onHoverFile={onHoverFile}
+        onHoverNode={onHoverNode}
         onHoverBlastTarget={onHoverBlastTarget}
         onSelectEntryPoint={onSelectEntryPoint}
         onViewModeChange={onViewModeChange}

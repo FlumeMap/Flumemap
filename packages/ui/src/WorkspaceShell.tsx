@@ -159,6 +159,10 @@ export function WorkspaceShell(props: VariantProps) {
     setHoveredFromPane({ nodeId: null, fileId });
   }, []);
 
+  const handlePaneHoverNode = useCallback((nodeId: string | null) => {
+    setHoveredFromPane({ nodeId, fileId: null });
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -390,6 +394,7 @@ export function WorkspaceShell(props: VariantProps) {
           onSelectNode={(id) => onSelectNode(id)}
           onSelectFile={handleNavigateToFile}
           onHoverFile={handlePaneHoverFile}
+          onHoverNode={handlePaneHoverNode}
           onHoverBlastTarget={setHoveredBlastPath}
           onSelectEntryPoint={handleSelectEntryPoint}
           onViewModeChange={onViewModeChange}

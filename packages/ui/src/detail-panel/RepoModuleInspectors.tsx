@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import { FolderGit2 } from "lucide-react";
 import { roleDotClass } from "../rail-taxonomy.js";
 import { getModuleImportStats, getShortContentHash } from "../graph-walk.js";
@@ -96,6 +97,8 @@ export function ModuleInspector({
   canGoBack,
   onBack,
   onFocusNode,
+  isExpanded,
+  onToggleExpand,
   onClose,
   onChangeReviewStatus,
   onSelectEntryPoint,
@@ -108,13 +111,15 @@ export function ModuleInspector({
   dataset: PrototypeDataset;
   moduleSummary: ModuleSummary;
   reviewStatuses: Record<string, ReviewStatus>;
-  subTab: "structure" | "explanation";
-  onSubTabChange: (tab: "structure" | "explanation") => void;
+  subTab: "structure" | "explanation" | "code";
+  onSubTabChange: (tab: "structure" | "explanation" | "code") => void;
   moduleFileLimit: number;
   onShowMoreFiles: () => void;
   canGoBack?: boolean;
   onBack?: () => void;
   onFocusNode?: (nodeId: string) => void;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
   onClose: () => void;
   onChangeReviewStatus: (nodeId: string, status: ReviewStatus) => void;
   onSelectEntryPoint: (entryPointId: string) => void;
@@ -122,7 +127,7 @@ export function ModuleInspector({
   getFileRowProps: (fileId: string) => {
     isHovered: boolean;
     onClick: () => void;
-    onMouseEnter: () => void;
+    onMouseEnter: (e: MouseEvent<HTMLElement>) => void;
     onMouseLeave: () => void;
   };
   cachedExplanation: (cacheKey: string) => CachedExplanation | undefined;
@@ -147,6 +152,8 @@ export function ModuleInspector({
         canGoBack={canGoBack}
         onBack={onBack}
         onFocus={onFocusNode ? () => onFocusNode(moduleSummary.node.id) : undefined}
+        isExpanded={isExpanded}
+        onToggleExpand={onToggleExpand}
         onClose={onClose}
       />
       <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2">
@@ -163,7 +170,7 @@ export function ModuleInspector({
           { id: "structure", label: "Structure" },
           { id: "explanation", label: "Explanation" },
         ]}
-        value={subTab}
+        value={subTab === "code" ? "structure" : subTab}
         onChange={onSubTabChange}
       />
       {subTab === "structure" ? (

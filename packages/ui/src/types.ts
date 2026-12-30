@@ -147,6 +147,7 @@ export interface ModuleSummary {
 
 export interface PrototypeDataset {
   repoName: string;
+  repoRoot?: string;
   graph: Graph;
   modules: ModuleSummary[];
   moduleEdges: Array<{

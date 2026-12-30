@@ -155,6 +155,7 @@ function buildOverview(graph: Graph, cwd: string, summaries: SummariesStore): Ov
 
   return {
     repoName: basename(cwd) || "repository",
+    repoRoot: resolve(cwd),
     metadata: graph.metadata,
     modules: [...moduleStats.entries()]
       .sort(([a], [b]) => compareAscii(a, b))

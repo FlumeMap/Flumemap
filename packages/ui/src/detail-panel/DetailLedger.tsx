@@ -1,5 +1,6 @@
 import type { FocusTone } from "@flumemap/core";
-import { useEffect, useMemo, useState } from "react";
+import type { UnresolvedReference } from "@flumemap/core/schema";
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { BlastPathHover } from "../graph-highlight.js";
 import type { WalkDirection } from "../graph-walk.js";
 import type { PrototypeDataset, ViewMode } from "../types.js";
@@ -10,6 +11,7 @@ import {
   FileInspector,
   NodeInspector,
 } from "./FileNodeInspectors.js";
+import { NodeHoverPopover, type HoverPopoverState } from "./NodeHoverPopover.js";
 import {
   MODULE_FILES_PAGE_SIZE,
   ModuleInspector,
@@ -26,6 +28,8 @@ export interface DetailLedgerProps {
   hoveredFileId?: string | null;
   viewMode: ViewMode;
   canGoBack?: boolean;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
   reviewStatuses: Record<string, ReviewStatus>;
   onChangeReviewStatus: (nodeId: string, status: ReviewStatus) => void;
   onChangeFileRole: (fileId: string, role: string) => void;
@@ -35,6 +39,7 @@ export interface DetailLedgerProps {
   onSelectNode: (nodeId: string) => void;
   onSelectFile: (fileId: string) => void;
   onHoverFile?: (fileId: string | null) => void;
+  onHoverNode?: (nodeId: string | null) => void;
   onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
   onSelectEntryPoint: (entryPointId: string) => void;
   onViewModeChange: (mode: ViewMode) => void;
@@ -47,6 +52,8 @@ export function DetailLedger({
   hoveredFileId,
   viewMode,
   canGoBack,
+  isExpanded,
+  onToggleExpand,
   reviewStatuses,
   onChangeReviewStatus,
   onChangeFileRole,
@@ -56,18 +63,21 @@ export function DetailLedger({
   onSelectNode,
   onSelectFile,
   onHoverFile,
+  onHoverNode,
   onHoverBlastTarget,
   onSelectEntryPoint,
   onViewModeChange,
 }: DetailLedgerProps) {
   const [topTab, setTopTab] = useState<"overview" | "ask">("overview");
-  const [subTab, setSubTab] = useState<"structure" | "explanation">("structure");
+  const [subTab, setSubTab] = useState<"structure" | "explanation" | "code">("structure");
   const [walkDirection, setWalkDirection] = useState<WalkDirection>("inbound");
   const [isExplaining, setIsExplaining] = useState(false);
   const [copiedFocus, setCopiedFocus] = useState(false);
   const [askInput, setAskInput] = useState("");
   const [messages, setMessages] = useState<AskMessage[]>([]);
   const [moduleFileLimit, setModuleFileLimit] = useState(MODULE_FILES_PAGE_SIZE);
+  const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
+  const [hoverPopover, setHoverPopover] = useState<HoverPopoverState | null>(null);
   const [, setCacheTick] = useState(0);
 
   const selectedNode = selectedNodeId ? dataset.allNodesById[selectedNodeId] : undefined;
@@ -79,6 +89,7 @@ export function DetailLedger({
   useEffect(() => {
     setIsExplaining(false);
     setModuleFileLimit(MODULE_FILES_PAGE_SIZE);
+    setHoverPopover(null);
   }, [selectedNodeId]);
 
   const repoMetrics = useMemo(
@@ -97,15 +108,51 @@ export function DetailLedger({
   }, [selectedNode]);
 
   const handleSelectFileOverview = (fileId: string) => {
+    setHighlightedLine(null);
+    setHoverPopover(null);
     onSelectFile(fileId);
     setTopTab("overview");
+  };
+
+  const handleSelectNodeClean = (nodeId: string) => {
+    setHighlightedLine(null);
+    setHoverPopover(null);
+    onSelectNode(nodeId);
+  };
+
+  const handleJumpToRef = (ref: UnresolvedReference) => {
+    setHoverPopover(null);
+    setTopTab("overview");
+    setHighlightedLine(ref.line ?? null);
+    if (ref.from.startsWith("file:")) {
+      setSubTab("code");
+      onSelectFile(ref.from);
+    } else {
+      onViewModeChange("code");
+      onSelectNode(ref.from);
+    }
+  };
+
+  const handleShowPopover = (nodeId: string, event: ReactMouseEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHoverPopover({ nodeId, x: rect.left, y: rect.top });
+  };
+
+  const handleHidePopover = () => {
+    setHoverPopover(null);
   };
 
   const getFileRowProps = (fileId: string) => ({
     isHovered: hoveredFileId === fileId,
     onClick: () => handleSelectFileOverview(fileId),
-    onMouseEnter: () => onHoverFile?.(fileId),
-    onMouseLeave: () => onHoverFile?.(null),
+    onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => {
+      onHoverFile?.(fileId);
+      handleShowPopover(fileId, e);
+    },
+    onMouseLeave: () => {
+      onHoverFile?.(null);
+      handleHidePopover();
+    },
   });
 
   const triggerExplain = (cacheKey: string, summary: string) => {
@@ -180,10 +227,12 @@ export function DetailLedger({
           canGoBack={canGoBack}
           onBack={onBack}
           onFocusNode={onFocusNode}
+          isExpanded={isExpanded}
+          onToggleExpand={onToggleExpand}
           onClose={onClose}
           onChangeReviewStatus={onChangeReviewStatus}
           onSelectEntryPoint={onSelectEntryPoint}
-          onSelectNode={onSelectNode}
+          onSelectNode={handleSelectNodeClean}
           getFileRowProps={getFileRowProps}
           cachedExplanation={(key) => explanationCache.get(key)}
           isExplaining={isExplaining}
@@ -199,13 +248,22 @@ export function DetailLedger({
           onSubTabChange={setSubTab}
           walkDirection={walkDirection}
           onWalkDirectionChange={setWalkDirection}
+          highlightedLine={highlightedLine}
           canGoBack={canGoBack}
           onBack={onBack}
           onFocusNode={onFocusNode}
+          isExpanded={isExpanded}
+          onToggleExpand={onToggleExpand}
           onClose={onClose}
           onChangeFileRole={onChangeFileRole}
           onChangeReviewStatus={onChangeReviewStatus}
-          onSelectNode={onSelectNode}
+          onSelectNode={handleSelectNodeClean}
+          onSelectEntryPoint={onSelectEntryPoint}
+          onJumpToRef={handleJumpToRef}
+          onHoverNode={onHoverNode}
+          onHoverBlastTarget={onHoverBlastTarget}
+          onHoverPopover={handleShowPopover}
+          onHidePopover={handleHidePopover}
           getFileRowProps={getFileRowProps}
           cachedExplanation={(key) => explanationCache.get(key)}
           isExplaining={isExplaining}
@@ -218,18 +276,25 @@ export function DetailLedger({
           activeEntryPointId={activeEntryPointId}
           viewMode={viewMode}
           reviewStatuses={reviewStatuses}
+          highlightedLine={highlightedLine}
           copiedFocus={copiedFocus}
           onCopyFocus={handleCopyFocus}
           canGoBack={canGoBack}
           onBack={onBack}
           onFocusNode={onFocusNode}
+          isExpanded={isExpanded}
+          onToggleExpand={onToggleExpand}
           onClose={onClose}
           onViewModeChange={onViewModeChange}
           onChangeReviewStatus={onChangeReviewStatus}
-          onSelectNode={onSelectNode}
+          onSelectNode={handleSelectNodeClean}
+          onSelectEntryPoint={onSelectEntryPoint}
+          onJumpToRef={handleJumpToRef}
+          onHoverNode={onHoverNode}
           onHoverBlastTarget={onHoverBlastTarget}
         />
       )}
+      <NodeHoverPopover dataset={dataset} popover={hoverPopover} />
     </aside>
   );
 }
