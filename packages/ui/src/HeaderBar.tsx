@@ -2,12 +2,22 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowLeft, Search, Settings, Terminal } from "lucide-react";
 import { formatFrameworkLabel } from "./detail-panel/helpers.js";
 import { MAX_ANIMATED_EDGES } from "./graph-highlight.js";
-import type { CanvasSettings, EdgeAnimationMode, PrototypeDataset } from "./types.js";
+import type { CanvasSettings, EdgeAnimationMode, FolderNestingDepth, PrototypeDataset } from "./types.js";
 
 const EDGE_ANIMATION_OPTIONS: ReadonlyArray<{ value: EdgeAnimationMode; label: string }> = [
   { value: "auto", label: "Auto" },
   { value: "always", label: "Always" },
   { value: "off", label: "Off" },
+];
+
+const FOLDER_NESTING_OPTIONS: ReadonlyArray<{ value: FolderNestingDepth; label: string }> = [
+  { value: "flat", label: "Flat" },
+  { value: 1, label: "1" },
+  { value: 2, label: "2" },
+  { value: 3, label: "3" },
+  { value: 4, label: "4" },
+  { value: 5, label: "5" },
+  { value: "all", label: "All" },
 ];
 
 const DEPTH_OPTIONS = [
@@ -119,7 +129,7 @@ export function HeaderBar({
   focusHistoryControl,
   terminal,
 }: HeaderBarProps) {
-  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, zoomLodEnabled, minimapEnabled } = canvasSettings;
+  const { ambientEnabled, edgeAnimationMode, bundleOverflowEdges, zoomLodEnabled, minimapEnabled, folderNestingDepth } = canvasSettings;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [resolutionHoverOpen, setResolutionHoverOpen] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -381,7 +391,7 @@ export function HeaderBar({
             <div
               role="dialog"
               aria-label="Display settings"
-              className="absolute right-0 top-full z-50 mt-2 w-60 rounded-md border border-white/[0.1] bg-[#0b0d11] p-3 shadow-lg shadow-black/50"
+              className="absolute right-0 top-full z-50 mt-2 w-72 rounded-md border border-white/[0.1] bg-[#0b0d11] p-3 shadow-lg shadow-black/50"
             >
               <div className="mb-2.5 font-mono text-[0.6875rem] font-medium uppercase tracking-wider text-zinc-500">
                 Settings
@@ -475,6 +485,39 @@ export function HeaderBar({
                 >
                   {zoomLodEnabled ? "On" : "Off"}
                 </button>
+              </div>
+
+              <div className="py-3 border-b border-white/[0.08]">
+                <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                  <span className="font-sans text-xs text-zinc-200">Folder nesting</span>
+                  <span className="font-mono text-[0.625rem] text-zinc-500">
+                    Depth
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-label="Folder nesting depth"
+                  className="grid grid-cols-7 gap-0.5 rounded border border-white/[0.08] bg-white/[0.02] p-0.5"
+                >
+                  {FOLDER_NESTING_OPTIONS.map((opt) => {
+                    const active = folderNestingDepth === opt.value;
+                    return (
+                      <button
+                        key={String(opt.value)}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onCanvasSettingsChange({ folderNestingDepth: opt.value })}
+                        className={`rounded px-1 py-1 font-mono text-[0.6875rem] tabular-nums transition-colors duration-150 active:scale-[0.98] ${
+                          active
+                            ? "border border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
+                            : "border border-transparent text-zinc-400 hover:text-zinc-200"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-3">

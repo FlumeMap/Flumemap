@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_VERSION, type Edge, type Graph, type UnresolvedReference } from "@flumemap/core/schema";
-import { layoutEntryPointFlow } from "./flow-layout.js";
-import type { PrototypeDataset } from "./types.js";
+import { SCHEMA_VERSION, type Edge, type FileNode, type Graph, type UnresolvedReference } from "@flumemap/core/schema";
+import { layoutArchitectureMap, layoutEntryPointFlow } from "./flow-layout.js";
+import type { ModuleSummary, PrototypeDataset } from "./types.js";
 
 function buildDataset(
   nodes: Graph["nodes"],
@@ -165,5 +165,120 @@ describe("layoutEntryPointFlow", () => {
     const functions = (fileNode?.data as { functions?: Array<{ unresolvedCount: number }> })?.functions ?? [];
     expect(functions).toHaveLength(1);
     expect(functions[0].unresolvedCount).toBe(1);
+  });
+});
+
+function makeModule(modulePath: string, fileNames: string[]): ModuleSummary {
+  const files: FileNode[] = fileNames.map((name) => ({
+    id: `file:${modulePath}/${name}`,
+    kind: "file",
+    role: "service",
+    parentId: `module:${modulePath}`,
+  }));
+  return {
+    node: { id: `module:${modulePath}`, kind: "module" },
+    label: modulePath,
+    description: "",
+    files,
+    entryPoints: [],
+    roleCounts: { service: files.length },
+    hubs: [],
+    unresolvedCount: 0,
+    cycleCount: 0,
+  };
+}
+
+describe("layoutArchitectureMap compound folder frames", () => {
+  function buildArchDataset(): PrototypeDataset {
+    const modules = [
+      makeModule("server", ["index.ts", "env.ts"]),
+      makeModule("server/api", ["auth.ts", "guard.ts"]),
+      makeModule("server/db", ["users.ts", "audit.ts"]),
+      makeModule("packages/core/src/security", ["crypto.ts", "jwt.ts"]),
+      makeModule("packages/core/src/utils", ["path.ts", "format.ts"]),
+    ];
+    const allNodesById: PrototypeDataset["allNodesById"] = {};
+    const nodes: Graph["nodes"] = [];
+    for (const mod of modules) {
+      nodes.push(mod.node);
+      allNodesById[mod.node.id] = mod.node;
+      for (const file of mod.files) {
+        nodes.push(file);
+        allNodesById[file.id] = file;
+      }
+    }
+    const edges: Edge[] = [
+      { kind: "imports", from: "file:server/api/auth.ts", to: "file:packages/core/src/security/jwt.ts" },
+      { kind: "imports", from: "file:server/api/auth.ts", to: "file:server/db/users.ts" },
+    ];
+    return {
+      repoName: "flumemap",
+      graph: {
+        metadata: {
+          schemaVersion: SCHEMA_VERSION,
+          generatedAt: "2026-12-30T00:00:00.000Z",
+          frameworks: ["express"],
+          resolutionStats: { totalImports: edges.length, resolvedImports: edges.length },
+        },
+        nodes,
+        edges,
+      },
+      modules,
+      moduleEdges: [
+        {
+          fromModule: "module:server/api",
+          toModule: "module:packages/core/src/security",
+          edgeCount: 1,
+          kinds: ["imports"],
+        },
+        {
+          fromModule: "module:server/api",
+          toModule: "module:server/db",
+          edgeCount: 1,
+          kinds: ["imports"],
+        },
+      ],
+      functionMeta: {},
+      issues: [],
+      entryPoints: [],
+      allNodesById,
+    };
+  }
+
+  it("emits flat module nodes with no frames when folderNestingDepth is 'flat'", async () => {
+    const res = await layoutArchitectureMap({
+      dataset: buildArchDataset(),
+      expandedModuleId: null,
+      folderNestingDepth: "flat",
+    });
+
+    expect(res.nodes.filter((n) => n.type === "folderFrameNode")).toEqual([]);
+    expect(res.nodes.every((n) => n.parentId === undefined)).toBe(true);
+    expect(res.nodes).toHaveLength(5);
+  });
+
+  it("emits compound folderFrameNodes before children with parentId and Option A direct files card", async () => {
+    const res = await layoutArchitectureMap({
+      dataset: buildArchDataset(),
+      expandedModuleId: null,
+      folderNestingDepth: 3,
+    });
+
+    const frames = res.nodes.filter((n) => n.type === "folderFrameNode");
+    expect(frames.map((f) => f.id)).toEqual(["frame:packages/core/src", "frame:server"]);
+
+    const indexById = new Map(res.nodes.map((n, i) => [n.id, i]));
+    for (const node of res.nodes) {
+      if (node.parentId) {
+        expect(indexById.get(node.parentId)!).toBeLessThan(indexById.get(node.id)!);
+      }
+    }
+
+    const directCard = res.nodes.find((n) => n.id === "module:server");
+    expect(directCard?.parentId).toBe("frame:server");
+    const directMod = (directCard?.data as { module: ModuleSummary }).module;
+    expect(directMod.label).toBe("");
+    expect(directMod.isDirectFilesGroup).toBe(true);
+    expect(directMod.files).toHaveLength(2);
   });
 });

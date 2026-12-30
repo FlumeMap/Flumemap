@@ -220,3 +220,56 @@ describe("HeaderBar terminal toggle", () => {
     }
   });
 });
+
+describe("HeaderBar folder nesting depth control", () => {
+  it("renders Flat | 1 | 2 | 3 | 4 | 5 | All with default 3 selected and emits changes", async () => {
+    const dom = installJsdomGlobals();
+    const container = dom.window.document.getElementById("root")!;
+    const root = createRoot(container);
+    const dataset = makeDataset(5, 5);
+    const onCanvasSettingsChange = vi.fn();
+
+    try {
+      await act(async () => {
+        root.render(
+          createElement(HeaderBar, {
+            dataset,
+            activeEntryPointId: null,
+            depthCap: 8,
+            canvasSettings: DEFAULT_CANVAS_SETTINGS,
+            onOpenNavigatorInsights: vi.fn(),
+            onBackToArchitectureMap: vi.fn(),
+            onDepthCapChange: vi.fn(),
+            onOpenPalette: vi.fn(),
+            onCanvasSettingsChange,
+          }),
+        );
+      });
+
+      const settingsBtn = container.querySelector('button[aria-label="Settings"]') as HTMLButtonElement;
+      await act(async () => {
+        settingsBtn.click();
+      });
+
+      const group = container.querySelector('[role="group"][aria-label="Folder nesting depth"]');
+      expect(group).not.toBeNull();
+      const buttons = Array.from(group!.querySelectorAll("button"));
+      expect(buttons.map((b) => b.textContent)).toEqual(["Flat", "1", "2", "3", "4", "5", "All"]);
+      expect(buttons[3].getAttribute("aria-pressed")).toBe("true");
+
+      await act(async () => {
+        buttons[0].click();
+      });
+      expect(onCanvasSettingsChange).toHaveBeenCalledWith({ folderNestingDepth: "flat" });
+
+      await act(async () => {
+        buttons[6].click();
+      });
+      expect(onCanvasSettingsChange).toHaveBeenCalledWith({ folderNestingDepth: "all" });
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+    }
+  });
+});

@@ -21,6 +21,7 @@ import type {
 export type ViewMode = "plain" | "code";
 export type DatasetPreset = "standard" | "large";
 export type EdgeAnimationMode = "auto" | "always" | "off";
+export type FolderNestingDepth = "flat" | 1 | 2 | 3 | 4 | 5 | "all";
 
 export interface CanvasSettings {
   ambientEnabled: boolean;
@@ -28,6 +29,7 @@ export interface CanvasSettings {
   bundleOverflowEdges: boolean;
   zoomLodEnabled: boolean;
   minimapEnabled: boolean;
+  folderNestingDepth: FolderNestingDepth;
 }
 
 export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
@@ -36,6 +38,7 @@ export const DEFAULT_CANVAS_SETTINGS: CanvasSettings = {
   bundleOverflowEdges: true,
   zoomLodEnabled: true,
   minimapEnabled: true,
+  folderNestingDepth: 3,
 };
 
 export interface VariantProps {
@@ -138,6 +141,8 @@ export interface ModuleSummary {
   }>;
   unresolvedCount: number;
   cycleCount: number;
+  /** True when this card groups a mixed folder's direct files inside its parent frame (Option A). */
+  isDirectFilesGroup?: boolean;
 }
 
 export interface PrototypeDataset {
