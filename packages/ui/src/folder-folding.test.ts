@@ -7,6 +7,7 @@ import {
   assignShortestUniqueLabels,
   buildFolderHierarchy,
   computeFoldedModuleHeight,
+  computeMergedDirectHeaderHeight,
   foldModules,
   type ModuleEdgeSummary,
 } from "./folder-folding.js";
@@ -153,18 +154,18 @@ describe("folder-folding", () => {
     }
   });
 
-  it("encodes inbound fan-in subtly in folded card height and reserves space for +N more", () => {
+  it("uses uniform bottom padding on folded and merged cards regardless of inbound fan-in", () => {
     const lowFanIn = computeFoldedModuleHeight(4, 0, false);
     const mediumFanIn = computeFoldedModuleHeight(4, 4, false);
     const highFanIn = computeFoldedModuleHeight(4, 20, false);
 
-    expect(mediumFanIn).toBeGreaterThan(lowFanIn);
-    expect(highFanIn).toBeGreaterThan(mediumFanIn);
-    // Fan-in bonus is capped at 16px to avoid large empty bottom bands.
-    expect(computeFoldedModuleHeight(4, 100, false)).toBe(highFanIn);
-    expect(highFanIn - lowFanIn).toBe(16);
-    // Cards with >6 files reserve height for the "+N more files" row so it is never clipped.
-    expect(computeFoldedModuleHeight(8, 0, false)).toBeGreaterThan(computeFoldedModuleHeight(6, 0, false));
+    expect(mediumFanIn).toBe(lowFanIn);
+    expect(highFanIn).toBe(lowFanIn);
+    // Cards with >6 files reserve 24px for the "+N more files" row so it is never clipped.
+    expect(computeFoldedModuleHeight(8, 0, false) - computeFoldedModuleHeight(6, 0, false)).toBe(24);
+    // Merged direct-files headers keep the same ~12px bottom gap as regular folded cards.
+    expect(computeMergedDirectHeaderHeight(5, false)).toBe(182);
+    expect(computeMergedDirectHeaderHeight(8, false) - computeMergedDirectHeaderHeight(6, false)).toBe(24);
 
     // Expanded panel height is bounded in [220, 420].
     expect(computeFoldedModuleHeight(1, 5, true)).toBe(220);

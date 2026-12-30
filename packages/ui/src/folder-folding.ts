@@ -379,13 +379,13 @@ export function applyFolderFolding(
 }
 
 /**
- * Computes module card height:
- * - Folded cards include exact space for `+N more files` and a subtle inbound fan-in bonus (capped at 16px).
+ * Computes module card height with a uniform ~12px bottom breathing band across all cards:
+ * - Folded cards fit up to 6 rows (26px each) plus exact space for `+N more files` (24px).
  * - Expanded panels fit up to 10 discrete 28px rows + header + top/bottom indicator bars (`220..420`).
  */
 export function computeFoldedModuleHeight(
   fileCount: number,
-  inboundCount: number,
+  _inboundCount: number,
   isExpanded: boolean,
 ): number {
   if (isExpanded) {
@@ -394,14 +394,13 @@ export function computeFoldedModuleHeight(
     return Math.min(Math.max(visibleRows * 28 + 88 + indicatorSpace, 220), 420);
   }
   const visibleRows = Math.min(Math.max(0, fileCount), 6);
-  const moreRow = fileCount > 6 ? 26 : 0;
-  const fanInBonus = Math.min(Math.max(0, inboundCount) * 2, 16);
-  return 76 + visibleRows * 26 + moreRow + fanInBonus;
+  const moreRow = fileCount > 6 ? 24 : 0;
+  return 76 + visibleRows * 26 + moreRow;
 }
 
 /**
- * Compact height for merged direct-files cards pinned flush at the top of a folder frame.
- * Omits the two-row header overhead and fan-in padding so no empty black band sits after the last file.
+ * Height for merged direct-files cards pinned flush at the top of a folder frame.
+ * Matches the uniform ~12px bottom band used by regular folded module cards.
  */
 export function computeMergedDirectHeaderHeight(
   fileCount: number,
@@ -414,5 +413,5 @@ export function computeMergedDirectHeaderHeight(
   }
   const visibleRows = Math.min(Math.max(0, fileCount), 6);
   const moreRow = fileCount > 6 ? 24 : 0;
-  return 38 + visibleRows * 26 + moreRow;
+  return 52 + visibleRows * 26 + moreRow;
 }
