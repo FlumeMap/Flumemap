@@ -397,3 +397,21 @@ export function computeFoldedModuleHeight(
   const fanInBonus = Math.min(Math.max(0, inboundCount) * 6, 48);
   return 82 + listHeight + fanInBonus;
 }
+
+/**
+ * Compact height for merged direct-files cards pinned flush at the top of a folder frame.
+ * Omits the two-row header overhead and fan-in padding so no empty black band sits after the last file.
+ */
+export function computeMergedDirectHeaderHeight(
+  fileCount: number,
+  isExpanded: boolean,
+): number {
+  if (isExpanded) {
+    const visibleRows = Math.min(Math.max(0, fileCount), 10);
+    const indicatorSpace = fileCount > 10 ? 44 : 0;
+    return Math.min(Math.max(visibleRows * 28 + 42 + indicatorSpace, 120), 380);
+  }
+  const visibleRows = Math.min(Math.max(0, fileCount), 6);
+  const moreRow = fileCount > 6 ? 24 : 0;
+  return 38 + visibleRows * 26 + moreRow;
+}

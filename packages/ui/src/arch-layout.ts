@@ -9,6 +9,7 @@ import {
 import {
   buildFolderHierarchy,
   computeFoldedModuleHeight,
+  computeMergedDirectHeaderHeight,
   foldModules,
   type FolderFrame,
 } from "./folder-folding.js";
@@ -217,8 +218,7 @@ export async function layoutArchitectureMap(
 
     if (directMod) {
       const isExpanded = expandedModuleId === directMod.node.id;
-      const io = modInOut[directMod.node.id] ?? { inCount: 0, outCount: 0 };
-      const directHeight = computeFoldedModuleHeight(directMod.files.length, io.inCount, isExpanded);
+      const directHeight = computeMergedDirectHeaderHeight(directMod.files.length, isExpanded);
       const frameWidth = Math.max(node.width ?? 0, 288);
       node.width = frameWidth;
 

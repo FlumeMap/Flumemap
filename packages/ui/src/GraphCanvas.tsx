@@ -415,6 +415,8 @@ function GraphCanvasInner({
     [onSelectModule, clearSelectedEdge],
   );
   const handleNodeContextMenu = useCallback((event: React.MouseEvent, node: RFNode) => {
+    // Let right-clicks inside folder frames bubble to handleCanvasContextMenu for edge hit-testing.
+    if (node.type === "folderFrameNode") return;
     if (!onFocusNode) return;
     event.preventDefault(); event.stopPropagation();
     handleContextMenuNodeStable(node.id, event.clientX, event.clientY);
