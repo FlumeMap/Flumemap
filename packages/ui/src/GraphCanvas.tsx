@@ -50,6 +50,7 @@ import {
   type BlastPathHover,
   type ExpandedScrollWindow,
 } from "./graph-highlight.js";
+import { getFileIdForNode } from "./graph-queries.js";
 import { updateNodesForFocus } from "./node-focus.js";
 import { NodeContextMenu, type NodeContextMenuState } from "./NodeContextMenu.js";
 import type { SummaryCoverageFilter } from "./summary-resolution.js";
@@ -138,7 +139,16 @@ function GraphCanvasInner({
   useEffect(() => { onHoverChangeRef.current?.(hoveredNodeId, hoveredFileId); }, [hoveredNodeId, hoveredFileId]);
 
   const effectiveHoveredNodeId = hoveredNodeId ?? externalHoveredNodeId;
-  const effectiveHoveredFileId = hoveredFileId ?? externalHoveredFileId;
+  const externalHoveredFnId = externalHoveredNodeId?.startsWith("fn:")
+    ? externalHoveredNodeId
+    : null;
+  const effectiveHoveredFunctionId = hoveredFunctionId ?? externalHoveredFnId;
+  const effectiveHoveredFileId =
+    hoveredFileId ??
+    externalHoveredFileId ??
+    (externalHoveredFnId
+      ? (getFileIdForNode(dataset.allNodesById, externalHoveredFnId) ?? null)
+      : null);
 
   const handleScrollWindowChange = useCallback(
     (window: ExpandedScrollWindow) => {
@@ -343,7 +353,7 @@ function GraphCanvasInner({
       resolveEdgeFocusContext(edgesRef.current, hoveredEdgeId, selectedEdgeId, contextMenu);
     setNodes((prev) => updateNodesForFocus({
       nodes: prev, dataset, activeModuleId, expandedModuleId, selectedNodeId, highlightedNodeId,
-      hoveredNodeId: effectiveHoveredNodeId, hoveredFileId: effectiveHoveredFileId, hoveredFunctionId,
+      hoveredNodeId: effectiveHoveredNodeId, hoveredFileId: effectiveHoveredFileId, hoveredFunctionId: effectiveHoveredFunctionId,
       activeRoleFilter, summaryCoverageFilter, archFocus, edgeEndpoints, edgeHighlightFileIds, focusTones,
       callbacks: {
         onSelectFile: handleSelectNodeStable, onHoverFile: setHoveredFileId, onHoverFunction: setHoveredFunctionId,
@@ -361,7 +371,7 @@ function GraphCanvasInner({
         selectedNodeId,
         hoveredNodeId: effectiveHoveredNodeId,
         hoveredFileId: effectiveHoveredFileId,
-        hoveredFunctionId,
+        hoveredFunctionId: effectiveHoveredFunctionId,
         blastPath: externalBlastPath,
         hoveredEdgeId,
         selectedEdgeId,
@@ -375,7 +385,7 @@ function GraphCanvasInner({
     );
   }, [
     dataset, activeModuleId, activeEntryPointId, expandedModuleId, expandedScrollWindow,
-    selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId, hoveredFunctionId, externalBlastPath,
+    selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId, effectiveHoveredFunctionId, externalBlastPath,
     hoveredEdgeId, selectedEdgeId, contextMenu, highlightedNodeId, highlightedFileId, activeRoleFilter, summaryCoverageFilter,
     edgeAnimationMode, bundleOverflowEdges, focusTones,
     handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable, handleContextMenuNodeStable,

@@ -16,6 +16,7 @@ import {
   formatNodeDisplayName,
   popInspectorHistory,
   pushInspectorHistory,
+  resolveScopeImportFileId,
 } from "./helpers.js";
 import { RightDetailPane } from "./index.js";
 
@@ -246,7 +247,9 @@ describe("RightDetailPane seam", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const onSelectNode = vi.fn();
+    const onSelectFile = vi.fn();
     const onHoverNode = vi.fn();
+    const onHoverFile = vi.fn();
     const onHoverBlastTarget = vi.fn();
     const container = dom.window.document.createElement("div");
     dom.window.document.body.appendChild(container);
@@ -261,7 +264,8 @@ describe("RightDetailPane seam", () => {
             viewMode: "code",
             onClose: () => {},
             onSelectNode,
-            onSelectFile: () => {},
+            onSelectFile,
+            onHoverFile,
             onHoverNode,
             onHoverBlastTarget,
             onSelectEntryPoint: () => {},
@@ -283,6 +287,18 @@ describe("RightDetailPane seam", () => {
       expect(container.textContent).toContain("../lib/db.js");
       expect(container.textContent).toContain("cache");
       expect(container.textContent).toContain("process");
+
+      // Scope import chip highlights and jumps to the target file on the canvas.
+      const scopeImportBtn = container.querySelector(
+        '[data-target-file-id="file:src/lib/db.ts"]',
+      ) as HTMLButtonElement | null;
+      expect(scopeImportBtn).not.toBeNull();
+      await act(async () => {
+        scopeImportBtn!.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));
+      });
+      expect(onHoverFile).toHaveBeenCalledWith("file:src/lib/db.ts");
+      await act(async () => scopeImportBtn!.click());
+      expect(onSelectFile).toHaveBeenCalledWith("file:src/lib/db.ts");
 
       // VS Code jump link includes absolute path and line.
       const vscodeLink = container.querySelector('[data-testid="vscode-jump-link"]');
@@ -396,5 +412,12 @@ describe("detail-panel navigation stack and jump helpers", () => {
     expect(findEntryPointForNode(dataset, "fn:src/routes/users.ts#listUsers")).toBe(
       "entry:http:GET /users",
     );
+
+    expect(
+      resolveScopeImportFileId(dataset, "file:src/routes/users.ts", "../lib/db.js"),
+    ).toBe("file:src/lib/db.ts");
+    expect(
+      resolveScopeImportFileId(dataset, "file:src/routes/users.ts", "node:path"),
+    ).toBeNull();
   });
 });

@@ -281,6 +281,36 @@ export function countIssuesByFunction(
   return counts;
 }
 
+/**
+ * Resolve a relative import specifier from `ScopeBindings.imports` to a target
+ * `file:...` node among outgoing `imports` edges of `fromFileId` (ASCII-sorted).
+ */
+export function resolveScopeImportFileId(
+  dataset: PrototypeDataset,
+  fromFileId: string | undefined,
+  specifier: string,
+): string | null {
+  if (!fromFileId || !specifier.startsWith(".")) return null;
+  const specBase = specifier.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "";
+  if (!specBase) return null;
+
+  const specSuffix = specifier.replace(/^\.{1,2}\//, "").replace(/\.[^.]+$/, "");
+  const candidates = dataset.graph.edges
+    .filter((e) => e.kind === "imports" && e.from === fromFileId && e.to.startsWith("file:"))
+    .map((e) => e.to)
+    .sort(compareAscii);
+
+  for (const fileId of candidates) {
+    const relNoExt = fileId.replace(/^file:/, "").replace(/\.[^.]+$/, "");
+    if (relNoExt.endsWith(specSuffix)) return fileId;
+  }
+  for (const fileId of candidates) {
+    const fileBase = fileId.replace(/^file:/, "").split("/").pop()?.replace(/\.[^.]+$/, "");
+    if (fileBase === specBase) return fileId;
+  }
+  return null;
+}
+
 /** Find an entry point associated with a node (direct handler or owning file), deterministic via ASCII order. */
 export function findEntryPointForNode(
   dataset: PrototypeDataset,

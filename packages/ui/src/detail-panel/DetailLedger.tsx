@@ -261,6 +261,7 @@ export function DetailLedger({
           onSelectEntryPoint={onSelectEntryPoint}
           onJumpToRef={handleJumpToRef}
           onHoverNode={onHoverNode}
+          onHoverFile={onHoverFile}
           onHoverBlastTarget={onHoverBlastTarget}
           onHoverPopover={handleShowPopover}
           onHidePopover={handleHidePopover}
@@ -291,6 +292,7 @@ export function DetailLedger({
           onSelectEntryPoint={onSelectEntryPoint}
           onJumpToRef={handleJumpToRef}
           onHoverNode={onHoverNode}
+          onHoverFile={onHoverFile}
           onHoverBlastTarget={onHoverBlastTarget}
         />
       )}

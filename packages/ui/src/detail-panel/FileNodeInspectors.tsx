@@ -57,6 +57,7 @@ export function FileInspector({
   onSelectEntryPoint,
   onJumpToRef,
   onHoverNode,
+  onHoverFile,
   onHoverBlastTarget,
   onHoverPopover,
   onHidePopover,
@@ -86,6 +87,7 @@ export function FileInspector({
   onSelectEntryPoint?: (entryPointId: string) => void;
   onJumpToRef?: (ref: UnresolvedReference) => void;
   onHoverNode?: (nodeId: string | null) => void;
+  onHoverFile?: (fileId: string | null) => void;
   onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
   onHoverPopover?: (nodeId: string, event: ReactMouseEvent<HTMLElement>) => void;
   onHidePopover?: () => void;
@@ -206,6 +208,7 @@ export function FileInspector({
           highlightedLine={highlightedLine}
           onSelectNode={onSelectNode}
           onHoverNode={onHoverNode}
+          onHoverFile={onHoverFile}
           onHoverBlastTarget={onHoverBlastTarget}
         />
       ) : subTab === "structure" ? (

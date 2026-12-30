@@ -42,6 +42,7 @@ export function NodeInspector({
   onSelectEntryPoint,
   onJumpToRef,
   onHoverNode,
+  onHoverFile,
   onHoverBlastTarget,
 }: {
   dataset: PrototypeDataset;
@@ -64,6 +65,7 @@ export function NodeInspector({
   onSelectEntryPoint?: (entryPointId: string) => void;
   onJumpToRef?: (ref: UnresolvedReference) => void;
   onHoverNode?: (nodeId: string | null) => void;
+  onHoverFile?: (fileId: string | null) => void;
   onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
 }) {
   const fnMeta = selectedNode.kind === "function" ? dataset.functionMeta[selectedNode.id] : undefined;
@@ -169,6 +171,7 @@ export function NodeInspector({
                     highlightedLine={highlightedLine}
                     onSelectNode={onSelectNode}
                     onHoverNode={onHoverNode}
+                    onHoverFile={onHoverFile}
                     onHoverBlastTarget={onHoverBlastTarget}
                   />
                 </div>

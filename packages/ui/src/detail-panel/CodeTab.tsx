@@ -8,7 +8,11 @@ import {
 import type { BlastPathHover } from "../graph-highlight.js";
 import type { PrototypeDataset } from "../types.js";
 import { tokenizeCode, type CodeTokenKind } from "./code-tokenizer.js";
-import { buildOutgoingCallTargets, buildVscodeUri } from "./helpers.js";
+import {
+  buildOutgoingCallTargets,
+  buildVscodeUri,
+  resolveScopeImportFileId,
+} from "./helpers.js";
 
 const TOKEN_CLASSES: Record<CodeTokenKind, string> = {
   plain: "text-zinc-200",
@@ -19,7 +23,19 @@ const TOKEN_CLASSES: Record<CodeTokenKind, string> = {
   call: "cursor-pointer rounded-sm text-cyan-300 underline decoration-cyan-500/40 underline-offset-2 transition-colors hover:bg-cyan-500/15 hover:text-cyan-200",
 };
 
-function ScopeBindingsHeader({ scopeBindings }: { scopeBindings: ScopeBindings }) {
+function ScopeBindingsHeader({
+  scopeBindings,
+  dataset,
+  fromFileId,
+  onSelectNode,
+  onHoverFile,
+}: {
+  scopeBindings: ScopeBindings;
+  dataset: PrototypeDataset;
+  fromFileId: string;
+  onSelectNode: (nodeId: string) => void;
+  onHoverFile?: (fileId: string | null) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const { imports, moduleVars, globals } = scopeBindings;
   const total = imports.length + moduleVars.length + globals.length;
@@ -48,16 +64,43 @@ function ScopeBindingsHeader({ scopeBindings }: { scopeBindings: ScopeBindings }
             <div>
               <div className="mb-1 text-zinc-500">Imports</div>
               <div className="flex flex-wrap gap-1">
-                {imports.map((imp) => (
-                  <span
-                    key={`${imp.name}:${imp.specifier}`}
-                    title={`from "${imp.specifier}"`}
-                    className="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-zinc-300"
-                  >
-                    {imp.name}
-                    <span className="ml-1 text-zinc-500">{imp.specifier}</span>
-                  </span>
-                ))}
+                {imports.map((imp) => {
+                  const targetFileId = resolveScopeImportFileId(
+                    dataset,
+                    fromFileId,
+                    imp.specifier,
+                  );
+                  if (targetFileId) {
+                    return (
+                      <button
+                        key={`${imp.name}:${imp.specifier}`}
+                        type="button"
+                        data-target-file-id={targetFileId}
+                        title={`from "${imp.specifier}"`}
+                        onMouseEnter={() => onHoverFile?.(targetFileId)}
+                        onMouseLeave={() => onHoverFile?.(null)}
+                        onClick={() => {
+                          onHoverFile?.(null);
+                          onSelectNode(targetFileId);
+                        }}
+                        className="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-zinc-300 transition-colors hover:border-cyan-400/50 hover:bg-cyan-500/10 hover:text-cyan-200"
+                      >
+                        {imp.name}
+                        <span className="ml-1 text-zinc-500">{imp.specifier}</span>
+                      </button>
+                    );
+                  }
+                  return (
+                    <span
+                      key={`${imp.name}:${imp.specifier}`}
+                      title={`from "${imp.specifier}"`}
+                      className="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.5 text-zinc-300"
+                    >
+                      {imp.name}
+                      <span className="ml-1 text-zinc-500">{imp.specifier}</span>
+                    </span>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -106,6 +149,7 @@ export interface CodeTabProps {
   highlightedLine?: number | null;
   onSelectNode: (nodeId: string) => void;
   onHoverNode?: (nodeId: string | null) => void;
+  onHoverFile?: (fileId: string | null) => void;
   onHoverBlastTarget?: (hover: BlastPathHover | null) => void;
 }
 
@@ -122,6 +166,7 @@ export function CodeTab({
   highlightedLine,
   onSelectNode,
   onHoverNode,
+  onHoverFile,
   onHoverBlastTarget,
 }: CodeTabProps) {
   const [source, setSource] = useState<SourceResponse | null>(null);
@@ -203,7 +248,13 @@ export function CodeTab({
       </div>
 
       {source?.scopeBindings && startLine !== undefined && (
-        <ScopeBindingsHeader scopeBindings={source.scopeBindings} />
+        <ScopeBindingsHeader
+          scopeBindings={source.scopeBindings}
+          dataset={dataset}
+          fromFileId={`file:${relPath}`}
+          onSelectNode={onSelectNode}
+          onHoverFile={onHoverFile}
+        />
       )}
 
       {loading ? (
