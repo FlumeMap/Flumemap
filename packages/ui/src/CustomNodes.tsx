@@ -192,6 +192,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
               fn.startLine && fn.endLine ? fn.endLine - fn.startLine + 1 : 12;
             const fnSelected = selectedNodeId === fn.id;
             const fnHighlighted = highlightedNodeId === fn.id;
+            const fnHovered = hoveredFunctionId === fn.id;
             const fnFocusTone = focusFunctionTones?.[fn.id] ?? null;
             const fnToneStyle = fnFocusTone ? FOCUS_TONE_STYLES[fnFocusTone] : null;
             const fnDimmed = isRowDimmedByFocus({
@@ -236,11 +237,13 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                     ? fnToneStyle.border
                     : fnHighlighted
                       ? "border-rose-400/70 bg-[#1c1116]"
-                      : fnSelected
-                        ? "border-cyan-400/60 bg-cyan-500/10"
-                        : inCycle
-                          ? "border-amber-500/35 bg-amber-500/5 hover:border-amber-400/60"
-                          : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]"
+                      : fnHovered
+                        ? "border-cyan-400/70 bg-cyan-500/10 ring-1 ring-cyan-400/30"
+                        : fnSelected
+                          ? "border-cyan-400/60 bg-cyan-500/10"
+                          : inCycle
+                            ? "border-amber-500/35 bg-amber-500/5 hover:border-amber-400/60"
+                            : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]"
                 }`}
               >
                 <HiddenHandle
