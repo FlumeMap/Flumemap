@@ -173,7 +173,7 @@ export function EdgeContextMenu({
               }}
               className={`flex w-full items-center gap-2 rounded px-2 py-2 text-left text-[0.6875rem] transition-colors ${
                 isSelected
-                  ? "bg-emerald-400/10 text-emerald-300"
+                  ? "bg-cyan-400/10 text-cyan-300"
                   : "text-zinc-200 hover:bg-white/[0.06]"
               }`}
             >

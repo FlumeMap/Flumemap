@@ -130,7 +130,7 @@ export function RightDetailPane({
         aria-valuemax={MAX_WIDTH}
         onPointerDown={handleResizePointerDown}
         className={`absolute inset-y-0 -left-0.5 z-20 w-1 cursor-col-resize transition-colors ${
-          isResizing ? "bg-emerald-400/70" : "bg-transparent hover:bg-emerald-400/40"
+          isResizing ? "bg-cyan-400/70" : "bg-transparent hover:bg-cyan-400/40"
         }`}
       />
       <DetailLedger

@@ -151,7 +151,7 @@ export function ModuleInspector({
       />
       <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-2">
         <span className="flex items-center gap-1.5 text-xs text-zinc-400">
-          <FolderGit2 className="h-3.5 w-3.5 text-emerald-400" /> Review
+          <FolderGit2 className="h-3.5 w-3.5 text-cyan-400" /> Review
         </span>
         <ReviewStatusControl
           value={reviewStatuses[modId] ?? "unreviewed"}
@@ -215,7 +215,7 @@ export function ModuleInspector({
                   className="group flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] px-4 text-left transition-colors hover:bg-white/[0.04] active:scale-[0.98]"
                 >
                   <span className="tf-scroll-x-hover min-w-0 font-mono text-xs text-zinc-200">{ep.label ?? ep.id}</span>
-                  <span className="shrink-0 font-mono text-xs text-emerald-400">Open Flow</span>
+                  <span className="shrink-0 font-mono text-xs text-cyan-400">Open Flow</span>
                 </button>
               ))}
             </>

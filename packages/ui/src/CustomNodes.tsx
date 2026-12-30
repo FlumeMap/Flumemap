@@ -49,7 +49,7 @@ export const EntryPointNodeCard = memo(function EntryPointNodeCard({ data }: Nod
         toneStyle
           ? toneStyle.border
           : isSelected
-            ? "border-emerald-400/50 bg-[#0d1213]"
+            ? "border-cyan-400/50 bg-[#0b1114]"
             : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
@@ -134,7 +134,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
         fileToneStyle
           ? fileToneStyle.border
           : isSelected
-            ? "border-emerald-400/50 bg-[#0d1213]"
+            ? "border-cyan-400/50 bg-[#0b1114]"
             : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
@@ -230,7 +230,7 @@ export const FileContainerNodeCard = memo(function FileContainerNodeCard({ data 
                     : fnHighlighted
                       ? "border-rose-400/70 bg-[#1c1116]"
                       : fnSelected
-                        ? "border-emerald-400/60 bg-emerald-500/10"
+                        ? "border-cyan-400/60 bg-cyan-500/10"
                         : inCycle
                           ? "border-amber-500/35 bg-amber-500/5 hover:border-amber-400/60"
                           : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]"
@@ -352,7 +352,7 @@ export const FunctionNodeCard = memo(function FunctionNodeCard({ data }: NodePro
           : isHighlighted
             ? "border-rose-400/70 bg-[#1c1116]"
             : isSelected
-              ? "border-emerald-400/50 bg-[#0d1213]"
+              ? "border-cyan-400/50 bg-[#0b1114]"
               : inCycle
                 ? "border-amber-500/40 bg-amber-500/5 hover:border-amber-400/60"
                 : "border-white/[0.08] hover:border-white/[0.16]"

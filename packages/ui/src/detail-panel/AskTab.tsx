@@ -47,7 +47,7 @@ export function AskTab({
                 key={q}
                 type="button"
                 onClick={() => onSubmitAsk(q)}
-                className="flex h-8 w-full items-center border-b border-white/[0.06] px-4 text-left font-mono text-xs text-zinc-300 transition-colors hover:bg-white/[0.04] hover:text-emerald-300 active:scale-[0.98]"
+                className="flex h-8 w-full items-center border-b border-white/[0.06] px-4 text-left font-mono text-xs text-zinc-300 transition-colors hover:bg-white/[0.04] hover:text-cyan-300 active:scale-[0.98]"
               >
                 <span className="truncate">{q}</span>
               </button>
@@ -76,9 +76,9 @@ export function AskTab({
                         key={fid}
                         type="button"
                         onClick={() => onSelectFileOverview(fid)}
-                        className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-xs text-emerald-200 transition-colors hover:bg-emerald-500/20 active:scale-[0.98]"
+                        className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-xs text-cyan-200 transition-colors hover:bg-cyan-500/20 active:scale-[0.98]"
                       >
-                        <FileCode2 className="h-3 w-3 text-emerald-400" />
+                        <FileCode2 className="h-3 w-3 text-cyan-400" />
                         {fid.replace(/^file:/, "")}
                       </button>
                     ))}
@@ -96,7 +96,7 @@ export function AskTab({
         }}
         className="border-t border-white/[0.08] p-3"
       >
-        <div className="flex h-8 items-center gap-2 rounded border border-white/[0.08] bg-white/[0.02] px-2.5 focus-within:border-emerald-400/50">
+        <div className="flex h-8 items-center gap-2 rounded border border-white/[0.08] bg-white/[0.02] px-2.5 focus-within:border-cyan-400/50">
           <input
             type="text"
             value={askInput}
@@ -108,7 +108,7 @@ export function AskTab({
             type="submit"
             disabled={!askInput.trim()}
             aria-label="Send question"
-            className="rounded p-1 text-emerald-400 transition-colors hover:bg-emerald-500/15 disabled:opacity-40 active:scale-[0.98]"
+            className="rounded p-1 text-cyan-400 transition-colors hover:bg-cyan-500/15 disabled:opacity-40 active:scale-[0.98]"
           >
             <Send className="h-3.5 w-3.5" />
           </button>

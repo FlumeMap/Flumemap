@@ -184,7 +184,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
         moduleToneStyle
           ? moduleToneStyle.border
           : isSelected || isExpanded
-            ? "border-emerald-400/50 bg-[#0d1213]"
+            ? "border-cyan-400/50 bg-[#0b1114]"
             : isHovered
               ? "border-white/[0.18]"
               : "border-white/[0.08] hover:border-white/[0.16]"
@@ -194,7 +194,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${
-            moduleToneStyle ? moduleToneStyle.bar : "bg-emerald-400"
+            moduleToneStyle ? moduleToneStyle.bar : "bg-cyan-400"
           }`}
         />
       )}
@@ -276,7 +276,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
             {activeRoleFilter !== null && matchingRoleCount > 0 && (
               <span
                 title={`${matchingRoleCount} ${matchingRoleCount === 1 ? "file" : "files"} matching ${activeRoleFilter}`}
-                className="inline-flex items-center rounded border border-emerald-400/35 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-emerald-300"
+                className="inline-flex items-center rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none tabular-nums text-cyan-300"
               >
                 {matchingRoleCount} matched
               </span>
@@ -359,9 +359,9 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                 fileToneStyle
                   ? fileToneStyle.row
                   : fileSelected
-                    ? "bg-emerald-500/15 text-emerald-200"
+                    ? "bg-cyan-500/15 text-cyan-200"
                     : fileHovered
-                      ? "bg-emerald-500/10 text-emerald-200"
+                      ? "bg-cyan-500/10 text-cyan-200"
                       : "hover:bg-white/[0.04]"
               } ${dimmed || dimmedByFocus ? "opacity-55 hover:opacity-100" : ""}`}
             >
@@ -378,7 +378,7 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                     fileToneStyle
                       ? fileToneStyle.text
                       : fileSelected || fileHovered
-                        ? "text-emerald-200"
+                        ? "text-cyan-200"
                         : "text-zinc-200"
                   }`}
                 >

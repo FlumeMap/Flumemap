@@ -353,7 +353,7 @@ export function HeaderBar({
             title="Toggle terminal"
             className={`inline-flex h-7 w-7 items-center justify-center rounded border transition-colors duration-150 active:scale-[0.98] ${
               terminal.open
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
                 : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
             }`}
           >
@@ -367,7 +367,7 @@ export function HeaderBar({
             onClick={() => setSettingsOpen((prev) => !prev)}
             className={`inline-flex h-7 w-7 items-center justify-center rounded border transition-colors duration-150 active:scale-[0.98] ${
               settingsOpen
-                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
                 : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
             }`}
             title="Settings"
@@ -395,7 +395,7 @@ export function HeaderBar({
                   onClick={() => onCanvasSettingsChange({ ambientEnabled: !ambientEnabled })}
                   className={`inline-flex h-6 min-w-[44px] items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
                     ambientEnabled
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
                       : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
                   }`}
                 >
@@ -427,7 +427,7 @@ export function HeaderBar({
                         onClick={() => onCanvasSettingsChange({ edgeAnimationMode: opt.value })}
                         className={`rounded px-1.5 py-1 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
                           active
-                            ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                            ? "border border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
                             : "border border-transparent text-zinc-400 hover:text-zinc-200"
                         }`}
                       >
@@ -448,7 +448,7 @@ export function HeaderBar({
                   }
                   className={`inline-flex h-6 min-w-[44px] items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
                     bundleOverflowEdges
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
                       : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
                   }`}
                 >
@@ -469,7 +469,7 @@ export function HeaderBar({
                   onClick={() => onCanvasSettingsChange({ zoomLodEnabled: !zoomLodEnabled })}
                   className={`inline-flex h-6 min-w-[44px] shrink-0 items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
                     zoomLodEnabled
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
                       : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
                   }`}
                 >
@@ -485,7 +485,7 @@ export function HeaderBar({
                   onClick={() => onCanvasSettingsChange({ minimapEnabled: !minimapEnabled })}
                   className={`inline-flex h-6 min-w-[44px] shrink-0 items-center justify-center rounded border px-2 font-mono text-[0.6875rem] transition-colors duration-150 active:scale-[0.98] ${
                     minimapEnabled
-                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
                       : "border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200"
                   }`}
                 >

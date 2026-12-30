@@ -151,7 +151,7 @@ export function FileInspector({
           <select
             value={fileNode.role}
             onChange={(e) => onChangeFileRole(fileNode.id, e.target.value)}
-            className="h-6 rounded border border-white/[0.08] bg-[#12151c] px-1.5 font-mono text-xs text-zinc-200 focus:border-emerald-400/50 focus:outline-none"
+            className="h-6 rounded border border-white/[0.08] bg-[#12151c] px-1.5 font-mono text-xs text-zinc-200 focus:border-cyan-400/50 focus:outline-none"
           >
             {EDITABLE_FILE_ROLES.map((role) => (
               <option key={role} value={role} className="bg-[#12151c] text-zinc-200">
@@ -217,7 +217,7 @@ export function FileInspector({
             <button
               type="button"
               onClick={() => onWalkDirectionChange("inbound")}
-              className={`text-xs font-medium transition-colors ${walkDirection === "inbound" ? "text-emerald-300" : "text-zinc-500 hover:text-zinc-300"}`}
+              className={`text-xs font-medium transition-colors ${walkDirection === "inbound" ? "text-cyan-300" : "text-zinc-500 hover:text-zinc-300"}`}
             >
               Blast Radius ({inboundWalk.step1.length + inboundWalk.step2.length})
             </button>
@@ -225,7 +225,7 @@ export function FileInspector({
             <button
               type="button"
               onClick={() => onWalkDirectionChange("outbound")}
-              className={`text-xs font-medium transition-colors ${walkDirection === "outbound" ? "text-emerald-300" : "text-zinc-500 hover:text-zinc-300"}`}
+              className={`text-xs font-medium transition-colors ${walkDirection === "outbound" ? "text-cyan-300" : "text-zinc-500 hover:text-zinc-300"}`}
             >
               Dependency Chain ({outboundWalk.step1.length + outboundWalk.step2.length})
             </button>
@@ -397,7 +397,7 @@ export function NodeInspector({
                   )}
                 </div>
               )}
-              <code className="tf-scroll-x-hover block pb-0.5 font-mono text-xs text-emerald-300">
+              <code className="tf-scroll-x-hover block pb-0.5 font-mono text-xs text-cyan-300">
                 {fnMeta?.signature ?? title}
               </code>
               {fnMeta?.jsdoc && (
@@ -434,7 +434,7 @@ export function NodeInspector({
                         onHoverBlastTarget?.({ fromId: selectedNode.id, toId: id, direction })
                       }
                       onMouseLeave={() => onHoverBlastTarget?.(null)}
-                      className="rounded border border-white/[0.08] px-1.5 py-0.5 font-mono text-xs text-zinc-300 transition-colors hover:border-emerald-400/50 active:scale-[0.98]"
+                      className="rounded border border-white/[0.08] px-1.5 py-0.5 font-mono text-xs text-zinc-300 transition-colors hover:border-cyan-400/50 active:scale-[0.98]"
                     >
                       {id.includes("#") ? id.split("#")[1] : id.replace("entry:", "")}
                     </button>
@@ -460,7 +460,7 @@ export function NodeInspector({
         <button
           type="button"
           onClick={onCopyFocus}
-          className="flex h-8 w-full items-center justify-center gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 px-3 text-[0.8125rem] font-medium text-emerald-200 transition-colors hover:bg-emerald-500/20 active:scale-[0.98]"
+          className="flex h-8 w-full items-center justify-center gap-2 rounded border border-cyan-500/30 bg-cyan-500/10 px-3 text-[0.8125rem] font-medium text-cyan-200 transition-colors hover:bg-cyan-500/20 active:scale-[0.98]"
         >
           {copiedFocus ? (
             <>

@@ -36,6 +36,7 @@ const ARROW_STYLES = {
   handles: { color: "#fb7185", id: "tf-arrow-handles" },
   amber: { color: "#f59e0b", id: "tf-arrow-amber" },
   emerald: { color: "#34d399", id: "tf-arrow-emerald" },
+  cyan: { color: "#22d3ee", id: "tf-arrow-cyan" },
   default: { color: "rgba(255,255,255,0.16)", id: "tf-arrow-default" },
 } as const;
 
@@ -118,9 +119,11 @@ export function FlumeMapEdge({
     ? ARROW_STYLES.handles
     : visual?.isCycle || visual?.isOutbound || isReverseUnfocused
       ? ARROW_STYLES.amber
-      : visual?.isInbound || visual?.isSelected || visual?.isHovered
+      : visual?.isInbound
         ? ARROW_STYLES.emerald
-        : ARROW_STYLES.default;
+        : visual?.isSelected || visual?.isHovered
+          ? ARROW_STYLES.cyan
+          : ARROW_STYLES.default;
   const stroke = arrowStyle.color;
   const strokeWidth = isHighlighted ? 1.75 : 1;
   const isDimmed = Boolean(visual?.isDimmed && !visual?.isHovered);
@@ -163,7 +166,9 @@ export function FlumeMapEdge({
               visual?.isHovered || visual?.isSelected
                 ? visual?.isCycle || visual?.isOutbound || isReverseUnfocused
                   ? "border-amber-400/50 bg-[#14110b] text-amber-300"
-                  : "border-emerald-400/50 bg-[#0d1213] text-emerald-300"
+                  : visual?.isInbound
+                    ? "border-emerald-400/50 bg-[#0d1213] text-emerald-300"
+                    : "border-cyan-400/50 bg-[#0b1114] text-cyan-300"
                 : "border-white/[0.1] bg-[#0b0d11] text-zinc-400"
             }`}
           >

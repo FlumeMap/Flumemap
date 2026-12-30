@@ -115,12 +115,12 @@ export const TerminalDock = forwardRef<TerminalPanelHandle, TerminalDockProps>(
           aria-valuemax={maxHeight}
           aria-valuenow={clampedHeight}
           onMouseDown={handleResizeStart}
-          className="absolute inset-x-0 -top-1 z-10 h-2 cursor-ns-resize transition-colors hover:bg-emerald-500/30"
+          className="absolute inset-x-0 -top-1 z-10 h-2 cursor-ns-resize transition-colors hover:bg-cyan-500/30"
         />
 
         <div className="flex h-8 w-full shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#0b0d11] px-3">
           <div className="flex items-center gap-2 font-mono text-[0.6875rem] text-zinc-300">
-            <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+            <Terminal className="h-3.5 w-3.5 text-cyan-400" />
             <span>Terminal</span>
           </div>
 

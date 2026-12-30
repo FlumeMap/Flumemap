@@ -216,7 +216,7 @@ function renderSegments(
             type="button"
             onClick={() => onSelectNode(seg.fileId)}
             title={`Inspect ${seg.path}`}
-            className="inline-flex items-baseline rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[11px] text-emerald-300 underline decoration-emerald-500/40 underline-offset-2 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/20 hover:text-emerald-200"
+            className="inline-flex items-baseline rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[11px] text-cyan-300 underline decoration-cyan-500/40 underline-offset-2 transition-colors hover:border-cyan-400/60 hover:bg-cyan-500/20 hover:text-cyan-200"
           >
             {seg.path}
           </button>

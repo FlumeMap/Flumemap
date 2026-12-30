@@ -49,7 +49,7 @@ export const AMBIENT_PRESETS: AmbientPresetMeta[] = [
   },
 ];
 
-export type SignalLatticePalette = "sky-emerald" | "emerald-rose" | "mono-zinc";
+export type SignalLatticePalette = "flumemap-cyan" | "sky-emerald" | "emerald-rose" | "mono-zinc";
 
 export interface SignalLatticeConfig {
   speed: number;
@@ -71,14 +71,12 @@ export const DEFAULT_SIGNAL_LATTICE_CONFIG: SignalLatticeConfig = {
   waveScale: 0.85,
   crestThreshold: 0.25,
   crosshairThreshold: 0.75,
-  palette: "sky-emerald",
+  palette: "flumemap-cyan",
   randomness: 0.65,
 };
 
-const LATTICE_PALETTES: Record<
-  SignalLatticePalette,
-  { base: string; crest: string }
-> = {
+export const LATTICE_PALETTES: Record<SignalLatticePalette, { base: string; crest: string }> = {
+  "flumemap-cyan": { base: "6, 182, 212", crest: "34, 211, 238" },
   "sky-emerald": { base: "56, 189, 248", crest: "52, 211, 153" },
   "emerald-rose": { base: "52, 211, 153", crest: "251, 113, 133" },
   "mono-zinc": { base: "148, 163, 184", crest: "226, 232, 240" },

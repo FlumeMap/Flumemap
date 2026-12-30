@@ -113,7 +113,7 @@ function UnderlineTabs({ tab, showInsights, insightsCount, onSelectTab, onSelect
           {item.count !== undefined && (
             <span className="font-mono text-[0.6875rem] tabular-nums text-zinc-500">{item.count}</span>
           )}
-          {item.active && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-emerald-400" />}
+          {item.active && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-cyan-400" />}
         </button>
       ))}
     </div>
@@ -148,7 +148,7 @@ function EntryRow({ ep, displayPath, isActive, indented, onSelect }: {
       onClick={() => onSelect(ep.id)}
       className={`group flex h-8 w-full items-center gap-2.5 border-b border-white/[0.06] text-left transition-colors active:scale-[0.98] ${
         indented ? "pl-7 pr-4" : "px-4"
-      } ${isActive ? "bg-emerald-500/10 text-zinc-100" : "text-zinc-300 hover:bg-white/[0.04]"}`}
+      } ${isActive ? "bg-cyan-500/10 text-zinc-100" : "text-zinc-300 hover:bg-white/[0.04]"}`}
     >
       <span
         title={ep.method}
@@ -157,7 +157,7 @@ function EntryRow({ ep, displayPath, isActive, indented, onSelect }: {
         {chipLabel}
       </span>
       <span className="tf-scroll-x-hover min-w-0 flex-1 font-mono text-xs">{displayPath ?? ep.path}</span>
-      {isActive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />}
+      {isActive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-400" />}
     </button>
   );
 }
@@ -308,7 +308,7 @@ export function NavigatorSidebar({
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Filter entry points"
-                className="h-7 w-full rounded border border-white/[0.08] bg-white/[0.02] pl-7 pr-7 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-400/50 focus:outline-none"
+                className="h-7 w-full rounded border border-white/[0.08] bg-white/[0.02] pl-7 pr-7 font-mono text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-cyan-400/50 focus:outline-none"
               />
               {search.length > 0 && (
                 <button
@@ -324,14 +324,14 @@ export function NavigatorSidebar({
           </div>
 
           {activeModuleId && (
-            <div className="group flex h-8 shrink-0 items-center justify-between border-b border-emerald-500/25 bg-emerald-500/[0.07] px-4 font-mono text-xs text-emerald-300">
+            <div className="group flex h-8 shrink-0 items-center justify-between border-b border-cyan-500/25 bg-cyan-500/[0.07] px-4 font-mono text-xs text-cyan-300">
               <span className="tf-scroll-x-hover min-w-0">Module: {activeModuleId.replace(/^module:/, "")}</span>
               <button
                 type="button"
                 onClick={onClearModuleFilter}
                 aria-label="Clear module filter"
                 title="Clear module filter"
-                className="ml-2 shrink-0 rounded p-0.5 text-emerald-300/80 transition-colors hover:bg-emerald-500/20 hover:text-emerald-200 active:scale-[0.98]"
+                className="ml-2 shrink-0 rounded p-0.5 text-cyan-300/80 transition-colors hover:bg-cyan-500/20 hover:text-cyan-200 active:scale-[0.98]"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -437,7 +437,7 @@ export function NavigatorSidebar({
               <button
                 type="button"
                 onClick={() => onRoleFilterChange(null)}
-                className="text-xs font-medium text-emerald-400 transition-colors hover:text-emerald-300 active:scale-[0.98]"
+                className="text-xs font-medium text-cyan-400 transition-colors hover:text-cyan-300 active:scale-[0.98]"
               >
                 Reset
               </button>
@@ -445,9 +445,9 @@ export function NavigatorSidebar({
           </div>
 
           {scopeFileIds && (
-            <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.08] bg-emerald-500/[0.05] px-4 text-xs">
-              <span className="text-emerald-300">Selection scope</span>
-              <span className="font-mono tabular-nums text-emerald-200">{scopeFileIds.size} files</span>
+            <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.08] bg-cyan-500/[0.05] px-4 text-xs">
+              <span className="text-cyan-300">Selection scope</span>
+              <span className="font-mono tabular-nums text-cyan-200">{scopeFileIds.size} files</span>
             </div>
           )}
 
@@ -491,7 +491,7 @@ export function NavigatorSidebar({
               const isHovered = hoveredCatId === cat.id;
               const countLabel = cat.matchingCount !== null ? `${cat.matchingCount}/${cat.count}` : `${cat.count}`;
               const rowClass = isActive
-                ? "bg-emerald-500/10 text-zinc-100"
+                ? "bg-cyan-500/10 text-zinc-100"
                 : isHovered
                   ? "bg-white/[0.06] text-zinc-100"
                   : "text-zinc-300 hover:bg-white/[0.04]";

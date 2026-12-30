@@ -64,7 +64,7 @@ export function InsightAccordionGroup({
               title={item.label}
               onClick={() => onSelectInsight(item)}
               className={`group flex h-8 w-full items-center justify-between gap-2 border-b border-white/[0.06] px-4 text-left transition-colors active:scale-[0.98] ${
-                isSelected ? "bg-emerald-500/10 text-zinc-100" : "text-zinc-300 hover:bg-white/[0.04]"
+                isSelected ? "bg-cyan-500/10 text-zinc-100" : "text-zinc-300 hover:bg-white/[0.04]"
               }`}
             >
               <span className="tf-scroll-x-hover min-w-0 flex-1 font-mono text-xs">
@@ -79,7 +79,7 @@ export function InsightAccordionGroup({
         <button
           type="button"
           onClick={() => setVisibleLimit((prev) => prev + INSIGHT_PAGE_SIZE)}
-          className="flex h-8 w-full items-center justify-center border-b border-white/[0.06] bg-white/[0.015] px-4 font-mono text-[0.6875rem] text-emerald-300 transition-colors hover:bg-white/[0.04]"
+          className="flex h-8 w-full items-center justify-center border-b border-white/[0.06] bg-white/[0.015] px-4 font-mono text-[0.6875rem] text-cyan-300 transition-colors hover:bg-white/[0.04]"
         >
           Show {Math.min(INSIGHT_PAGE_SIZE, remaining)} more ({remaining} remaining)
         </button>

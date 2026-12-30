@@ -26,8 +26,8 @@ export function EdgeSelectionOverlay({
   return (
     <>
       {selectedEdge && (
-        <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded border border-emerald-400/40 bg-[#0b0d11]/95 px-3 py-1.5 font-mono text-xs text-zinc-200 shadow-lg">
-          <span className="text-emerald-400">
+        <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded border border-cyan-400/40 bg-[#0b0d11]/95 px-3 py-1.5 font-mono text-xs text-zinc-200 shadow-lg">
+          <span className="text-cyan-400">
             {selectedEdge.source.replace("module:", "")}
           </span>
           <span className="text-zinc-500">→</span>

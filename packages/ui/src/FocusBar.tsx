@@ -122,7 +122,7 @@ export function FocusHistoryControl({
         onClick={() => setHistoryOpen((prev) => !prev)}
         className={`inline-flex h-7 items-center gap-1.5 rounded border px-2 font-mono text-[0.6875rem] tabular-nums transition-colors duration-150 active:scale-[0.98] ${
           historyOpen
-            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+            ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
             : "border-white/[0.08] bg-white/[0.02] text-zinc-300 hover:border-white/[0.16] hover:text-zinc-100"
         }`}
       >
@@ -157,7 +157,7 @@ export function FocusHistoryControl({
                   commitMaxHistory(e.currentTarget.value);
                 }
               }}
-              className="h-6 w-16 rounded border border-white/[0.1] bg-black/40 px-1.5 text-right text-[0.6875rem] tabular-nums text-zinc-100 focus:border-emerald-400/50 focus:outline-none"
+              className="h-6 w-16 rounded border border-white/[0.1] bg-black/40 px-1.5 text-right text-[0.6875rem] tabular-nums text-zinc-100 focus:border-cyan-400/50 focus:outline-none"
             />
           </div>
 

@@ -42,7 +42,7 @@ export function UnderlineTabs<T extends string>({
             className={`relative mr-4 py-2 text-[0.8125rem] font-medium transition-colors active:scale-[0.98] ${active ? "text-zinc-100" : "text-zinc-500 hover:text-zinc-300"}`}
           >
             {tab.label}
-            {active && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-emerald-400" />}
+            {active && <span className="absolute inset-x-0 -bottom-px h-0.5 bg-cyan-400" />}
           </button>
         );
       })}
@@ -128,9 +128,9 @@ export function LedgerFileRow({
   onMouseLeave?: () => void;
 }) {
   const rowHighlight = isSelected
-    ? "bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/40"
+    ? "bg-cyan-500/15 ring-1 ring-inset ring-cyan-400/40"
     : isHovered
-      ? "bg-emerald-500/10"
+      ? "bg-cyan-500/10"
       : "hover:bg-white/[0.04]";
   return (
     <button
@@ -164,7 +164,7 @@ export function LedgerFileRow({
       </span>
       {hint && (
         <span
-          className="tf-scroll-x-hover mt-0.5 block pl-3.5 font-mono text-[0.6875rem] text-emerald-400/80"
+          className="tf-scroll-x-hover mt-0.5 block pl-3.5 font-mono text-[0.6875rem] text-cyan-400/80"
           title={hint}
         >
           calls {hint}
@@ -264,7 +264,7 @@ export function ExplanationBlock({
           type="button"
           onClick={onExplain}
           disabled={isExplaining}
-          className="inline-flex h-7 items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2.5 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/20 disabled:opacity-50 active:scale-[0.98]"
+          className="inline-flex h-7 items-center gap-1.5 rounded border border-cyan-500/30 bg-cyan-500/10 px-2.5 text-xs font-medium text-cyan-300 transition-colors hover:bg-cyan-500/20 disabled:opacity-50 active:scale-[0.98]"
         >
           {isExplaining ? (
             <Loader2 className="h-3 w-3 animate-spin" />
