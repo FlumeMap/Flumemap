@@ -1,10 +1,30 @@
 export {
-  FlumeMapEdge,
-  FlumeMapEdgeMarkerDefs,
   type EdgeFileMeta,
   type FlumeMapEdgeData,
   type FlumeMapEdgeVisualState,
 } from "./FlumeMapEdge.js";
+export { CanvasEdgeLayer, type CanvasEdgeLayerProps } from "./CanvasEdgeLayer.js";
+export {
+  computeArrowHeadPoints,
+  computeCanvasSize,
+  computeOffsetCubicBezier,
+  evaluateCubicBezier,
+  evaluateCubicBezierTangent,
+  minDistanceToCubicBezier,
+  resolveEdgeGeometries,
+  resolveEdgeVisualStyle,
+  resolveHandlePoint,
+  screenToWorld,
+  worldToScreen,
+  type ArrowHeadPoints,
+  type CanvasSize,
+  type CubicBezier,
+  type EdgeViewport,
+  type EdgeVisualStyle,
+  type Point,
+  type ResolvedEdgeGeometry,
+  type ResolvedHandlePoint,
+} from "./edge-geometry.js";
 export { EdgeSelectionOverlay, type EdgeSelectionOverlayProps } from "./EdgeSelectionOverlay.js";
 export {
   applyBidirectionalOffsets,
@@ -15,6 +35,6 @@ export {
 export { useEdgeInteraction } from "./useEdgeInteraction.js";
 export {
   findEdgesNearPoint,
-  queryReactFlowEdgePaths,
+  type EdgeHitGeometry,
   type EdgeHitTestResult,
 } from "./edge-hit-test.js";

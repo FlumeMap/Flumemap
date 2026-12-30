@@ -11,7 +11,6 @@ import {
   useNodesState,
   useReactFlow,
   type Edge as RFEdge,
-  type EdgeTypes,
   type Node as RFNode,
   type NodeTypes,
   type OnNodesChange,
@@ -29,11 +28,11 @@ import {
 } from "./CustomNodes.js";
 import {
   applyBidirectionalOffsets,
+  CanvasEdgeLayer,
   EdgeSelectionOverlay,
   resolveEdgeFocusContext,
-  FlumeMapEdge,
-  FlumeMapEdgeMarkerDefs,
   useEdgeInteraction,
+  type ResolvedEdgeGeometry,
 } from "./edges/index.js";
 import {
   computeExpandedModuleFitOptions,
@@ -65,10 +64,6 @@ const NODE_TYPES: NodeTypes = {
   entryPointNode: EntryPointNodeCard,
   fileContainerNode: FileContainerNodeCard,
   functionNode: FunctionNodeCard,
-};
-
-const EDGE_TYPES: EdgeTypes = {
-  flumemapEdge: FlumeMapEdge,
 };
 
 function getMiniMapNodeColor(n: RFNode): string { return n.type === "entryPointNode" || n.type === "moduleNode" ? "#34d399" : n.type === "fileContainerNode" ? "#52525b" : "#27272a"; }
@@ -115,7 +110,8 @@ function GraphCanvasInner({
   const activeMoveCountRef = useRef(0);
   const moveEndTimerRef = useRef<number | null>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<RFNode>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<RFEdge>([]);
+  const [edges, setEdges] = useEdgesState<RFEdge>([]);
+  const edgeGeometriesRef = useRef<ResolvedEdgeGeometry[]>([]);
   const [fileCollapseOverrides, setFileCollapseOverrides] = useState<Record<string, boolean>>({});
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [hoveredFileId, setHoveredFileId] = useState<string | null>(null);
@@ -175,7 +171,7 @@ function GraphCanvasInner({
     clearSelectedEdge,
     closeContextMenu,
     handleCanvasContextMenu,
-  } = useEdgeInteraction({ edgesRef });
+  } = useEdgeInteraction({ edgeGeometriesRef, containerRef, getViewport });
 
   // Clear edge selection/hover when overflow bundling toggles so stale bundle or raw IDs cannot linger.
   const prevBundleOverflowRef = useRef(bundleOverflowEdges);
@@ -460,7 +456,6 @@ function GraphCanvasInner({
       className="relative h-full w-full bg-[#090B0F]"
     >
       <AmbientBackground enabled={ambientEnabled} preset={ambientPreset} latticeConfig={latticeConfig} pausedRef={isMovingRef} />
-      <FlumeMapEdgeMarkerDefs />
 
       {/* Top-Left Node Count on Entry Point Flow */}
       {activeEntryPointId && flowMeta && (
@@ -479,11 +474,9 @@ function GraphCanvasInner({
 
       <ReactFlow
         nodes={nodes}
-        edges={edges}
+        edges={[]}
         nodeTypes={NODE_TYPES}
-        edgeTypes={EDGE_TYPES}
         onNodesChange={handleNodesChange}
-        onEdgesChange={onEdgesChange}
         onNodeClick={handleNodeClick}
         onNodeContextMenu={handleNodeContextMenu}
         onNodeMouseEnter={(_, node) => setHoveredNodeId(node.id)}
@@ -501,6 +494,12 @@ function GraphCanvasInner({
         maxZoom={1.75}
         proOptions={{ hideAttribution: true }}
       >
+        <CanvasEdgeLayer
+          edges={edges}
+          containerRef={containerRef}
+          edgeGeometriesRef={edgeGeometriesRef}
+          isMovingRef={isMovingRef}
+        />
         <ZoomLodController containerRef={containerRef} enabled={canvasSettings.zoomLodEnabled} />
         {!ambientEnabled && (
           <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="rgba(255,255,255,0.12)" />
