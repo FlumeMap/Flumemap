@@ -12,6 +12,9 @@ import {
   type Graph,
   type ModuleNode,
   type OverviewResponse,
+  type ScopeBindings,
+  type ScopeImportBinding,
+  type SourceResponse,
   type UnresolvedReference,
 } from "@flumemap/core/schema";
 import { createEmptySummariesStore } from "@flumemap/core/summary";
@@ -22,7 +25,44 @@ import type {
   PrototypeDataset,
 } from "./types.js";
 
-export type { EntriesResponse, FlowResponse, OverviewResponse };
+export type {
+  EntriesResponse,
+  FlowResponse,
+  OverviewResponse,
+  ScopeBindings,
+  ScopeImportBinding,
+  SourceResponse,
+};
+
+export interface FetchSourceOptions {
+  start?: number;
+  end?: number;
+  signal?: AbortSignal;
+}
+
+/** Fetch a source file or line slice (with AST scope bindings) from `/api/source`. */
+export async function fetchSource(
+  file: string,
+  options?: FetchSourceOptions,
+): Promise<SourceResponse> {
+  const params = new URLSearchParams({ file });
+  if (options?.start !== undefined) params.set("start", String(options.start));
+  if (options?.end !== undefined) params.set("end", String(options.end));
+  const res = await fetch(`/api/source?${params.toString()}`, {
+    signal: options?.signal,
+  });
+  if (!res.ok) {
+    let message = `Failed to load source (${res.status})`;
+    try {
+      const err = (await res.json()) as { error?: string };
+      if (err.error) message = err.error;
+    } catch {
+      // Keep status-based fallback message.
+    }
+    throw new Error(message);
+  }
+  return (await res.json()) as SourceResponse;
+}
 
 function parseEntryMethodAndPath(tag: string, label: string): { method: string; path: string } {
   const spaceIdx = label.indexOf(" ");

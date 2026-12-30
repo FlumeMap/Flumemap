@@ -465,6 +465,26 @@ export interface FlowResponse {
   unresolved: UnresolvedReference[];
 }
 
+export interface ScopeImportBinding {
+  name: string;
+  specifier: string;
+}
+
+export interface ScopeBindings {
+  imports: ScopeImportBinding[];
+  moduleVars: string[];
+  globals: string[];
+}
+
+export interface SourceResponse {
+  file: string;
+  startLine: number;
+  endLine: number;
+  content: string;
+  lineCount: number;
+  scopeBindings?: ScopeBindings;
+}
+
 /** Return the relative file path encoded in a `file:` or `fn:` Node ID, or `null`. */
 export function extractRelPathFromNodeId(nodeId: string): string | null {
   if (nodeId.startsWith("file:")) {

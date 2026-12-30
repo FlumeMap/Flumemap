@@ -22,6 +22,7 @@ import {
 } from "@flumemap/core";
 import { getFocusPath, handleFocusPost } from "./focus-api.js";
 import { FLUMEMAP_DIR, SUMMARIES_FILENAME, loadOrParseGraph } from "./parse.js";
+import { handleSourceGet } from "./source-api.js";
 
 export interface StartServerOptions {
   cwd: string;
@@ -332,6 +333,11 @@ function handleRequest(
 
     if (pathname === "/api/focus") {
       sendJson(res, 200, readFocus(getFocusPath(cwd)));
+      return;
+    }
+
+    if (pathname === "/api/source") {
+      handleSourceGet(searchParams, res, cwd, sendJson);
       return;
     }
 
