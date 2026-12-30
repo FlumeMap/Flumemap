@@ -541,13 +541,17 @@ describe("App live /api/* integration", () => {
     expect(coverageSection!.textContent).toContain("Fresh");
     expect(coverageSection!.textContent).toContain("Stale");
     expect(coverageSection!.textContent).toContain("Missing");
-    expect(coverageSection!.querySelector('[data-testid="coverage-count-fresh"]')?.textContent).toBe("1");
-    expect(coverageSection!.querySelector('[data-testid="coverage-count-stale"]')?.textContent).toBe("1");
-    expect(coverageSection!.querySelector('[data-testid="coverage-count-missing"]')?.textContent).toBe("1");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-fresh"]')?.textContent).toBe("0 fn / 1 fl");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-stale"]')?.textContent).toBe("0 fn / 1 fl");
+    expect(coverageSection!.querySelector('[data-testid="coverage-count-missing"]')?.textContent).toBe("0 fn / 1 fl");
 
     // 2. Toggle Fresh / Stale coverage filters on and off and verify filtered file list.
     const freshBtn = coverageSection!.querySelector('button[data-coverage="fresh"]') as HTMLButtonElement;
     const staleBtn = coverageSection!.querySelector('button[data-coverage="stale"]') as HTMLButtonElement;
+    const missingBtn = coverageSection!.querySelector('button[data-coverage="missing"]') as HTMLButtonElement;
+    expect(freshBtn.getAttribute("title")).toBe("0 functions / 1 file");
+    expect(staleBtn.getAttribute("title")).toBe("0 functions / 1 file");
+    expect(missingBtn.getAttribute("title")).toBe("0 functions / 1 file");
     expect(freshBtn).toBeTruthy();
     expect(staleBtn).toBeTruthy();
     expect(sidebar.querySelector('[data-testid="coverage-filtered-files"]')).toBeNull();

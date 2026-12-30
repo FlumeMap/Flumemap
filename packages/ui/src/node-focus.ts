@@ -6,6 +6,10 @@ import {
 } from "./focus-highlights.js";
 import type { ArchFocusContext, ExpandedScrollWindow } from "./graph-highlight.js";
 import { matchesRailFilter } from "./rail-taxonomy.js";
+import {
+  computeCoverageMatchTargets,
+  type SummaryCoverageFilter,
+} from "./summary-resolution.js";
 import type { PrototypeDataset } from "./types.js";
 
 export interface NodeFocusCallbacks {
@@ -83,6 +87,16 @@ export function isRowDimmedByFocus(params: {
   return false;
 }
 
+function stringSetsEqual(
+  a: ReadonlySet<string> | undefined,
+  b: ReadonlySet<string> | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.size !== b.size) return false;
+  for (const item of a) if (!b.has(item)) return false;
+  return true;
+}
+
 /** Updates node focus/hover/role fields in-place, returning `nodes` unchanged when nothing differs. */
 export function updateNodesForFocus(params: {
   nodes: RFNode[];
@@ -95,6 +109,7 @@ export function updateNodesForFocus(params: {
   hoveredFileId: string | null;
   hoveredFunctionId?: string | null;
   activeRoleFilter: string | null;
+  summaryCoverageFilter?: SummaryCoverageFilter;
   archFocus: ArchFocusContext;
   edgeEndpoints: Set<string> | null;
   edgeHighlightFileIds: string[];
@@ -112,6 +127,7 @@ export function updateNodesForFocus(params: {
     hoveredFileId,
     hoveredFunctionId = null,
     activeRoleFilter,
+    summaryCoverageFilter = "all",
     archFocus,
     edgeEndpoints,
     edgeHighlightFileIds,
@@ -123,6 +139,14 @@ export function updateNodesForFocus(params: {
     id !== null ? (dataset.allNodesById[id]?.parentId ?? null) : null;
 
   const focusTargets = computeFocusNodeTargets(focusTones, dataset);
+  const hasCoverageFilter = summaryCoverageFilter !== "all";
+  const coverageTargets = computeCoverageMatchTargets({
+    nodes: dataset.graph.nodes,
+    entries: dataset.summaries?.entries ?? {},
+    freshnessOverrides: dataset.summaryFreshness,
+    summaryCoverageFilter,
+    activeRoleFilter,
+  });
   const lensNodeId = hoveredFunctionId ?? hoveredFileId ?? hoveredNodeId ?? selectedNodeId;
   const hasTemporaryLens = focusTargets.hasActiveFocus && lensNodeId !== null;
   const hoveredFileParentModuleId =
@@ -166,6 +190,11 @@ export function updateNodesForFocus(params: {
         isUndimmedByFocus: focusTargets.undimmedModuleIds.has(n.id),
         ownsLensChild,
       });
+      const nextDimmedByCoverage =
+        hasCoverageFilter &&
+        (hoveredFileId !== null
+          ? hoveredFileParentModuleId !== n.id
+          : !coverageTargets.matchedModuleIds.has(n.id));
       const nextIsDimmed =
         dimmedByEdge ||
         dimmedByFocus ||
@@ -182,12 +211,20 @@ export function updateNodesForFocus(params: {
           prevEdgeIds.every((id, idx) => id === edgeHighlightFileIds[idx]));
       const prevFocusFileTones = n.data.focusFileTones as Record<string, FocusTone> | undefined;
       const focusFileTonesUnchanged = shallowToneRecordEqual(prevFocusFileTones, nextFocusFileTones);
+      const prevCoverageMatched = n.data.coverageMatchedFileIds as ReadonlySet<string> | undefined;
+      const coverageMatchedUnchanged = stringSetsEqual(
+        prevCoverageMatched,
+        coverageTargets.matchedFileIds,
+      );
 
       if (
         n.zIndex === nextZIndex &&
         n.data.isSelected === nextIsSelected &&
         n.data.isHovered === nextIsHovered &&
         n.data.isDimmed === nextIsDimmed &&
+        n.data.dimmedByCoverage === nextDimmedByCoverage &&
+        n.data.summaryCoverageFilter === summaryCoverageFilter &&
+        coverageMatchedUnchanged &&
         n.data.selectedNodeId === nextSelectedNodeId &&
         n.data.hoveredFileId === hoveredFileId &&
         n.data.hasActiveFocus === focusTargets.hasActiveFocus &&
@@ -212,6 +249,11 @@ export function updateNodesForFocus(params: {
           isSelected: nextIsSelected,
           isHovered: nextIsHovered,
           isDimmed: nextIsDimmed,
+          dimmedByCoverage: nextDimmedByCoverage,
+          summaryCoverageFilter,
+          coverageMatchedFileIds: coverageMatchedUnchanged
+            ? prevCoverageMatched
+            : coverageTargets.matchedFileIds,
           selectedNodeId: nextSelectedNodeId,
           hoveredFileId,
           hasActiveFocus: focusTargets.hasActiveFocus,
@@ -289,6 +331,11 @@ export function updateNodesForFocus(params: {
         isUndimmedByFocus: focusTargets.undimmedFileIds.has(n.id),
         ownsLensChild,
       });
+      const nextDimmedByCoverage =
+        hasCoverageFilter &&
+        (hoveredFileId !== null
+          ? hoveredFileId !== n.id
+          : !coverageTargets.matchedFileIds.has(n.id));
       const nextIsDimmed =
         isRoleDimmed ||
         dimmedByFocus ||
@@ -296,6 +343,7 @@ export function updateNodesForFocus(params: {
       if (
         n.data.isSelected === nextIsSelected &&
         n.data.isDimmed === nextIsDimmed &&
+        n.data.dimmedByCoverage === nextDimmedByCoverage &&
         n.data.focusTone === nextFocusTone &&
         n.data.hasActiveFocus === focusTargets.hasActiveFocus &&
         n.data.hoveredFunctionId === hoveredFunctionId &&
@@ -314,6 +362,7 @@ export function updateNodesForFocus(params: {
           ...n.data,
           isSelected: nextIsSelected,
           isDimmed: nextIsDimmed,
+          dimmedByCoverage: nextDimmedByCoverage,
           focusTone: nextFocusTone,
           hasActiveFocus: focusTargets.hasActiveFocus,
           hoveredFunctionId,

@@ -4,6 +4,8 @@ import { getSummaryFreshness } from "@flumemap/core/summary";
 import { matchesRailFilter, roleDotClass } from "./rail-taxonomy.js";
 import {
   computeSummaryCoverageCounts,
+  formatCoverageCountLabel,
+  formatCoverageCountTitle,
   matchesSummaryCoverageFilter,
   type SummaryCoverageFilter,
 } from "./summary-resolution.js";
@@ -20,6 +22,7 @@ interface SummaryCoverageFilterBarProps {
   activeFilter: SummaryCoverageFilter;
   activeRoleFilter?: string | null;
   onChange?: (filter: SummaryCoverageFilter) => void;
+  onHoverFile?: (fileId: string | null) => void;
 }
 
 /** Quiet badge shown beside a cached Summary whose hash no longer matches source. */
@@ -52,6 +55,7 @@ export function SummaryCoverageFilterBar({
   activeFilter,
   activeRoleFilter = null,
   onChange,
+  onHoverFile,
 }: SummaryCoverageFilterBarProps) {
   const counts = useMemo(
     () =>
@@ -92,26 +96,31 @@ export function SummaryCoverageFilterBar({
         <div className="grid grid-cols-3 gap-1">
           {COVERAGE_ITEMS.map(({ key, label }) => {
             const active = activeFilter === key;
-            const count = counts[key];
+            const kindCounts = counts.byKind[key];
+            const activeAccentClass =
+              key === "fresh"
+                ? "border-emerald-400/45 bg-emerald-500/10 text-emerald-100"
+                : "border-amber-400/45 bg-amber-500/10 text-amber-100";
             return (
               <button
                 key={key}
                 type="button"
                 data-coverage={key}
                 aria-pressed={active}
+                title={formatCoverageCountTitle(kindCounts)}
                 onClick={() => onChange?.(active ? "all" : key)}
                 className={`flex flex-col items-center rounded border px-1.5 py-1 text-[0.6875rem] transition-colors active:scale-[0.98] ${
                   active
-                    ? "border-white/[0.2] bg-white/[0.08] text-zinc-100"
+                    ? activeAccentClass
                     : "border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:border-white/[0.12] hover:text-zinc-200"
                 }`}
               >
                 <span>{label}</span>
                 <span
                   data-testid={`coverage-count-${key}`}
-                  className="font-mono text-[0.6875rem] tabular-nums text-zinc-500"
+                  className="font-mono text-[0.625rem] tabular-nums text-zinc-400"
                 >
-                  {count}
+                  {formatCoverageCountLabel(kindCounts)}
                 </span>
               </button>
             );
@@ -137,7 +146,9 @@ export function SummaryCoverageFilterBar({
               <div
                 key={file.id}
                 data-testid="coverage-filtered-file-item"
-                className="flex h-8 items-center gap-2 border-t border-white/[0.06] px-4"
+                onMouseEnter={() => onHoverFile?.(file.id)}
+                onMouseLeave={() => onHoverFile?.(null)}
+                className="flex h-8 items-center gap-2 border-t border-white/[0.06] px-4 transition-colors hover:bg-white/[0.04]"
               >
                 <span className={`h-2 w-2 shrink-0 rounded-full ${roleDotClass(file.role)}`} />
                 <span className="truncate font-mono text-xs text-zinc-300">

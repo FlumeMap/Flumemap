@@ -282,8 +282,7 @@ export function WorkspaceShell(props: VariantProps) {
     onOpenChange: setNavigatorOpen,
     onClearModuleFilter,
     onSelectEntryPoint: handleSelectEntryPoint,
-    onRoleFilterChange,
-    onSummaryCoverageFilterChange,
+    onRoleFilterChange, onSummaryCoverageFilterChange, onHoverFile: handlePaneHoverFile,
     onSelectInsight: handleSelectInsight,
   };
 
@@ -353,6 +352,7 @@ export function WorkspaceShell(props: VariantProps) {
             highlightedNodeId={highlightedNodeId}
             highlightedFileId={highlightedFileId}
             activeRoleFilter={activeRoleFilter}
+            summaryCoverageFilter={summaryCoverageFilter}
             viewMode={viewMode}
             depthCap={depthCap}
             canvasSettings={canvasSettings}

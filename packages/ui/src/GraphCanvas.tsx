@@ -51,6 +51,7 @@ import {
 } from "./graph-highlight.js";
 import { updateNodesForFocus } from "./node-focus.js";
 import { NodeContextMenu, type NodeContextMenuState } from "./NodeContextMenu.js";
+import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import { ZoomLodController } from "./ZoomLodController.js";
 import type { CanvasSettings, IssueItem, PrototypeDataset, ViewMode } from "./types.js";
 
@@ -82,6 +83,7 @@ export interface GraphCanvasProps {
   highlightedNodeId: string | null;
   highlightedFileId: string | null;
   activeRoleFilter: string | null;
+  summaryCoverageFilter?: SummaryCoverageFilter;
   viewMode: ViewMode;
   depthCap: number;
   canvasSettings: CanvasSettings;
@@ -102,7 +104,7 @@ export interface GraphCanvasProps {
 
 function GraphCanvasInner({
   dataset, activeModuleId, activeEntryPointId, expandedModuleId, selectedNodeId,
-  highlightedNodeId, highlightedFileId, activeRoleFilter, viewMode, depthCap,
+  highlightedNodeId, highlightedFileId, activeRoleFilter, summaryCoverageFilter = "all", viewMode, depthCap,
   canvasSettings, ambientPreset = "signal-lattice", latticeConfig,
   onSelectModule, onSelectNode, onPaneClick,
   externalHoveredNodeId = null, externalHoveredFileId = null, externalBlastPath = null,
@@ -344,7 +346,7 @@ function GraphCanvasInner({
     setNodes((prev) => updateNodesForFocus({
       nodes: prev, dataset, activeModuleId, expandedModuleId, selectedNodeId, highlightedNodeId,
       hoveredNodeId: effectiveHoveredNodeId, hoveredFileId: effectiveHoveredFileId, hoveredFunctionId,
-      activeRoleFilter, archFocus, edgeEndpoints, edgeHighlightFileIds, focusTones,
+      activeRoleFilter, summaryCoverageFilter, archFocus, edgeEndpoints, edgeHighlightFileIds, focusTones,
       callbacks: {
         onSelectFile: handleSelectNodeStable, onHoverFile: setHoveredFileId, onHoverFunction: setHoveredFunctionId,
         onContextMenuFile: handleContextMenuNodeStable, onContextMenuFunction: handleContextMenuNodeStable,
@@ -376,7 +378,7 @@ function GraphCanvasInner({
   }, [
     dataset, activeModuleId, activeEntryPointId, expandedModuleId, expandedScrollWindow,
     selectedNodeId, effectiveHoveredNodeId, effectiveHoveredFileId, hoveredFunctionId, externalBlastPath,
-    hoveredEdgeId, selectedEdgeId, contextMenu, highlightedNodeId, highlightedFileId, activeRoleFilter,
+    hoveredEdgeId, selectedEdgeId, contextMenu, highlightedNodeId, highlightedFileId, activeRoleFilter, summaryCoverageFilter,
     edgeAnimationMode, bundleOverflowEdges, focusTones,
     handleScrollWindowChange, handleSelectNodeStable, handleCollapseStable, handleContextMenuNodeStable,
   ]);

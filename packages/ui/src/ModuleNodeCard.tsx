@@ -15,6 +15,7 @@ import { FOCUS_TONE_STYLES } from "./focus-transport.js";
 import type { ExpandedScrollWindow } from "./graph-highlight.js";
 import { isRowDimmedByFocus } from "./node-focus.js";
 import { matchesRailFilter, roleDotClass } from "./rail-taxonomy.js";
+import type { SummaryCoverageFilter } from "./summary-resolution.js";
 import type { ModuleSummary } from "./types.js";
 
 const VISIBLE_ROWS = 10;
@@ -29,6 +30,9 @@ interface ModuleNodeData {
   isHovered?: boolean;
   isExpanded: boolean;
   isDimmed?: boolean;
+  dimmedByCoverage?: boolean;
+  summaryCoverageFilter?: SummaryCoverageFilter;
+  coverageMatchedFileIds?: ReadonlySet<string>;
   hasActiveFocus?: boolean;
   focusTone?: FocusTone | null;
   focusFileTones?: Record<string, FocusTone>;
@@ -53,6 +57,9 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
     isHovered,
     isExpanded,
     isDimmed,
+    dimmedByCoverage = false,
+    summaryCoverageFilter = "all",
+    coverageMatchedFileIds,
     hasActiveFocus = false,
     focusTone = null,
     focusFileTones,
@@ -174,27 +181,51 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
   const hasFocusFileTones = focusFileTones !== undefined && Object.keys(focusFileTones).length > 0;
   const hasHoveredFileInModule =
     hoveredFileId !== null && hoveredFileId !== undefined && module.files.some((f) => f.id === hoveredFileId);
+  const isCoverageFiltered = summaryCoverageFilter !== "all";
+  const isFreshCoverage = summaryCoverageFilter === "fresh";
+  const isHoveredCoverageSpotlight =
+    isCoverageFiltered && hoveredFileId !== null && hoveredFileId !== undefined;
+  const coverageBorderClass = isFreshCoverage
+    ? "border-emerald-400/50"
+    : "border-amber-400/50";
+  const coverageBarClass = isFreshCoverage ? "bg-emerald-400" : "bg-amber-400";
+  const coverageRowClass = isFreshCoverage
+    ? "bg-emerald-500/10 text-emerald-200"
+    : "bg-amber-500/10 text-amber-200";
+  const coverageDotClass = isFreshCoverage ? "bg-emerald-400" : "bg-amber-400";
+  const coverageTextClass = isFreshCoverage ? "text-emerald-200" : "text-amber-200";
+  const moduleMatchedByCoverage = isCoverageFiltered && !dimmedByCoverage;
 
   return (
     <div
       data-focus-tone={focusTone ?? undefined}
       className={`relative flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-md border bg-[#0b0d11] transition-[opacity,border-color,background-color] duration-150 ease-out ${
-        !hasMatchingRole || isDimmed ? "opacity-55 hover:opacity-100" : ""
+        dimmedByCoverage
+          ? "opacity-25 hover:opacity-100"
+          : !hasMatchingRole || isDimmed
+            ? "opacity-55 hover:opacity-100"
+            : ""
       } ${
         moduleToneStyle
           ? moduleToneStyle.border
           : isSelected || isExpanded
             ? "border-cyan-400/50 bg-accent-surface"
-            : isHovered
-              ? "border-white/[0.18]"
-              : "border-white/[0.08] hover:border-white/[0.16]"
+            : moduleMatchedByCoverage
+              ? coverageBorderClass
+              : isHovered
+                ? "border-white/[0.18]"
+                : "border-white/[0.08] hover:border-white/[0.16]"
       }`}
     >
-      {(moduleToneStyle || isSelected || isExpanded) && (
+      {(moduleToneStyle || isSelected || isExpanded || moduleMatchedByCoverage) && (
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-0 top-0 h-0.5 ${
-            moduleToneStyle ? moduleToneStyle.bar : "bg-cyan-400"
+            moduleToneStyle
+              ? moduleToneStyle.bar
+              : isSelected || isExpanded
+                ? "bg-cyan-400"
+                : coverageBarClass
           }`}
         />
       )}
@@ -323,6 +354,18 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
           const fileSelected = selectedNodeId === file.id;
           const fileFocusTone = focusFileTones?.[file.id] ?? null;
           const fileToneStyle = fileFocusTone ? FOCUS_TONE_STYLES[fileFocusTone] : null;
+          const fileMatchesCoverage =
+            isCoverageFiltered && (coverageMatchedFileIds?.has(file.id) ?? false);
+          const fileDimmedByCoverage = isCoverageFiltered
+            ? isHoveredCoverageSpotlight
+              ? hoveredFileId !== file.id
+              : !fileMatchesCoverage
+            : false;
+          const fileHighlightedByCoverage =
+            isCoverageFiltered &&
+            (isHoveredCoverageSpotlight
+              ? hoveredFileId === file.id
+              : fileMatchesCoverage);
           const dimmedByFocus = isRowDimmedByFocus({
             rowId: file.id,
             hasRowFocusTone: fileFocusTone !== null,
@@ -360,17 +403,29 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                   ? fileToneStyle.row
                   : fileSelected
                     ? "bg-cyan-500/15 text-cyan-200"
-                    : fileHovered
-                      ? "bg-cyan-500/10 text-cyan-200"
-                      : "hover:bg-white/[0.04]"
-              } ${dimmed || dimmedByFocus ? "opacity-55 hover:opacity-100" : ""}`}
+                    : fileHighlightedByCoverage
+                      ? coverageRowClass
+                      : fileHovered
+                        ? "bg-cyan-500/10 text-cyan-200"
+                        : "hover:bg-white/[0.04]"
+              } ${
+                fileDimmedByCoverage
+                  ? "opacity-25 hover:opacity-100"
+                  : dimmed || dimmedByFocus
+                    ? "opacity-55 hover:opacity-100"
+                    : ""
+              }`}
             >
               <HiddenHandle id={`${file.id}:target:left`} type="target" position={Position.Left} />
               <HiddenHandle id={`${file.id}:source:left`} type="source" position={Position.Left} />
               <span className="tf-lod-detail flex min-w-0 items-center gap-2">
                 <span
                   className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                    fileToneStyle ? fileToneStyle.dot : dot
+                    fileToneStyle
+                      ? fileToneStyle.dot
+                      : fileHighlightedByCoverage
+                        ? coverageDotClass
+                        : dot
                   }`}
                 />
                 <span
@@ -379,7 +434,9 @@ export const ModuleNodeCard = memo(function ModuleNodeCard({ data }: NodeProps) 
                       ? fileToneStyle.text
                       : fileSelected || fileHovered
                         ? "text-cyan-200"
-                        : "text-zinc-200"
+                        : fileHighlightedByCoverage
+                          ? coverageTextClass
+                          : "text-zinc-200"
                   }`}
                 >
                   {fileName}
