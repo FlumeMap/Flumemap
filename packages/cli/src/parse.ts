@@ -20,6 +20,7 @@ export const FLUMEMAP_DTS = `interface GraphNode {
   startLine?: number;
   endLine?: number;
   isAnonymous?: boolean;
+  exported?: boolean;
   signature?: string;
   jsdoc?: string;
 }

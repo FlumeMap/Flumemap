@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   ChevronRight,
+  FileText,
   FileWarning,
   FolderGit2,
   FolderTree,
@@ -266,6 +267,7 @@ export function NavigatorSidebar({
     { title: "Unresolvable refs", icon: <AlertTriangle className="h-3 w-3 text-rose-400" />, items: insights.unresolvableRefs },
     { title: "Dynamic calls", icon: <Info className="h-3 w-3 text-amber-400" />, items: insights.dynamicRefs },
     { title: "External boundaries", icon: <Package className="h-3 w-3 text-zinc-400" />, items: insights.externalRefs, defaultExpanded: false },
+    { title: "Missing JSDoc", icon: <FileText className="h-3 w-3 text-zinc-400" />, items: insights.missingJsdoc, defaultExpanded: false },
   ];
 
   return (

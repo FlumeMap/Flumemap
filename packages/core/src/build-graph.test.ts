@@ -665,10 +665,12 @@ describe("buildGraph", () => {
     expect(fns.get("fn:src/service.ts#getUser")).toMatchObject({
       signature: "async function getUser(id: string): Promise<string>",
       jsdoc: "Fetch a user by ID.\n@param id - User identifier",
+      exported: true,
     });
     expect(fns.get("fn:src/service.ts#formatName")).toMatchObject({
       signature: "(first: string, last: string): string",
       jsdoc: "Format a display name.",
+      exported: true,
     });
     expect(fns.get("fn:src/service.ts#UserRepo.save")).toMatchObject({
       signature: "async save(name: string): Promise<void>",
@@ -678,6 +680,7 @@ describe("buildGraph", () => {
       "function helper(x: number): number",
     );
     expect(fns.get("fn:src/service.ts#helper")?.jsdoc).toBeUndefined();
+    expect(fns.get("fn:src/service.ts#helper")?.exported).toBeUndefined();
   });
 
   it("records file coverage stats and fails soft on syntax errors", async () => {

@@ -439,4 +439,87 @@ describe("rail-insights", () => {
     expect(insights.cycles.map((c) => c.fileId)).toEqual(["file:src/chain/tailA.ts"]);
     expect(insights.cycles[0]?.metric).toBe("2 files");
   });
+
+  it("flags undocumented exported, entry-point, and >=25-line functions while ignoring short private helpers and excluding them from totalCount", () => {
+    const graph: Graph = {
+      metadata: {
+        schemaVersion: SCHEMA_VERSION,
+        generatedAt: "2026-12-15T00:00:00.000Z",
+        frameworks: ["express"],
+        resolutionStats: { totalImports: 0, resolvedImports: 0 },
+      },
+      nodes: [
+        { id: "file:src/service.ts", kind: "file", role: "service" },
+        { id: "entry:http:GET /health", kind: "entry_point", parentId: "file:src/service.ts", label: "GET /health" },
+        {
+          id: "fn:src/service.ts#shortPrivateHelper",
+          kind: "function",
+          parentId: "file:src/service.ts",
+          startLine: 1,
+          endLine: 10,
+        },
+        {
+          id: "fn:src/service.ts#boundary24Lines",
+          kind: "function",
+          parentId: "file:src/service.ts",
+          startLine: 12,
+          endLine: 35,
+        },
+        {
+          id: "fn:src/service.ts#exportedUndoc",
+          kind: "function",
+          parentId: "file:src/service.ts",
+          startLine: 37,
+          endLine: 40,
+          exported: true,
+        },
+        {
+          id: "fn:src/service.ts#entryHandler",
+          kind: "function",
+          parentId: "file:src/service.ts",
+          startLine: 42,
+          endLine: 45,
+        },
+        {
+          id: "fn:src/service.ts#longPrivateFn",
+          kind: "function",
+          parentId: "file:src/service.ts",
+          startLine: 50,
+          endLine: 74,
+        },
+        {
+          id: "fn:src/service.ts#documentedExport",
+          kind: "function",
+          parentId: "file:src/service.ts",
+          startLine: 80,
+          endLine: 120,
+          exported: true,
+          jsdoc: "Already documented.",
+        },
+      ],
+      edges: [
+        {
+          kind: "handles",
+          from: "entry:http:GET /health",
+          to: "fn:src/service.ts#entryHandler",
+          order: 0,
+        },
+      ],
+    };
+
+    const insights = computeGraphInsights(makeSyntheticDataset(graph));
+    expect(insights.missingJsdoc.map((item) => [item.nodeId, item.fileId, item.metric])).toEqual([
+      ["fn:src/service.ts#entryHandler", "file:src/service.ts", "entry"],
+      ["fn:src/service.ts#exportedUndoc", "file:src/service.ts", "export"],
+      ["fn:src/service.ts#longPrivateFn", "file:src/service.ts", "25L"],
+    ]);
+    expect(insights.totalCount).toBe(
+      insights.cycles.length +
+        insights.zeroImportFiles.length +
+        insights.heavilyDependedOn.length +
+        insights.unusuallyLargeFiles.length +
+        insights.unresolvableRefs.length +
+        insights.dynamicRefs.length,
+    );
+  });
 });

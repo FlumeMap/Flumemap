@@ -9,7 +9,8 @@ export type InsightSignalKind =
   | "large_file"
   | "dynamic"
   | "unresolvable"
-  | "external";
+  | "external"
+  | "missing_jsdoc";
 
 export interface InsightItem {
   id: string;
@@ -28,6 +29,7 @@ export interface GraphInsights {
   unresolvableRefs: InsightItem[];
   dynamicRefs: InsightItem[];
   externalRefs: InsightItem[];
+  missingJsdoc: InsightItem[];
   totalCount: number;
 }
 
@@ -63,6 +65,16 @@ export function isExcludedFromZeroImport(
   );
 }
 
+const LONG_FUNCTION_LINE_THRESHOLD = 25;
+
+function shortFunctionLabel(fnId: string): string {
+  return fnId.replace(/^fn:/, "");
+}
+
+function hasJsdocText(jsdoc: string | undefined): boolean {
+  return typeof jsdoc === "string" && jsdoc.trim().length > 0;
+}
+
 /**
  * Computes graph-derived insight signals and merges FlumeMap's own static-analysis
  * `dataset.issues` signals (`dynamic`, `unresolvable`, `external`, and `cycle`):
@@ -71,6 +83,7 @@ export function isExcludedFromZeroImport(
  * 3. Heavily depended-on files (high inbound importer count)
  * 4. Unusually large files (high LOC / line count)
  * 5. Unresolved & external static-analysis signals (`dynamic`, `unresolvable`, `external`)
+ * 6. Informational missing-JSDoc functions (excluded from `totalCount`)
  */
 export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
   const files = dataset.graph.nodes.filter((n): n is FileNode => n.kind === "file");
@@ -93,12 +106,24 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
   }
 
   const fileEdges: typeof dataset.graph.edges = [];
+  const entryPointFnIds = new Set<string>();
+  const crossFileCalleeFnIds = new Set<string>();
   for (const edge of dataset.graph.edges) {
-    if (dataset.allNodesById[edge.from]?.kind === "entry_point") {
+    const fromNode = dataset.allNodesById[edge.from];
+    const toNode = dataset.allNodesById[edge.to];
+    if (edge.kind === "handles" || fromNode?.kind === "entry_point") {
+      if (toNode?.kind === "function") entryPointFnIds.add(toNode.id);
       const toFile = resolveFileId(dataset, edge.to);
       if (toFile) entryLinkedFiles.add(toFile);
     } else {
       fileEdges.push(edge);
+      if (edge.kind === "calls" && toNode?.kind === "function") {
+        const fromFile = resolveFileId(dataset, edge.from);
+        const toFile = resolveFileId(dataset, edge.to);
+        if (fromFile && toFile && fromFile !== toFile) {
+          crossFileCalleeFnIds.add(toNode.id);
+        }
+      }
     }
   }
 
@@ -289,6 +314,39 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
   const dynamicRefs = toGroupedItems("dynamic");
   const externalRefs = toGroupedItems("external");
 
+  // 6. Informational missing-JSDoc signal (excluded from totalCount):
+  // flag only exported, entry-point, or >= 25-line functions so short private helpers stay quiet.
+  const missingJsdoc: InsightItem[] = [];
+  for (const node of dataset.graph.nodes) {
+    if (node.kind !== "function") continue;
+    if (hasJsdocText(node.jsdoc) || hasJsdocText(dataset.functionMeta[node.id]?.jsdoc)) {
+      continue;
+    }
+    const lineCount =
+      node.startLine && node.endLine && node.endLine >= node.startLine
+        ? node.endLine - node.startLine + 1
+        : 0;
+    const isEntryPoint = entryPointFnIds.has(node.id);
+    // Fall back to cross-file callers only for older/fixture graphs that omit `exported`.
+    const isExported =
+      node.exported === true ||
+      (node.exported === undefined && crossFileCalleeFnIds.has(node.id));
+    if (!isExported && !isEntryPoint && lineCount < LONG_FUNCTION_LINE_THRESHOLD) {
+      continue;
+    }
+    const fileId = node.parentId ?? resolveFileId(dataset, node.id) ?? "";
+    const metric = isEntryPoint ? "entry" : isExported ? "export" : `${lineCount}L`;
+    missingJsdoc.push({
+      id: `insight:missing_jsdoc:${node.id}`,
+      kind: "missing_jsdoc",
+      fileId,
+      nodeId: node.id,
+      label: shortFunctionLabel(node.id),
+      metric,
+    });
+  }
+  missingJsdoc.sort((a, b) => (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+
   return {
     cycles,
     zeroImportFiles,
@@ -297,6 +355,7 @@ export function computeGraphInsights(dataset: PrototypeDataset): GraphInsights {
     unresolvableRefs,
     dynamicRefs,
     externalRefs,
+    missingJsdoc,
     totalCount:
       cycles.length +
       zeroImportFiles.length +

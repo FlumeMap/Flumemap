@@ -250,6 +250,13 @@ export async function buildGraph(
 
     const fileId: `file:${string}` = `file:${relPath}`;
 
+    const exportToLocal = new Map<string, string>();
+    const exportedLocalNames = new Set<string>();
+    for (const exp of fragment.exports) {
+      exportToLocal.set(exp.exportedName, exp.localName);
+      exportedLocalNames.add(exp.localName);
+    }
+
     const fnBySymbol = new Map<string, RawFunction>();
     for (const fn of fragment.functions) {
       fnBySymbol.set(fn.symbol, fn);
@@ -261,14 +268,10 @@ export async function buildGraph(
         startLine: fn.startLine,
         endLine: fn.endLine,
         ...(fn.isAnonymous ? { isAnonymous: true } : {}),
+        ...(exportedLocalNames.has(fn.symbol) ? { exported: true } : {}),
         ...(fn.signature ? { signature: fn.signature } : {}),
         ...(fn.jsdoc ? { jsdoc: fn.jsdoc } : {}),
       });
-    }
-
-    const exportToLocal = new Map<string, string>();
-    for (const exp of fragment.exports) {
-      exportToLocal.set(exp.exportedName, exp.localName);
     }
 
     fileRecords.set(relPath, {

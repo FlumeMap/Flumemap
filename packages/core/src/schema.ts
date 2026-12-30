@@ -131,6 +131,7 @@ export const FunctionNodeSchema = z.object({
   startLine: z.number().int().positive().optional(),
   endLine: z.number().int().positive().optional(),
   isAnonymous: z.boolean().optional(),
+  exported: z.boolean().optional(),
   signature: z.string().min(1).optional(),
   jsdoc: z.string().min(1).optional(),
 });
