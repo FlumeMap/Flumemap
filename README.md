@@ -11,12 +11,16 @@
   Zero-setup, local-first visual flow explorer built on deterministic AST parsing and plain-English step summaries.
 </p>
 
+<hr>
+
 <p align="center">
-  <a href="https://www.npmjs.com/package/flumemap"><img alt="npm version" src="https://img.shields.io/npm/v/flumemap"></a>
-  <a href="https://github.com/FlumeMap/Flumemap/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/FlumeMap/Flumemap/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Node >=24" src="https://img.shields.io/badge/node-%3E%3D24-339933">
-  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="https://www.npmjs.com/package/flumemap"><img alt="npm version" src="https://img.shields.io/npm/v/flumemap?style=for-the-badge&color=0891b2"></a>
+  <a href="https://github.com/FlumeMap/Flumemap/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/FlumeMap/Flumemap/ci.yml?branch=main&style=for-the-badge&label=CI"></a>
+  <img alt="Node 24+" src="https://img.shields.io/badge/node-24%2B-339933?style=for-the-badge">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-0e7490?style=for-the-badge"></a>
 </p>
+
+<br>
 
 <!-- Add docs/assets/overview.png screenshot here once captured (swap for GIF/video later) -->
 
