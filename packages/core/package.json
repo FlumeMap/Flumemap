@@ -1,6 +1,6 @@
 {
   "name": "@flumemap/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Deterministic code graph parser, flow traversal, and summary engine for FlumeMap",
   "license": "Apache-2.0",
   "keywords": [
